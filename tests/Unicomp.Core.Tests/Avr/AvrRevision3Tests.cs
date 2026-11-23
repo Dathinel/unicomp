@@ -5,6 +5,7 @@ using Unicomp.Core.Avr;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Cosim;
+using Unicomp.Core.Debug;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Guides;
 using Xunit.Abstractions;
@@ -245,5 +246,33 @@ public sealed class AvrRevision3Tests(ITestOutputHelper output)
         live.Advance(0.2);
         Assert.Contains("tres", live.Serial("U1", 3), StringComparison.Ordinal);
         Assert.Equal(9615u, live.SerialBaud("U1", 3));
+    }
+
+    /// <summary>
+    /// Pendiente: el panel Periféricos con un AVR enseñaba los registros del ESP32. Cada familia tiene su mapa, de un byte por registro
+    /// en el espacio de datos de avr-gdb, y los que no se leen son justo los que el gdbstub no lee con efectos.
+    /// </summary>
+    [Theory]
+    [InlineData("atmega328p", "PORTB", 0x800023u)]
+    [InlineData("atmega2560", "USART3", 0x800130u)]
+    public void El_panel_de_perifericos_tiene_el_mapa_del_AVR(string chip, string peripheral, uint first)
+    {
+        using var mcu = new AvrMcu("U1", new AvrMcuOptions(HexOf(0xCFFF)) { Chip = chip });
+        var map = PeripheralMap.For(McuFamily.OfAvrChip(mcu.Chip.Name));
+        Assert.Equal(chip, map.Chip);
+        var regs = map.Peripherals.SelectMany(p => p.Registers).ToList();
+        Assert.All(regs, r => Assert.Equal(1, r.Bytes));
+        Assert.Equal(mcu.Chip.SideEffectRegisters.Order(), regs.Where(r => !r.Readable).Select(r => (int)(r.Addr - 0x800000)).Order());
+        var p = map.Peripherals.Single(x => x.Name == peripheral);
+        Assert.Equal(first, p.Registers[0].Addr);
+        // Tres registros seguidos (PINx/DDRx/PORTx, o UCSRnA/B/C…): un tramo, y cada valor de un byte.
+        var (address, bytes) = PeripheralMap.ReadRanges(p)[0];
+        Assert.Equal(first, address);
+        var values = PeripheralMap.Values(p, [(address, [0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC])]);
+        Assert.Equal(0x12u, values[first]);
+        Assert.Equal(0x34u, values[first + 1]);
+        Assert.True(bytes >= 3);
+        // El del ESP32 (sin «bytes» en su JSON) sigue de 4.
+        Assert.All(PeripheralMap.For(McuFamily.Esp32).Peripherals.SelectMany(x => x.Registers), r => Assert.Equal(4, r.Bytes));
     }
 }

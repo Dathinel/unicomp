@@ -1,0 +1,5016 @@
+{
+  "chip": "atmega328p",
+  "source": "avr-libc, avr/iom328p.h",
+  "peripherals": [
+    {
+      "name": "PORTB",
+      "title": "Puerto B",
+      "base": "0x800023",
+      "registers": [
+        {
+          "name": "PINB",
+          "address": "0x800023",
+          "readable": true,
+          "fields": [
+            {
+              "name": "PINB0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PINB1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PINB2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PINB3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PINB4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PINB5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PINB6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PINB7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "DDRB",
+          "address": "0x800024",
+          "readable": true,
+          "fields": [
+            {
+              "name": "DDB0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDB1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDB2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDB3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDB4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDB5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDB6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDB7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "PORTB",
+          "address": "0x800025",
+          "readable": true,
+          "fields": [
+            {
+              "name": "PORTB0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTB1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTB2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTB3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTB4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTB5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTB6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTB7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        }
+      ]
+    },
+    {
+      "name": "PORTC",
+      "title": "Puerto C",
+      "base": "0x800026",
+      "registers": [
+        {
+          "name": "PINC",
+          "address": "0x800026",
+          "readable": true,
+          "fields": [
+            {
+              "name": "PINC0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PINC1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PINC2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PINC3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PINC4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PINC5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PINC6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "DDRC",
+          "address": "0x800027",
+          "readable": true,
+          "fields": [
+            {
+              "name": "DDC0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDC1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDC2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDC3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDC4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDC5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDC6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "PORTC",
+          "address": "0x800028",
+          "readable": true,
+          "fields": [
+            {
+              "name": "PORTC0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTC1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTC2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTC3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTC4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTC5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTC6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        }
+      ]
+    },
+    {
+      "name": "PORTD",
+      "title": "Puerto D",
+      "base": "0x800029",
+      "registers": [
+        {
+          "name": "PIND",
+          "address": "0x800029",
+          "readable": true,
+          "fields": [
+            {
+              "name": "PIND0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PIND1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PIND2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PIND3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PIND4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PIND5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PIND6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PIND7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "DDRD",
+          "address": "0x80002A",
+          "readable": true,
+          "fields": [
+            {
+              "name": "DDD0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDD1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDD2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDD3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDD4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDD5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDD6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DDD7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "PORTD",
+          "address": "0x80002B",
+          "readable": true,
+          "fields": [
+            {
+              "name": "PORTD0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTD1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTD2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTD3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTD4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTD5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTD6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PORTD7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        }
+      ]
+    },
+    {
+      "name": "TC0",
+      "title": "Temporizador 0",
+      "base": "0x800035",
+      "registers": [
+        {
+          "name": "TIFR0",
+          "address": "0x800035",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TOV0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCF0A",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCF0B",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TCCR0A",
+          "address": "0x800044",
+          "readable": true,
+          "fields": [
+            {
+              "name": "WGM00",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WGM01",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "COM0B0",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "COM0B1",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "COM0A0",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "COM0A1",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TCCR0B",
+          "address": "0x800045",
+          "readable": true,
+          "fields": [
+            {
+              "name": "CS00",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CS01",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CS02",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WGM02",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "FOC0B",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "FOC0A",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TCNT0",
+          "address": "0x800046",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TCNT0_0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT0_1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT0_2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT0_3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT0_4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT0_5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT0_6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT0_7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "OCR0A",
+          "address": "0x800047",
+          "readable": true,
+          "fields": [
+            {
+              "name": "OCR0A_0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR0A_1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR0A_2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR0A_3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR0A_4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR0A_5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR0A_6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR0A_7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "OCR0B",
+          "address": "0x800048",
+          "readable": true,
+          "fields": [
+            {
+              "name": "OCR0B_0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR0B_1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR0B_2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR0B_3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR0B_4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR0B_5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR0B_6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR0B_7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TIMSK0",
+          "address": "0x80006E",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TOIE0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCIE0A",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCIE0B",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        }
+      ]
+    },
+    {
+      "name": "TC1",
+      "title": "Temporizador 1",
+      "base": "0x800036",
+      "registers": [
+        {
+          "name": "TIFR1",
+          "address": "0x800036",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TOV1",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCF1A",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCF1B",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICF1",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TIMSK1",
+          "address": "0x80006F",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TOIE1",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCIE1A",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCIE1B",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICIE1",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TCCR1A",
+          "address": "0x800080",
+          "readable": true,
+          "fields": [
+            {
+              "name": "WGM10",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WGM11",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "COM1B0",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "COM1B1",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "COM1A0",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "COM1A1",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TCCR1B",
+          "address": "0x800081",
+          "readable": true,
+          "fields": [
+            {
+              "name": "CS10",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CS11",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CS12",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WGM12",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WGM13",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICES1",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICNC1",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TCCR1C",
+          "address": "0x800082",
+          "readable": true,
+          "fields": [
+            {
+              "name": "FOC1B",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "FOC1A",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TCNT1L",
+          "address": "0x800084",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TCNT1L0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT1L1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT1L2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT1L3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT1L4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT1L5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT1L6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT1L7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TCNT1H",
+          "address": "0x800085",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TCNT1H0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT1H1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT1H2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT1H3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT1H4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT1H5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT1H6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT1H7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "ICR1L",
+          "address": "0x800086",
+          "readable": true,
+          "fields": [
+            {
+              "name": "ICR1L0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICR1L1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICR1L2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICR1L3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICR1L4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICR1L5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICR1L6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICR1L7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "ICR1H",
+          "address": "0x800087",
+          "readable": true,
+          "fields": [
+            {
+              "name": "ICR1H0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICR1H1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICR1H2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICR1H3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICR1H4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICR1H5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICR1H6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ICR1H7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "OCR1AL",
+          "address": "0x800088",
+          "readable": true,
+          "fields": [
+            {
+              "name": "OCR1AL0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1AL1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1AL2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1AL3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1AL4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1AL5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1AL6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1AL7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "OCR1AH",
+          "address": "0x800089",
+          "readable": true,
+          "fields": [
+            {
+              "name": "OCR1AH0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1AH1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1AH2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1AH3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1AH4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1AH5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1AH6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1AH7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "OCR1BL",
+          "address": "0x80008A",
+          "readable": true,
+          "fields": [
+            {
+              "name": "OCR1BL0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1BL1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1BL2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1BL3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1BL4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1BL5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1BL6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1BL7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "OCR1BH",
+          "address": "0x80008B",
+          "readable": true,
+          "fields": [
+            {
+              "name": "OCR1BH0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1BH1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1BH2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1BH3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1BH4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1BH5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1BH6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR1BH7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        }
+      ]
+    },
+    {
+      "name": "TC2",
+      "title": "Temporizador 2",
+      "base": "0x800037",
+      "registers": [
+        {
+          "name": "TIFR2",
+          "address": "0x800037",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TOV2",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCF2A",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCF2B",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TIMSK2",
+          "address": "0x800070",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TOIE2",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCIE2A",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCIE2B",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TCCR2A",
+          "address": "0x8000B0",
+          "readable": true,
+          "fields": [
+            {
+              "name": "WGM20",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WGM21",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "COM2B0",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "COM2B1",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "COM2A0",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "COM2A1",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TCCR2B",
+          "address": "0x8000B1",
+          "readable": true,
+          "fields": [
+            {
+              "name": "CS20",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CS21",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CS22",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WGM22",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "FOC2B",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "FOC2A",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TCNT2",
+          "address": "0x8000B2",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TCNT2_0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT2_1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT2_2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT2_3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT2_4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT2_5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT2_6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCNT2_7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "OCR2A",
+          "address": "0x8000B3",
+          "readable": true,
+          "fields": [
+            {
+              "name": "OCR2_0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2_1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2_2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2_3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2_4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2_5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2_6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2_7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "OCR2B",
+          "address": "0x8000B4",
+          "readable": true,
+          "fields": [
+            {
+              "name": "OCR2_0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2_1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2_2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2_3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2_4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2_5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2_6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2_7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        }
+      ]
+    },
+    {
+      "name": "EXINT",
+      "title": "Interrupciones externas y de cambio de pin",
+      "base": "0x80003B",
+      "registers": [
+        {
+          "name": "PCIFR",
+          "address": "0x80003B",
+          "readable": true,
+          "fields": [
+            {
+              "name": "PCIF0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCIF1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCIF2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "EIFR",
+          "address": "0x80003C",
+          "readable": true,
+          "fields": [
+            {
+              "name": "INTF0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "INTF1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "EIMSK",
+          "address": "0x80003D",
+          "readable": true,
+          "fields": [
+            {
+              "name": "INT0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "INT1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "PCICR",
+          "address": "0x800068",
+          "readable": true,
+          "fields": [
+            {
+              "name": "PCIE0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCIE1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCIE2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "EICRA",
+          "address": "0x800069",
+          "readable": true,
+          "fields": [
+            {
+              "name": "ISC00",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ISC01",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ISC10",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ISC11",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "PCMSK0",
+          "address": "0x80006B",
+          "readable": true,
+          "fields": [
+            {
+              "name": "PCINT0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "PCMSK1",
+          "address": "0x80006C",
+          "readable": true,
+          "fields": [
+            {
+              "name": "PCINT8",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT9",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT10",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT11",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT12",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT13",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT14",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "PCMSK2",
+          "address": "0x80006D",
+          "readable": true,
+          "fields": [
+            {
+              "name": "PCINT16",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT17",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT18",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT19",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT20",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT21",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT22",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PCINT23",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        }
+      ]
+    },
+    {
+      "name": "CPU",
+      "title": "CPU y sistema",
+      "base": "0x80003E",
+      "registers": [
+        {
+          "name": "GPIOR0",
+          "address": "0x80003E",
+          "readable": true,
+          "fields": [
+            {
+              "name": "GPIOR00",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR01",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR02",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR03",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR04",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR05",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR06",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR07",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "GTCCR",
+          "address": "0x800043",
+          "readable": true,
+          "fields": [
+            {
+              "name": "PSRSYNC",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PSRASY",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TSM",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "GPIOR1",
+          "address": "0x80004A",
+          "readable": true,
+          "fields": [
+            {
+              "name": "GPIOR10",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR11",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR12",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR13",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR14",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR15",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR16",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR17",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "GPIOR2",
+          "address": "0x80004B",
+          "readable": true,
+          "fields": [
+            {
+              "name": "GPIOR20",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR21",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR22",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR23",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR24",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR25",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR26",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "GPIOR27",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "SMCR",
+          "address": "0x800053",
+          "readable": true,
+          "fields": [
+            {
+              "name": "SE",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SM0",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SM1",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SM2",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "MCUSR",
+          "address": "0x800054",
+          "readable": true,
+          "fields": [
+            {
+              "name": "PORF",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EXTRF",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "BORF",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WDRF",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "MCUCR",
+          "address": "0x800055",
+          "readable": true,
+          "fields": [
+            {
+              "name": "IVCE",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "IVSEL",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PUD",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "BODSE",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "BODS",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "SPMCSR",
+          "address": "0x800057",
+          "readable": true,
+          "fields": [
+            {
+              "name": "SELFPRGEN",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "WDTCSR",
+          "address": "0x800060",
+          "readable": true,
+          "fields": [
+            {
+              "name": "WDP0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WDP1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WDP2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WDE",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WDCE",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WDP3",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WDIE",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WDIF",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "CLKPR",
+          "address": "0x800061",
+          "readable": true,
+          "fields": [
+            {
+              "name": "CLKPS0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CLKPS1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CLKPS2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CLKPS3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CLKPCE",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "PRR",
+          "address": "0x800064",
+          "readable": true,
+          "fields": [
+            {
+              "name": "PRADC",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PRUSART0",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PRSPI",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PRTIM1",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PRTIM0",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PRTIM2",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "PRTWI",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "OSCCAL",
+          "address": "0x800066",
+          "readable": true,
+          "fields": [
+            {
+              "name": "CAL0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CAL1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CAL2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CAL3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CAL4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CAL5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CAL6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CAL7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "ASSR",
+          "address": "0x8000B6",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TCR2BUB",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCR2AUB",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2BUB",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "OCR2AUB",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TCN2UB",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "AS2",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EXCLK",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        }
+      ]
+    },
+    {
+      "name": "EEPROM",
+      "title": "EEPROM",
+      "base": "0x80003F",
+      "registers": [
+        {
+          "name": "EECR",
+          "address": "0x80003F",
+          "readable": true,
+          "fields": [
+            {
+              "name": "EERE",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEPE",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEMPE",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EERIE",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEPM0",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEPM1",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "EEDR",
+          "address": "0x800040",
+          "readable": true,
+          "fields": [
+            {
+              "name": "EEDR0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEDR1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEDR2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEDR3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEDR4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEDR5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEDR6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEDR7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "EEARL",
+          "address": "0x800041",
+          "readable": true,
+          "fields": [
+            {
+              "name": "EEAR0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEAR1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEAR2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEAR3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEAR4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEAR5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEAR6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEAR7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "EEARH",
+          "address": "0x800042",
+          "readable": true,
+          "fields": [
+            {
+              "name": "EEAR8",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "EEAR9",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        }
+      ]
+    },
+    {
+      "name": "SPI",
+      "title": "SPI",
+      "base": "0x80004C",
+      "registers": [
+        {
+          "name": "SPCR",
+          "address": "0x80004C",
+          "readable": true,
+          "fields": [
+            {
+              "name": "SPR0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SPR1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CPHA",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "CPOL",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "MSTR",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DORD",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SPE",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SPIE",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "SPSR",
+          "address": "0x80004D",
+          "readable": false,
+          "fields": [
+            {
+              "name": "SPI2X",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "WCOL",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SPIF",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "SPDR",
+          "address": "0x80004E",
+          "readable": false,
+          "fields": [
+            {
+              "name": "SPDR0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SPDR1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SPDR2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SPDR3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SPDR4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SPDR5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SPDR6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SPDR7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        }
+      ]
+    },
+    {
+      "name": "AC",
+      "title": "Comparador analógico",
+      "base": "0x800050",
+      "registers": [
+        {
+          "name": "ACSR",
+          "address": "0x800050",
+          "readable": true,
+          "fields": [
+            {
+              "name": "ACIS0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ACIS1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ACIC",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ACIE",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ACI",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ACO",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ACBG",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ACD",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        }
+      ]
+    },
+    {
+      "name": "ADC",
+      "title": "ADC",
+      "base": "0x800078",
+      "registers": [
+        {
+          "name": "ADCL",
+          "address": "0x800078",
+          "readable": true,
+          "fields": [
+            {
+              "name": "ADCL0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADCL1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADCL2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADCL3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADCL4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADCL5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADCL6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADCL7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "ADCH",
+          "address": "0x800079",
+          "readable": true,
+          "fields": [
+            {
+              "name": "ADCH0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADCH1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADCH2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADCH3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADCH4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADCH5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADCH6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADCH7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "ADCSRA",
+          "address": "0x80007A",
+          "readable": true,
+          "fields": [
+            {
+              "name": "ADPS0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADPS1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADPS2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADIE",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADIF",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADATE",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADSC",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADEN",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "ADCSRB",
+          "address": "0x80007B",
+          "readable": true,
+          "fields": [
+            {
+              "name": "ADTS0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADTS1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADTS2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ACME",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "ADMUX",
+          "address": "0x80007C",
+          "readable": true,
+          "fields": [
+            {
+              "name": "MUX0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "MUX1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "MUX2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "MUX3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADLAR",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "REFS0",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "REFS1",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "DIDR0",
+          "address": "0x80007E",
+          "readable": true,
+          "fields": [
+            {
+              "name": "ADC0D",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADC1D",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADC2D",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADC3D",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADC4D",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "ADC5D",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "DIDR1",
+          "address": "0x80007F",
+          "readable": true,
+          "fields": [
+            {
+              "name": "AIN0D",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "AIN1D",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        }
+      ]
+    },
+    {
+      "name": "TWI",
+      "title": "TWI (I²C)",
+      "base": "0x8000B8",
+      "registers": [
+        {
+          "name": "TWBR",
+          "address": "0x8000B8",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TWBR0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWBR1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWBR2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWBR3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWBR4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWBR5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWBR6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWBR7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TWSR",
+          "address": "0x8000B9",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TWPS0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWPS1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWS3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWS4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWS5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWS6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWS7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TWAR",
+          "address": "0x8000BA",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TWGCE",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWA0",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWA1",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWA2",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWA3",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWA4",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWA5",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWA6",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TWDR",
+          "address": "0x8000BB",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TWD0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWD1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWD2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWD3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWD4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWD5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWD6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWD7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TWCR",
+          "address": "0x8000BC",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TWIE",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWEN",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWWC",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWSTO",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWSTA",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWEA",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWINT",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "TWAMR",
+          "address": "0x8000BD",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TWAM0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWAM1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWAM2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWAM3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWAM4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWAM5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TWAM6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        }
+      ]
+    },
+    {
+      "name": "USART0",
+      "title": "USART0",
+      "base": "0x8000C0",
+      "registers": [
+        {
+          "name": "UCSR0A",
+          "address": "0x8000C0",
+          "readable": true,
+          "fields": [
+            {
+              "name": "MPCM0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "U2X0",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UPE0",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "DOR0",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "FE0",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UDRE0",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TXC0",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "RXC0",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "UCSR0B",
+          "address": "0x8000C1",
+          "readable": true,
+          "fields": [
+            {
+              "name": "TXB80",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "RXB80",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UCSZ02",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TXEN0",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "RXEN0",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UDRIE0",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "TXCIE0",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "RXCIE0",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "UCSR0C",
+          "address": "0x8000C2",
+          "readable": true,
+          "fields": [
+            {
+              "name": "UCPOL0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UCSZ00",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "UBRR0L",
+          "address": "0x8000C4",
+          "readable": true,
+          "fields": [
+            {
+              "name": "UBRR0_0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UBRR0_1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UBRR0_2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UBRR0_3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UBRR0_4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UBRR0_5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UBRR0_6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UBRR0_7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "UBRR0H",
+          "address": "0x8000C5",
+          "readable": true,
+          "fields": [
+            {
+              "name": "UBRR0_8",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UBRR0_9",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UBRR0_10",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UBRR0_11",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "UDR0",
+          "address": "0x8000C6",
+          "readable": false,
+          "fields": [
+            {
+              "name": "UDR0_0",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UDR0_1",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UDR0_2",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UDR0_3",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UDR0_4",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UDR0_5",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UDR0_6",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "UDR0_7",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        }
+      ]
+    }
+  ]
+}

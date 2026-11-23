@@ -29,6 +29,9 @@
     <EmbeddedResource Include="Cosim\Devices\*.device.json" LogicalName="devices.%(Filename)%(Extension)" />
     <!-- Mapa de registros del ESP32 para el panel Periféricos del depurador (F3): lo genera build\generar-perifericos-esp32.py. -->
     <EmbeddedResource Include="..\..\build\perifericos-esp32.json" LogicalName="perifericos-esp32.json" />
+    <!-- Los del ATmega328P y el ATmega2560 (F9): los genera build\generar-perifericos-avr.py. -->
+    <EmbeddedResource Include="..\..\build\perifericos-avr328p.json" LogicalName="perifericos-avr328p.json" />
+    <EmbeddedResource Include="..\..\build\perifericos-avr2560.json" LogicalName="perifericos-avr2560.json" />
   </ItemGroup>
 
   <ItemGroup>

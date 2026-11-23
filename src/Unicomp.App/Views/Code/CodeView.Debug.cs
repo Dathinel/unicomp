@@ -250,6 +250,7 @@ internal sealed partial class CodeView
             _debug = await start(c.Reference, _optimizeDebug.IsChecked == true);
             if (_debug is null) return;
             FillPinBox(_debug.Family);
+            BuildPeripheralTree();   // el mapa de la familia del micro (ESP32, 328P o 2560)
             _debug.Debugger.Changed += () => DispatcherQueue.TryEnqueue(OnDebugChanged);
             _gdbBreaks.Clear();
             _lastBreakError = null;
@@ -577,7 +578,8 @@ internal sealed partial class CodeView
 
     private void BuildPeripheralTree()
     {
-        foreach (var p in PeripheralMap.Esp32.Peripherals)
+        _periphTree.RootNodes.Clear();
+        foreach (var p in PeripheralMap.For(_debug?.Family ?? McuFamily.Esp32).Peripherals)
             _periphTree.RootNodes.Add(new TreeViewNode { Content = $"{p.Title}  ({p.Base})", HasUnrealizedChildren = true }.WithVarObject("periph:" + p.Name));
     }
 
@@ -592,22 +594,22 @@ internal sealed partial class CodeView
     private async Task FillPeripheralAsync(TreeViewNode node)
     {
         if (VarObjectOf(node) is not { } key || !key.StartsWith("periph:", StringComparison.Ordinal)) return;
-        var p = PeripheralMap.Esp32.Peripherals.First(x => x.Name == key[7..]);
+        if (PeripheralMap.For(_debug?.Family ?? McuFamily.Esp32).Peripherals.FirstOrDefault(x => x.Name == key[7..]) is not { } p) return;
         node.Children.Clear();
         if (_debug?.Debugger is not { State: DebugState.Stopped } d)
         {
             node.Children.Add(new TreeViewNode { Content = "Se lee con el micro parado (un punto de parada o F6)." });
             return;
         }
-        var values = new Dictionary<uint, uint>();
+        var read = new List<(uint, byte[])>();
         foreach (var (address, bytes) in PeripheralMap.ReadRanges(p))
-            if (await d.ReadMemoryAsync(address, bytes) is { } data)
-                for (int i = 0; i + 3 < data.Length; i += 4) values[address + (uint)i] = BitConverter.ToUInt32(data, i);
+            if (await d.ReadMemoryAsync(address, bytes) is { } data) read.Add((address, data));
+        var values = PeripheralMap.Values(p, read);
         foreach (var r in p.Registers)
         {
-            if (!r.Readable) { node.Children.Add(new TreeViewNode { Content = $"{r.Name}  {r.Address}  (no se lee: leerlo vacía la FIFO)" }); continue; }
+            if (!r.Readable) { node.Children.Add(new TreeViewNode { Content = $"{r.Name}  {r.Address}  (no se lee: leerlo tiene efectos, vacía la FIFO o el dato recibido)" }); continue; }
             if (!values.TryGetValue(r.Addr, out uint v)) continue;
-            var reg = new TreeViewNode { Content = $"{r.Name} = 0x{v:X8}  ({r.Address})" };
+            var reg = new TreeViewNode { Content = $"{r.Name} = 0x{v.ToString("X" + (2 * r.Bytes), CultureInfo.InvariantCulture)}  ({r.Address})" };
             foreach (var (field, value) in PeripheralMap.Decode(r, v))
                 reg.Children.Add(new TreeViewNode { Content = $"{field.Name} [{field.Lsb + field.Width - 1}:{field.Lsb}] = {value} (0x{value:X}){(field.Description.Length > 0 ? " — " + field.Description : "")}" });
             node.Children.Add(reg);
