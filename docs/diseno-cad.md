@@ -779,6 +779,42 @@ build\probar-p0.ps1 -Proyecto src\Unicomp.App\Unicomp.App.csproj -Compilar
 
 Alcance de la comprobación: pruebas filtradas sin suite completa, sin recorrido WinUI, sin Native AOT y sin apagón físico. La interrupción se reproduce creando en disco los estados intermedios del intercambio. Queda a Claude revisar y confirmar los cambios, incluido `externo/rodaje/src/Rodaje.Packages/PackageInstaller.cs` dentro del submódulo, sin commit.
 
+#### Corrección del hallazgo adicional de recuperación (23-nov-2026)
+
+Revisión de partida: `codex-ucrevp0d-20261123-180209/final.txt`. Trabajo sobre Unicomp `81739ff`, rama `codex/ucp0`, y Rodaje `247cf29`, sin commits. Esta corrección sustituye el criterio de recuperación de la fila 4 de la ronda anterior: omitir la validación del catálogo del respaldo permitía destruir el único destino utilizable.
+
+| Caso | Resultado de P0 y P1 | Evidencia |
+|---|---|---|
+| Destino legible, GLB dañado y respaldo con catálogo ilegible | Se conserva el destino; su pieza carga como caja y emite el aviso normal. Se leen el manifiesto y todos los fragmentos del catálogo antes de elegir la copia. | `R5_Conserva_destino_legible_con_GLB_danado_frente_a_resto_ilegible`: restos `.anterior-*` y `.instalando-*`, catálogo `null`, JSON truncado, segundo fragmento inválido y manifiesto ilegible. |
+| Destino ausente o ilegible y una copia legible en los restos | Se recupera la copia legible desde `.anterior-*` o `.instalando-*`. Un respaldo ilegible no impide recuperar la extracción legible. | `R5_Recupera_unica_copia_legible_incluso_desde_instalando`: cinco estados del destino por cada tipo de resto; GLB dañado en la copia rescatada. |
+| Lectura completa, persistencia y segunda carga | Se usa `LibrarySet.ReadComponents` con avisos para tolerar únicamente la degradación prevista por la carga normal. Un fallo del catálogo impide aceptar la copia. | Los 18 casos comprueban la pieza, la caja, el aviso y la igualdad byte a byte del manifiesto y catálogo conservados en dos cargas consecutivas. También comprueban la limpieza de los restos. |
+| Instalación nueva y consumidores de Rodaje | La instalación sigue usando `ValidateContent`; la recuperación usa `ValidateRecoveryContent`, con respaldo en el validador anterior si la aplicación no proporciona uno específico. | Regresiones filtradas de Core y del instalador de Rodaje; la instalación de un GLB cíclico sigue rechazándose antes del intercambio. |
+
+**Rojo observado antes de corregir producción:** 18 casos nuevos ejecutados, 8 fallidos y 10 superados, ninguno omitido. Los ocho fallaron porque la biblioteca quedaba vacía: tres al sustituir el destino útil por un respaldo ilegible y cinco al borrar la extracción legible. Registro: `dist/revision-p0d-rojo.log`.
+
+**Verde:** 138 pruebas Core, 37 App y 145 Rodaje; **320 superadas, cero fallidas y cero omitidas**. Los 18 casos nuevos están incluidos en Core. Registros locales: `dist/revision-p0d-core-verde.log`, `dist/revision-p0d-app-verde.log` y `dist/revision-p0d-rodaje-verde.log`.
+
+**Compilación final de `Unicomp.App`: correcta, 0 advertencias y 0 errores**, con `-warnaserror`, en 3 min 1 s (`dist/revision-p0d-build.log`). `git diff --check` pasa en Unicomp y Rodaje; no hay cambios preparados en el índice. La rama y los HEAD siguen en `codex/ucp0`, `81739ff` y `247cf29`. Al terminar se comprobaron **cero procesos con ejecutable dentro del worktree**.
+
+Archivos de la corrección: `src/Unicomp.Core/Catalog/LibraryPackages.cs`, `tests/Unicomp.Core.Tests/LibraryRecoveryTests.cs`, `externo/rodaje/src/Rodaje.Packages/PackageInstaller.cs` y este informe. El cambio de Rodaje permanece sin commit dentro del submódulo del worktree para revisión de Claude.
+
+Entorno: `UNICOMP_ENTORNO` apunta a `.entorno` de este worktree; `DOTNET_PROCESSOR_COUNT=2`, TEMP/TMP `D:\tmp-integracion\codex-p0`, `-m:2`, `-warnaserror`, sin reutilización de nodos ni compilador compartido. Se usa `build/probar-p0.ps1`, una ejecución a la vez. Regresiones nuevas:
+
+```powershell
+build\probar-p0.ps1 -Filtro 'FullyQualifiedName~LibraryRecoveryTests.R5_'
+```
+
+Comprobación completa de esta tanda (siempre filtrada):
+
+```powershell
+build\probar-p0.ps1 -Filtro 'FullyQualifiedName~LibraryReviewTests|FullyQualifiedName~LibraryRecoveryTests|FullyQualifiedName~CircuitViewsTests|FullyQualifiedName~CollabTests.Restoring|FullyQualifiedName~BehaviorsTests|FullyQualifiedName~ElectricalModelRegressionTests|FullyQualifiedName~LibrarySetTests|FullyQualifiedName~DeviceBankTests'
+build\probar-p0.ps1 -Proyecto tests\Unicomp.App.Tests\Unicomp.App.Tests.csproj -Filtro 'FullyQualifiedName~VersionRestoreTests|FullyQualifiedName~DocumentSessionTests|FullyQualifiedName~MontageReviewTests|FullyQualifiedName~ConnectionsPanelTests|FullyQualifiedName~CatalogSectionsTests'
+build\probar-p0.ps1 -Proyecto externo\rodaje\tests\Rodaje.Packages.Tests\Rodaje.Packages.Tests.csproj -Filtro 'FullyQualifiedName~PackageInstallerTests|FullyQualifiedName~InstallContractTests|FullyQualifiedName~ManifestReaderTests|FullyQualifiedName~ExtraKindsTests'
+build\probar-p0.ps1 -Proyecto src\Unicomp.App\Unicomp.App.csproj -Compilar
+```
+
+Alcance: estados intermedios de instalación reproducidos en disco, sin apagón físico, interfaz WinUI, firmware ni Native AOT. No se abrió ninguna aplicación con interfaz. Claude debe revisar y confirmar los cambios; no se hace commit, push, merge, rebase ni cambio de rama.
+
 ### C9: acabado
 
 Atajos completos y reasignables, preferencias, recorrido de primera vez del CAD y guía «Diseña la caja de tu montaje», montaje de rendimiento con las cifras de §8.5 en `experimentos.md`, autoprueba de §8.6 y repaso con ratón (puntos nuevos en `pruebas-a-mano.md`).
