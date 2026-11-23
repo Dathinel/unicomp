@@ -289,6 +289,27 @@ internal sealed partial class CodeView : UserControl, IEditorView
         _editor.Show(null);
     }
 
+    /// <summary>
+    /// La línea del cursor como ancla de comentario (§8.2): la entrada del archivo dentro del montaje (<c>codigo/…</c>), su número
+    /// (desde 1) y su texto, que reubica el comentario si el archivo cambia. Null si el programa no va dentro del montaje.
+    /// </summary>
+    public (string Entry, int Line, string Text)? CurrentLine()
+    {
+        if (_current is not { Firmware: { } firmware, Folder: { } folder } || !CodeWorkspace.IsEmbedded(firmware) || _editor.File is not { } file
+            || file.Editing.Selections.Count == 0) return null;
+        string relative = Path.GetRelativePath(folder, file.Path).Replace('\\', '/');
+        if (relative.StartsWith("..", StringComparison.Ordinal)) return null;
+        int line = file.Document.LineOf(file.Editing.Selections[0].Active);
+        return (firmware.TrimEnd('/') + "/" + relative, line + 1, file.Document.GetLine(line));
+    }
+
+    /// <summary>El código del montaje cambió por fuera (restaurar una versión, E2): se suelta la carpeta de trabajo y se vuelve a sacar.</summary>
+    public void Reopen()
+    {
+        _views = null;
+        EnsureMontaje();
+    }
+
     /// <summary>La carpeta de verdad del programa de un micro (la usan también los micros del banco para compilar).</summary>
     public string FolderOf(string firmware)
     {

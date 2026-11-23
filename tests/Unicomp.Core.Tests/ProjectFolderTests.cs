@@ -125,7 +125,7 @@ public sealed class ProjectFolderTests : IDisposable
         Assert.Contains("\"version\": 5", index, StringComparison.Ordinal);
         Assert.Contains("\"circuit\": \"circuito.json\"", index, StringComparison.Ordinal);
         Assert.Contains("\"partDefinitions\": [\n    \"PD1\",\n    \"PD2\"\n  ]", File.ReadAllText(Path.Combine(Dir("p"), "mecanica.json")), StringComparison.Ordinal);
-        Assert.Equal(".unicomp-cache/\n", File.ReadAllText(Path.Combine(Dir("p"), ".gitignore")));
+        Assert.Equal(".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n", File.ReadAllText(Path.Combine(Dir("p"), ".gitignore")));
     }
 
     private static (int Added, int Removed) LineDiff(string before, string after)

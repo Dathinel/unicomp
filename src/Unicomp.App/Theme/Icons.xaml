@@ -41,6 +41,7 @@
     <!-- Efectos de la simulación sobre la pieza (C3): nube de humo sobre lo quemado y altavoz sobre el zumbador que suena. -->
     <x:String x:Key="SmokeGlyph">&#xE753;</x:String>
     <x:String x:Key="SoundGlyph">&#xE767;</x:String>
+    <x:String x:Key="CommentGlyph">&#xE90A;</x:String>
 
     <!-- Vistas -->
     <x:String x:Key="AssemblyViewIcon">&#xF2AE;</x:String>

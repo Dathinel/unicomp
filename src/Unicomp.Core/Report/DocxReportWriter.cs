@@ -216,6 +216,11 @@ public static class DocxReportWriter
             Placeholder("Completar las conclusiones con los resultados, sus errores y las limitaciones del montaje.");
             Heading("Referencias");
             Placeholder("Completar las fuentes consultadas y citarlas en el texto con numeración IEEE [1], [2]…");
+            if (s.HasFlag(ReportSections.Comments))
+            {
+                Heading("Anexo. Comentarios resueltos");
+                Table(model.Comments, "Comentarios resueltos del equipo", "No hay comentarios resueltos.");
+            }
             body.Add(Section(2, true));
         }
 

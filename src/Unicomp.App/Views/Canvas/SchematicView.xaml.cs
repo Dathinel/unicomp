@@ -210,7 +210,9 @@ internal sealed partial class SchematicView : UserControl, IEditorView
                     bool chosen = l.Owner == _session.SelectedWire;
                     // El cable seleccionado va en acento y los demás de su red en NetHighlight, igual que sus tubos en el 3D.
                     bool highlighted = !chosen && l.Owner is { } id && logical.TryGetValue(id, out var pin) && net.Contains(pin);
-                    AddLine(ToPx(l.A), ToPx(l.B), chosen ? accent : highlighted ? netBrush : wireBrush, highlighted ? 3 : 2);
+                    var compared = Diff is { } diff && l.Owner is { } compareWire && diff.Marks.TryGetValue(compareWire, out var mark)
+                        ? ThemeResources.Brush(mark == Unicomp.Core.Collab.ChangeKind.Added ? "BandGreenBrush" : mark == Unicomp.Core.Collab.ChangeKind.Removed ? "WarningErrorBrush" : "WarningBrush") : null;
+                    AddLine(ToPx(l.A), ToPx(l.B), chosen ? accent : compared ?? (highlighted ? netBrush : wireBrush), highlighted || compared is not null ? 3 : 2);
                     break;
                 case DrawLine l:
                     if (l.Ink == Ink.Flag && !showWires) break;
@@ -265,6 +267,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
                 Surface.Children.Add(box);
             }
         }
+        DrawTeam(views, preview);
         // Conexiones del montaje sin cable dibujado (ratsnest): recta discontinua de pin a pin.
         foreach (var w in showWires ? views.PendingConnections() : [])
         {

@@ -1165,6 +1165,9 @@ public sealed partial class EditorSession
         Guide = guide;
         GuidePath = guide is null ? null : path;
         GuideStep = 0;
+        // El montaje sabe ya qué guía tiene abierta (las anclas de comentario de sus pasos la miran), sin esperar a guardar. Cerrar la
+        // guía (también al abrir otro montaje) no borra la del archivo: la lee Load justo después.
+        if (guide is not null) Views.Assembly.GuidePath = GuidePath;
         _guideReadings.Clear();
         Revision++;
         AnalyzeWarnings();

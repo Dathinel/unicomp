@@ -674,6 +674,98 @@ Las pruebas de M3, B13, B14 y de los servos, pantallas y avisos usan el formato 
 
 **Cierre (22-nov, tras unir `main` con R4):** `dotnet build Unicomp.slnx -warnaserror` limpio; suite de Core completa 2 930 (2 929 y 1 omitida a propósito); suite de App 569 con un fallo propio de A2 (`TitleBarMenuTests` no admitía los ids `anim.*` del submenú Ver › Generar animación; arreglado y vuelto a pasar solo); autoprueba completa en verde en 705 s. La captura `autoprueba-animacion-guia.png` salía con la escena de A1 (la interfaz no se había puesto al día tras armar la estación): ahora espera a que se vacíe la cola de la interfaz y comprueba la barra de estado, y la captura enseña la estación a los 59 s del montaje paso a paso (29 piezas, 49 cables, «78 pasos en 118.5 s»).
 
+### 10.9 Resultado de E1 y E2 (22-nov, `ronda/e1`)
+
+**E1 y E2, hechas con todas sus piezas del §8.2 y §8.3 salvo las anotadas al final.** Sin red y sin Sala (E3 y E5 van después). Lo que hay:
+
+- **Comentarios (`Unicomp.Core.Collab.Comments`):** `CommentAnchor` por `Uid` del componente (o su pin), id del cable, pieza mecánica, pieza del CAD con su operación, punto 3D, paso de la guía (con su ruta), línea de código (con el texto de contexto que la reubica, como Google Docs) o acción de animación. Hilos con respuestas, resolver y reabrir (con quién y cuándo), menciones `@Alias` por el alias más largo que encaja y sin distinguir mayúsculas, con su contador (los miembros son los alias que han escrito: `equipo/miembros.json` es de E4). **Ancla perdida:** si se borra el objeto, se le cambia el modelo por uno sin ese pin o se abre otra guía, el hilo queda «sin ancla» con lo último que se supo. **Comentario con vista:** guarda la pestaña y la cámara del 3D; «Ir» vuelve a ellas. Se guardan en `equipo/comentarios.json` (JSON con generador, LF) leyendo, cambiando y escribiendo entero en cada acción (temporal con nombre único y reintentos si otra instancia lo tiene abierto); el repintado nunca escribe. Fuera de `montaje.json`: no se deshacen, restaurar no los pisa, no van en el `.unicomp`.
+- **Candado de carpeta compartida (`ProjectLock`, §8.5):** `equipo/abierto-por.json` con alias, instancia y latido cada 30 s; quien abre una carpeta con el latido vivo (menos de 90 s) entra en **solo lectura** («Ana lo tiene abierto desde las 10:42»): Guardar no escribe en esa carpeta, Guardar como sí; al irse el primero, el segundo recupera el guardado y se le avisa.
+- **Chinchetas en el lienzo:** en el 3D, un globo del color del autor sobre la pieza, en medio del cable o en el punto; en el esquema, junto al símbolo con el número de hilos y clic que abre el hilo en el panel. Capa «Comentarios» en Capas.
+- **Historial (`ProjectHistory`):** cada versión es el `.unicomp` entero en `.unicomp-historial/vNNNN.unicomp` con su índice `versiones.json`; los números no se reutilizan aunque se pierda el índice; el `.gitignore` de la carpeta lo deja fuera de Git. Versiones automáticas al exportar a fabricación, STEP u OBJ y al guardar el informe. Se comprimen y escriben en otro hilo.
+- **Comparador (`ProjectDiff`):** por `Uid` y por sección. Circuito (añadidos, quitados, renombrados, valor, modelo, otras propiedades, nombre del montaje; cables lógicos por `Uid`; **redes** que se unen, se separan, se forman o se deshacen, recalculadas como particiones); 3D (piezas movidas con los mm, giradas, de hueco, puestas o quitadas; cables con otra ruta o color; protoboards); esquema si es manual; Mecánica y CAD (piezas, pose, material, operaciones añadidas, quitadas, con parámetros, suprimidas, con boceto nuevo o sin él, cotas, orden, variables, relaciones, cargas…); animación (destino, claves añadidas, quitadas, movidas en el tiempo o cambiadas, extrapolación, cámaras y marcadores); código por líneas. Renombrar una pieza es un solo cambio (los extremos de cables, medidas y referencias de la mecánica se comparan por `Uid`).
+- **Vista visual (§8.3):** el 3D tiñe lo añadido en verde y lo cambiado en ámbar, pinta lo quitado en rojo fantasma en su sitio de la versión, y el **deslizador** «Versión ◀ ▶ Ahora» lleva lo movido de un sitio a otro; el esquema enmarca los símbolos (rojo discontinuo lo quitado); Mecánica tiñe las piezas y las del CAD cambiadas. El código se ve **lado a lado**.
+- **Restaurar (`CircuitViews.RestoreAll`, `RestoreSection`, `RestoreComponent`, `RestoreMechanics`, `RestoreFeature`):** la versión entera, **una sección** (circuito con 3D y esquema, mecánica, animación o código), una pieza («devolver R3 como estaba» deja sus cables lógicos y físicos y su símbolo como en la versión; si su hueco está ocupado o la placa no existe, vuelve suelta en su sitio y lo dice), una pieza mecánica, **una sola operación del CAD** (sin tocar las demás ni el material; si se quitó, vuelve tras la que la precedía) o la pieza del CAD entera (con confirmación). Cada una es un paso de deshacer; restaurar entero o una sección deja antes y después su versión automática.
+- **Informe:** casilla «Anexo de comentarios resueltos» (apagada de fábrica, solo con proyecto en carpeta) en HTML y Word.
+- **App (`Views/Team/TeamView`):** pestaña «Equipo» del panel derecho (Ctrl+Mayús+K). «Comentar en» ofrece lo elegido y, según la pestaña, la línea del cursor del código, el paso de la guía, el punto que mira el 3D y la animación de la pieza elegida. «Ir» elige el pin, abre la operación en su árbol, la línea del código, la guía o el panel de animación.
+
+**Terminado cuando, medido:**
+
+- E2: entre dos versiones de la estación de Sensores con **7 cambios sembrados**, el comparador da **exactamente esas 7 líneas** (`CollabTests.Diff_between_two_versions_of_the_station_lists_exactly_the_seven_seeded_changes`) y 0 sin cambios; **la vista los colorea**: la autoprueba pinta en el exe la pieza cambiada en ámbar en el 3D y la enmarca en el esquema.
+- E1: comentar un pin de NTC1 lo ve en Montaje y Esquema, renombrarla lo sigue y borrarla deja el hilo **sin ancla con su texto** (`Comment_on_a_pin_shows_in_assembly_and_schematic_and_survives_deleting_the_part`); la autoprueba lo repite en el exe y pinta la chincheta en el 3D y en el esquema. El paso con ratón está escrito en `pruebas-a-mano.md` (E1-1 a E2-8) y **no se ha hecho**.
+- Autoprueba (línea `equipo`): lo anterior más dos versiones con los 3 cambios sembrados, devolver R1 como un paso de deshacer, restaurar una operación del CAD sin tocar otra, el candado que deja al segundo en solo lectura y el anexo con el hilo resuelto.
+- **Pruebas:** con `build\probar.ps1` tras unir `main` (dc33678, A2 y F9) y la segunda revisión: **Core 3028 casos, 3027 superadas y 1 omitida a propósito; App 572, 571 y 1 omitida; 0 fallos.** De Core, 30 de `CollabTests`, 11 de `CollabReviewTests` y 12 de `CollabReviewTests2`. La primera corrida tras el arreglo de N1 tumbó 6 pruebas de guías (`GuideSessionTests`, `StudentGuideTests`, `AuditRegresionTests`): cerrar la guía al cambiar de montaje borraba la del archivo antes de que `Load` la leyera; ahora solo abrir una guía la escribe en el montaje, y pasan. Autoprueba: `build\app.ps1 -Autoprueba` correcta (22-nov, tras copiar a `dist\biblioteca` la biblioteca con las placas AVR de F9: con la de antes la línea de F9 caía por falta de `Placa_Uno_R3`, no por E1/E2); la línea `equipo` repinta la chincheta y el ámbar en el 3D y el esquema.
+
+#### Revisión ucreve1 de E1 y E2 (Devin, 22-nov)
+
+Revisión de lectura de Devin sobre `ronda/e1`: 1 hallazgo alto, 7 medios y 13 bajos. Las 11 pruebas de `CollabReviewTests` se vieron **fallar con el código de antes** (`f437d3a`, en un worktree aparte) y pasan con el arreglo; lo que necesitó API nueva lleva sus pruebas en `CollabTests`.
+
+| # | Hallazgo | ¿Real? | Arreglo |
+|---|---|---|---|
+| A1 (alta) | «Restaurar» en una línea de una operación del CAD devolvía la pieza entera | Sí | `RestoreFeature` devuelve solo esa operación (también la quitada, en su sitio); lo que no es de una operación dice «Restaurar la pieza entera…» y confirma |
+| M1 | Excepción si una operación gana o pierde su boceto | Sí | «boceto nuevo» / «sin boceto» |
+| M2 | `versiones.json` con campos nulos tumbaba el panel | Sí | `Load` rechaza los obligatorios nulos y rellena nota y tipo |
+| M3 | «@Ana María» contaba como mención a «Ana» | Sí | El alias más largo que encaja tras la @ |
+| M4 | El comparador no veía destino, extrapolación, cámaras; una clave movida salía como quitada y puesta | Sí | Animación por JSON con todo eso y «movidas en el tiempo» |
+| M5 | «Devolver R3» unía cables en vez de dejarlos como en la versión | Sí | Quita los suyos y pone los de la versión (lógicos y físicos, con su id), y sus símbolos: comparar con la versión da 0 |
+| M6 | La pieza devuelta podía caer en un hueco ocupado o en una placa que ya no está | Sí | Si no cabe, vuelve suelta en su sitio y lo dice |
+| M7 | Temporal de nombre fijo, sin reintentos, y el repintado escribía `comentarios.json` | Sí | Temporal único, reintentos ante archivo ocupado, el repintado no escribe (las etiquetas se guardan al comentar y al guardar) y el candado de carpeta |
+| B1 | El nombre del montaje no se comparaba | Sí | Se lista |
+| B2 | Un pin que ya no existe en el modelo seguía «anclado» | Sí | Con el catálogo, queda sin ancla |
+| B3 | «Ir» incompleto | Sí | Pin, operación en su árbol, línea del código, guía, panel de animación |
+| B4 | El paso de la guía salía en todas las vistas | Sí | Sale en «todos los abiertos» |
+| B5 | `RestoreAll` cambiaba la versión que recibía | Sí | Trabaja sobre una copia; las mallas se adoptan solo si hay paso |
+| B6 | Restaurar a medias dejaba montaje y código desparejados | Sí | Si algo falla, se deshace el montaje y vuelve el código |
+| B7 | Exportar a STEP u OBJ no dejaba versión | Sí | Versión automática tras exportar bien |
+| B8 | La comparación y los borradores seguían al cambiar de proyecto | Sí | Se limpian |
+| B9 | El comparador corría en cada repintado y la versión se comprimía en el hilo de la interfaz | Sí | Caché por versión del montaje y del código; la versión se escribe en otro hilo |
+| B10 | El autor se comparaba distinguiendo mayúsculas | Sí | Sin distinguir |
+| B11 | Una red que nace o desaparece entera no se anunciaba | Sí | «Se forma / se deshace la red de …» |
+| B12 | El ancla de un paso de guía nunca se perdía | Sí | Lleva la ruta de la guía; con otra guía, sin ancla |
+| B13 | Movimientos de micras decían «0 mm», el diff de código sin tope, versión futura sin aviso | Sí | «menos de 0,1 mm», tope de 2000 filas, error claro con una versión más nueva |
+
+#### Segunda revisión ucreve1b (Devin, 22-nov, tras la primera tanda de arreglos)
+
+Devin dio por cerrados los 21 hallazgos de la primera (B12 a medias, M7 con resto) y encontró 14 nuevos (5 medios, 9 bajos). Las 12 pruebas de `CollabReviewTests2` se escribieron antes del arreglo y se vieron fallar (11 por el comportamiento; la de N8 porque el método no existía); con el arreglo pasan.
+
+| # | Hallazgo | ¿Real? | Arreglo |
+|---|---|---|---|
+| N1 (media) | El ancla de un paso de guía nacía «sin ancla» hasta guardar | Sí | `OpenGuide` pone la guía en el montaje y deshacer no la cambia (la guía no pasa por deshacer) |
+| N2 (media) | Dos instancias perdían respuestas o versiones; la solo lectura escribía versiones y restauraba | Sí | Cerrojo de archivo (`<archivo>.lock` abierto en exclusiva) en comentar y en guardar versión: 2×25 comentarios y 2×10 versiones a la vez no pierden ninguno; en solo lectura no se guardan versiones ni se restaura (comentar sí, como dice el aviso) |
+| N3 (media) | `.gitignore` sin `.unicomp-historial/` ni `equipo/` | En parte: el historial ya estaba en los proyectos nuevos, pero no en los viejos | El `.gitignore` que escribió Unicomp se completa al guardar (uno hecho a mano por el alumno no se toca) y deja fuera el historial, `equipo/abierto-por.json` y los cerrojos. **Rechazado** ignorar `equipo/` entero: `comentarios.json` es del grupo y Git es el medio recomendado para compartir (§8.5); los alias son lo único personal y se comparten por diseño (§8.8) |
+| N4 (media) | Un candado que no se puede escribir congelaba la interfaz ~0,7 s en cada repintado | Sí | El candado se escribe sin reintentos (falla en el acto) y una carpeta que falla se avisa una vez y la reintenta el latido cada 30 s |
+| N5 (media) y N14 | El latido resucitaba un candado borrado como «Sin alias» | Sí | Sin archivo, el latido no escribe; la ventana lo vuelve a tomar con su alias |
+| N6 | Los cables no se coloreaban al comparar | Sí | Entran en las marcas; el 3D tiñe el tubo y el esquema la línea (el cable quitado sale en la lista, no en fantasma) |
+| N7 | Piezas mecánicas y operaciones sin chincheta | Sí | Chincheta en Mecánica sobre la pieza (la operación, en la primera pieza que la usa) |
+| N8 | «Ir» a un cable lógico sin tendido no hacía nada | Sí | Lo elige en el esquema (`SchematicSession.SelectWire`) |
+| N9 | «Ir» a un paso de guía no saltaba al paso | Sí | Va al paso: atrás siempre; adelante solo por pasos cumplidos (la guía no deja saltar) y lo dice si no está abierto |
+| N10 | Guardar el proyecto seguía con temporal fijo y sin reintentos | Sí | `UnicompFolder.Write` usa la misma escritura atómica con temporal único y reintentos |
+| N11 | Un cable restaurado a un hueco que ya no existe volvía colgando | Sí | No vuelve |
+| N12 | El anexo HTML juntaba las líneas de la conversación | Sí | `<br>` en las celdas |
+| N13 | El foco de la chincheta no se soltaba | Sí | Se suelta al cambiar de filtro o de pestaña o al comentar |
+| B12 (resto) | Una malla importada que cambia con el mismo nombre no se listaba | Sí | «Soporte: cambia su malla» |
+
+Las pruebas de N2c, N4 (el aviso), N6 (el teñido), N7 (en Mecánica), N9 y N13 son de la ventana y no tienen prueba de Core propia; la autoprueba repinta la chincheta y el ámbar en el 3D y el esquema.
+
+Decisiones tomadas al hacerlas:
+
+- **Los comentarios no van en `montaje.json`** (el §8.1 ya los ponía en `equipo/`): no se deshacen con Ctrl+Z, restaurar no los pierde y el zip de entregar sale sin ellos. Por eso **comentarios, historial y candado solo existen en un proyecto en carpeta**; con un `.unicomp` el panel pide guardarlo como carpeta.
+- **Atajo Ctrl+Mayús+K, no Ctrl+Mayús+M** (la M es el monitor serie). El panel es una **quinta pestaña del panel derecho** con Comentarios e Historial (Tareas llega con E4).
+- **Versión = el `.unicomp` entero**, no un JSON por versión: compacto, guarda el código y las mallas. Con Git (E3) se podrá cambiar por commits.
+- **El candado avisa, no bloquea el disco** (OneDrive no respeta cerrojos): el segundo no guarda en la carpeta desde Unicomp. Un latido de más de 90 s se da por muerto.
+- **El deslizador** mueve lo movido entre sus dos sitios y deja lo añadido y lo quitado siempre a la vista (el rojo fantasma se aclara hacia «ahora»).
+- `PartDefinition.Active` se escribe en el JSON (lista calculada): el comparador lo ignora para no contar dos veces el cambio de una operación.
+
+No entró (pendiente honesto):
+
+- **Chinchetas en el margen del código y en el panel de animación**: esas anclas se comentan, se listan y tienen «Ir», pero no pintan marca en su vista (las de piezas y operaciones salen en el 3D de Mecánica, no en el árbol).
+- **Un cable quitado** no se pinta en fantasma (su ruta habría que calcularla con el montaje de la versión); sale en la lista.
+- **Dos equipos por OneDrive** escribiendo el mismo segundo: el cerrojo de archivo ordena a dos instancias en el mismo equipo o red local; en una carpeta sincronizada entre equipos solo lo evita el candado (que avisa) y, si aun así chocan, el servicio crea su copia en conflicto (unirla es E3).
+- **Las piezas mecánicas quitadas** no se pintan en rojo fantasma (la escena de Mecánica solo tiene las mallas de lo de ahora); salen en la lista.
+- **Restaurar entero no deshace el código con Ctrl+Z**: el código de antes queda en la versión «Antes de restaurar».
+- Al restaurar, una malla importada con el mismo nombre en las dos versiones se queda con la de ahora (anotado en el código).
+- El historial crece sin límite (cada versión automática es un `.unicomp` entero).
+- **Repaso con ratón**: nada de esto se ha visto con la app visible (E1-1 a E2-8 de `pruebas-a-mano.md`).
+
 ## 11. Preguntas para Daniel
 
 Todo lo demás se decide con la opción recomendada de cada apartado (modelo de Blender, PNG y Media Foundation con «Editar en Rodaje», Render final por acumulación, panel común con chinchetas, carpeta y Git, sala entre pares con iroh y sin CRDT, alias sin correo, motor con API en C ya y apps nativas después). Queda una que depende de dinero y de hardware, no de un criterio:

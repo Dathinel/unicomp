@@ -36,6 +36,9 @@ internal sealed partial class ReportView : UserControl
         DateBox.Text = model.Date;
         NotesBox.Text = model.Notes;
         ConnectionsBox.IsChecked = Has(ReportSections.Connections);
+        CommentsBox.IsChecked = Has(ReportSections.Comments);
+        // Sin proyecto en carpeta no hay comentarios que anexar.
+        CommentsBox.Visibility = model.Comments is null ? Visibility.Collapsed : Visibility.Visible;
         (TopViewBox.IsChecked, PerspectiveBox.IsChecked, SchematicBox.IsChecked, MaterialsBox.IsChecked, MeasurementsBox.IsChecked) =
             (Has(ReportSections.TopView), Has(ReportSections.Perspective), Has(ReportSections.Schematic), Has(ReportSections.Materials), Has(ReportSections.Measurements));
         (ScopeBox.IsChecked, WarningsBox.IsChecked, GuideBox.IsChecked, NotesBoxSection.IsChecked) =
@@ -73,6 +76,7 @@ internal sealed partial class ReportView : UserControl
             _ when box == ScopeBox => ReportSections.Scope,
             _ when box == WarningsBox => ReportSections.Warnings,
             _ when box == GuideBox => ReportSections.Guide,
+            _ when box == CommentsBox => ReportSections.Comments,
             _ => ReportSections.Notes,
         };
         _model.Sections = box.IsChecked == true ? _model.Sections | section : _model.Sections & ~section;
@@ -168,6 +172,12 @@ internal sealed partial class ReportView : UserControl
         {
             Section("Notas");
             Preview.Children.Add(Block(model.Notes.Length > 0 ? model.Notes : "Sin notas.", 12, wrap: true));
+        }
+
+        if (s.HasFlag(ReportSections.Comments))
+        {
+            Section("Anexo: comentarios resueltos");
+            AddTable(model.Comments, "No hay comentarios resueltos.");
         }
     }
 

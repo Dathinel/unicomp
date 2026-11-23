@@ -78,7 +78,7 @@ Cada componente del circuito lleva un `uid` (identificador inmutable) que se asi
 Si renombras una pieza en el circuito (por ejemplo, cambias R1 por R7):
 - Su `uid` no cambia.
 - El nombre visible pasa a ser R7, pero Unicomp sabe que sigue siendo el mismo componente.
-- Esto evita que los comentarios o la unión de versiones (cuando lleguen) confundan renombrar una pieza con borrar una y crear otra distinta.
+- Esto evita que los comentarios, el comparador de versiones o la unión (cuando llegue) confundan renombrar una pieza con borrar una y crear otra distinta.
 
 Los montajes antiguos de la versión 4 (creados antes de la ronda E0) no incluían `uid`. Al abrirlos en Unicomp, reciben automáticamente identificadores deterministas calculados a partir de su referencia original, de modo que siempre abren con los mismos identificadores.
 
@@ -89,7 +89,7 @@ En **Preferencias › Equipo** configuras cómo te identificarán tus compañero
 - **Iniciales**: hasta 3 caracteres (se calculan a partir del alias, pero puedes cambiarlas).
 - **Color**: uno de los 8 colores con nombre de la paleta (Azul, Verde, Naranja, Morado, Rojo, Turquesa, Rosa, Marrón).
 
-Unicomp nunca lee tu correo de Git, el nombre de tu cuenta de Windows ni tus datos personales. En el proyecto solo se comparte tu alias, tu color y tus iniciales, y solo cuando se comente o se guarde una versión, que llegará en las rondas E1 y E2.
+Unicomp nunca lee tu correo de Git, el nombre de tu cuenta de Windows ni tus datos personales. En el proyecto solo se comparte tu alias, tu color y tus iniciales, y solo cuando se comente o se guarde una versión (panel Equipo: ver [equipo.md](equipo.md)).
 
 ## Qué no hacer
 

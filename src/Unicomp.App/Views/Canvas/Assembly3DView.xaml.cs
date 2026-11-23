@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -45,6 +46,29 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     // El LED quemado (C3) se apaga y se oscurece; la resistencia por encima de su potencia suma un brillo rojo de calor.
     private static readonly Vector4 BurntTint = new(0.3f, 0.3f, 0.3f, 1f);
     private static readonly Vector4 HeatTint = new(0.9f, 0.05f, 0.02f, 0f);
+    // Comparar versiones (E2): verde lo añadido, ámbar lo cambiado, rojo fantasma lo quitado.
+    private static readonly Vector4 AddedTint = new(0.5f, 1.6f, 0.6f, 1f);
+    private static readonly Vector4 ChangedTint = new(1.5f, 1.15f, 0.4f, 1f);
+    private static readonly Vector4 RemovedTint = new(1.6f, 0.35f, 0.35f, 1f);
+
+    /// <summary>La comparación con una versión que se está viendo (panel Equipo), o null.</summary>
+    public Views.Team.DiffOverlay? Diff { get; set; }
+
+    /// <summary>Las chinchetas de los comentarios abiertos (§8.2), o null.</summary>
+    public Func<IReadOnlyList<Unicomp.Core.Collab.CommentPin>>? CommentPins { get; set; }
+
+    /// <summary>Piezas teñidas por la comparación en el último cuadro (añadidas, cambiadas y quitadas; la autoprueba lo mira).</summary>
+    public int DiffTinted { get; private set; }
+
+    /// <summary>Chinchetas de comentarios pintadas en el último cuadro.</summary>
+    public int CommentPinsPainted { get; private set; }
+
+    private static Vector4 DiffTint(Unicomp.Core.Collab.ChangeKind kind) => kind switch
+    {
+        Unicomp.Core.Collab.ChangeKind.Added => AddedTint,
+        Unicomp.Core.Collab.ChangeKind.Removed => RemovedTint,
+        _ => ChangedTint,
+    };
     private InputSystemCursor? _hand;
     private PointerGestures _gestures = new(new DragGesture());
     private readonly Dictionary<string, GpuMesh> _meshes = [];
@@ -643,12 +667,32 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         var worlds = new Dictionary<string, (Matrix4x4 World, string Id)>(StringComparer.Ordinal);
         _paintedWorlds = worlds;
         MovingPartsPainted = 0;
+        DiffTinted = 0;
+        var diff = Diff;
         foreach (var instance in session.Instances())
         {
             // Con el panel de animación, el giro de las claves (Orientation) manda sobre el del montaje.
             var world = instance.World;
+            Vector4? diffTint = null;
+            if (diff is not null && !instance.Ghost && session.Views.Circuit.Components.Find(c => c.Reference == instance.Reference) is { } piece
+                && diff.Marks.TryGetValue(piece.Uid, out var kind))
+            {
+                diffTint = DiffTint(kind);
+                // Lo movido, entre su sitio de la versión (deslizador a la izquierda) y el de ahora.
+                if (diff.Old.Circuit.ByUid(piece.Uid) is { } was && diff.Old.Layout3D.PlacementOf(was.Reference) is { } then)
+                {
+                    float t = (float)diff.Mix;
+                    world = Core.Editor.SceneInstance.WorldOf(Vec3.Lerp(then.Position.ToNumerics(), instance.Position, t),
+                        then.RotationDegrees + (instance.RotationDegrees - then.RotationDegrees) * t, instance.Orientation);
+                }
+            }
             if (!instance.Ghost) worlds[instance.Reference] = (world, instance.DefinitionId);
             var tint = instance.Ghost ? GhostTint : instance.Selected ? SelectedTint : NoTint;
+            if (diffTint is { } dt)
+            {
+                tint *= dt;
+                DiffTinted++;
+            }
             // El LED que conduce se aclara con su corriente (emisivo); en sobrecorriente, blanco quemado; quemado (C3), apagado y oscuro.
             if (snapshot is not null && snapshot.Leds.TryGetValue(instance.Reference, out var led) && led.State != LedState.Off)
             {
@@ -697,6 +741,18 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
                 }
 
                 banded.Add(instance.Reference);
+            }
+        }
+
+        // Lo quitado desde la versión: su pieza en rojo fantasma donde estaba.
+        if (diff is not null)
+        {
+            foreach (var (uid, kind) in diff.Marks)
+            {
+                if (kind != Unicomp.Core.Collab.ChangeKind.Removed || diff.Old.Circuit.ByUid(uid) is not { } gone || diff.Old.Layout3D.PlacementOf(gone.Reference) is not { } then
+                    || session.Views.Catalog.Components.All(c => c.Id != gone.DefinitionId)) continue;
+                _renderer.Draw(MeshFor(gone.DefinitionId), Core.Editor.SceneInstance.WorldOf(then.Position.ToNumerics(), then.RotationDegrees, null), RemovedTint * new Vector4(1, 1, 1, (float)(0.35 + 0.65 * (1 - diff.Mix))));
+                DiffTinted++;
             }
         }
 
@@ -762,6 +818,22 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
                 Icon: true, Color: ThemeResources.Vector(key + "Color"))));
         }
 
+        // Las chinchetas de los comentarios abiertos (§8.2): sobre la pieza, en medio del cable o en el punto, del color de quien escribió.
+        CommentPinsPainted = 0;
+        if (_services.Settings.Current.LayerVisible(AppSettings.LayerComments) && CommentPins?.Invoke() is { Count: > 0 } pins)
+        {
+            var routes = session.Wires().ToDictionary(w => w.Id, w => w.Route, StringComparer.Ordinal);
+            foreach (var pin in pins)
+            {
+                Vec3? pinAt = pin.Reference is { } r ? TopOf(session, r) + Vec3.UnitY * 0.014f
+                    : pin.Wire is { } id ? session.Views.Layout.Wires.Find(w => w.Id == id || w.CircuitWireId == id) is { } w && routes.TryGetValue(w.Id, out var route) ? route.At(0.5f).ToNumerics() + Vec3.UnitY * 0.006f : null
+                    : pin.Point?.ToNumerics();
+                if (pinAt is not { } spot) continue;
+                labels.Add(new OverlayLabel(ThemeResources.Icon("CommentGlyph"), spot, WarningIconWidth, LabelPriority.Status, Icon: true, Color: ThemeResources.TeamVector(pin.Color)));
+                CommentPinsPainted++;
+            }
+        }
+
         // C3: la nube de humo sobre cada pieza quemada (billboard, sin partículas) y el altavoz que late sobre el zumbador con corriente.
         SmokePuffs = 0;
         BuzzerMarks = 0;
@@ -807,7 +879,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         var session = Session!;
         var settings = _services!.Settings.Current;
         bool showWires = settings.LayerVisible(AppSettings.LayerWires), showGuide = settings.LayerVisible(AppSettings.LayerGuide);
-        string layers = $"{showWires}{showGuide}";
+        // La comparación con una versión también tiñe los cables: su estado entra en la clave de la caché de tubos.
+        var wireMarks = Diff?.Marks;
+        string layers = $"{showWires}{showGuide}{RuntimeHelpers.GetHashCode(wireMarks)}";
         if (session.Revision == _sceneRevision && layers == _sceneLayers)
         {
             return;
@@ -823,7 +897,15 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         float radius = WireRadius * (settings.Presentation ? 1.6f : 1f);
         // El cable seleccionado se aclara; los de su red (o la del cable elegido en el esquema) se tiñen de NetHighlight.
         var highlight = ThemeResources.Vector("NetHighlightColor");
-        var tubes = (showWires ? session.Wires() : []).Select(w => (TubeMesh.Build(w.Route, radius, w.Selected ? SelectedTint * WireColorOf(w.Color) : w.Highlighted ? highlight : WireColorOf(w.Color)), Vec3.Zero)).ToList();
+        var logicalOf = session.Views.Layout.Wires.Where(w => w.CircuitWireId is not null).ToDictionary(w => w.Id, w => w.CircuitWireId!, StringComparer.Ordinal);
+        Vector4 ColorOf(SceneWire w)
+        {
+            var color = w.Selected ? SelectedTint * WireColorOf(w.Color) : w.Highlighted ? highlight : WireColorOf(w.Color);
+            if (wireMarks is null) return color;
+            if (wireMarks.TryGetValue(w.Id, out var kind) || logicalOf.TryGetValue(w.Id, out var logical) && wireMarks.TryGetValue(logical, out kind)) return color * DiffTint(kind);
+            return color;
+        }
+        var tubes = (showWires ? session.Wires() : []).Select(w => (TubeMesh.Build(w.Route, radius, ColorOf(w)), Vec3.Zero)).ToList();
         if (session.PendingWire() is { } pending)
         {
             tubes.Add((TubeMesh.Build(pending.Route, radius, WireColorOf(pending.Color)), Vec3.Zero));

@@ -456,6 +456,7 @@ internal sealed partial class MainWindow
             case "view.layerWires": ToggleLayer(AppSettings.LayerWires, "cables"); break;
             case "view.layerLabels": ToggleLayer(AppSettings.LayerLabels, "etiquetas"); break;
             case "view.layerWarnings": ToggleLayer(AppSettings.LayerWarnings, "avisos"); break;
+            case "view.layerComments": ToggleLayer(AppSettings.LayerComments, "comentarios"); break;
             case "view.layerGuide": ToggleLayer(AppSettings.LayerGuide, "marcadores de guía"); break;
             case "view.layerLive": ToggleLayer(AppSettings.LayerLive, "tensiones y corrientes"); break;
             case "view.presentation":
@@ -468,6 +469,7 @@ internal sealed partial class MainWindow
             case "view.scale110": SetScale(110); break;
             case "view.scale125": SetScale(125); break;
             case "view.catalog": _settings.Current.CatalogCollapsed = !_settings.Current.CatalogCollapsed; FitSidePanels(); break;
+            case "view.team": ShowTeam(); break;
             case "view.rightPanel": _settings.Current.RightPanelCollapsed = !_settings.Current.RightPanelCollapsed; FitSidePanels(); break;
             case "view.bench": ToggleBench(); break;
             case "view.timeline": ToggleTimeline(); break;

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Panel Equipo (diseno-equipo-animacion-plataformas.md §8.2 y §8.3, rondas E1 y E2): comentarios e historial del proyecto en carpeta. -->
+<UserControl
+    x:Class="Unicomp.App.Views.Team.TeamView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Padding="12,8" RowSpacing="8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock x:Name="Who" TextWrapping="Wrap" Style="{StaticResource CaptionTextStyle}" />
+        <Grid Grid.Row="1" ColumnSpacing="4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <RadioButton x:Name="CommentsTab" Content="Comentarios" GroupName="team" IsChecked="True" Style="{StaticResource PanelTabStyle}" Checked="OnSection" />
+            <RadioButton x:Name="HistoryTab" Grid.Column="1" Content="Historial" GroupName="team" Style="{StaticResource PanelTabStyle}" Checked="OnSection" />
+        </Grid>
+        <TextBlock x:Name="NoFolder" Grid.Row="2" TextWrapping="Wrap" Style="{StaticResource PlaceholderTextStyle}" Visibility="Collapsed"
+                   Text="Los comentarios y el historial viven en un proyecto en carpeta: Archivo › Guardar como, tipo «Proyecto en carpeta»." />
+        <ScrollViewer x:Name="CommentsPane" Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="8">
+                <ComboBox x:Name="Filter" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="OnFilter" AutomationProperties.Name="Qué comentarios enseñar">
+                    <ComboBoxItem Content="En esta vista" />
+                    <ComboBoxItem Content="Todos los abiertos" />
+                    <ComboBoxItem Content="Resueltos" />
+                </ComboBox>
+                <ComboBox x:Name="AnchorChoice" Header="Comentar en" HorizontalAlignment="Stretch" AutomationProperties.Name="Sobre qué va el comentario" />
+                <TextBox x:Name="NewComment" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" PlaceholderText="Escribe un comentario (@Alias menciona)" AutomationProperties.Name="Comentario nuevo" />
+                <Button x:Name="CommentButton" Content="Comentar" Click="OnComment" AutomationProperties.Name="Comentar lo elegido" />
+                <StackPanel x:Name="Threads" Spacing="8" />
+            </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer x:Name="HistoryPane" Grid.Row="2" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+            <StackPanel Spacing="8">
+                <TextBox x:Name="VersionName" PlaceholderText="Nombre («Antes de cambiar a ESP32-S3»)" AutomationProperties.Name="Nombre de la versión" />
+                <TextBox x:Name="VersionNote" PlaceholderText="Nota (opcional)" AutomationProperties.Name="Nota de la versión" />
+                <Button Content="Guardar versión" Click="OnSaveVersion" AutomationProperties.Name="Guardar una versión del proyecto" />
+                <StackPanel x:Name="Versions" Spacing="4" />
+                <TextBlock x:Name="DiffTitle" TextWrapping="Wrap" Style="{StaticResource SubtitleTextStyle}" Visibility="Collapsed" />
+                <StackPanel x:Name="DiffTools" Spacing="4" Visibility="Collapsed">
+                    <ToggleSwitch x:Name="DiffOnCanvas" Header="Colorear en el lienzo" IsOn="True" Toggled="OnDiffCanvas" AutomationProperties.Name="Colorear los cambios en el 3D y el esquema" />
+                    <Slider x:Name="DiffMix" Header="Versión ◀ ▶ Ahora" Minimum="0" Maximum="1" StepFrequency="0.05" Value="1" ValueChanged="OnDiffMix"
+                            AutomationProperties.Name="Deslizador entre la versión y ahora: las piezas movidas se pintan entre sus dos sitios" />
+                    <Button x:Name="CloseDiff" Content="Cerrar la comparación" Click="OnCloseDiff" AutomationProperties.Name="Cerrar la comparación" />
+                </StackPanel>
+                <StackPanel x:Name="Changes" Spacing="4" />
+                <TextBlock x:Name="CodeTitle" TextWrapping="Wrap" Style="{StaticResource LabelTextStyle}" Visibility="Collapsed" />
+                <ScrollViewer x:Name="CodeSides" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Visibility="Collapsed">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="CodeBefore" FontFamily="Cascadia Mono, Consolas" IsTextSelectionEnabled="True" Style="{StaticResource CaptionTextStyle}" AutomationProperties.Name="El archivo en la versión" />
+                        <TextBlock x:Name="CodeAfter" Grid.Column="1" FontFamily="Cascadia Mono, Consolas" IsTextSelectionEnabled="True" Style="{StaticResource CaptionTextStyle}" AutomationProperties.Name="El archivo ahora" />
+                    </Grid>
+                </ScrollViewer>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

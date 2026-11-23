@@ -101,6 +101,7 @@
                     <MenuFlyoutItem Text="Cables" Tag="view.layerWires" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Etiquetas" Tag="view.layerLabels" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Avisos" Tag="view.layerWarnings" Click="OnActionClick" />
+                    <MenuFlyoutItem Text="Comentarios" Tag="view.layerComments" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Marcadores de guía" Tag="view.layerGuide" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Tensiones y corrientes" Tag="view.layerLive" Click="OnActionClick" />
                 </MenuFlyoutSubItem>
@@ -109,6 +110,7 @@
                 <MenuFlyoutItem Text="Panel derecho" Tag="view.rightPanel" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Banco" Tag="view.bench" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Panel de animación" Tag="view.timeline" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Panel Equipo" Tag="view.team" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Mirar por la cámara de la animación" Tag="view.animLookThrough" Click="OnActionClick" />
                 <MenuFlyoutSubItem Text="Generar animación">
                     <MenuFlyoutItem Text="Montaje paso a paso desde la guía" Tag="anim.generateGuide" Click="OnActionClick" />
