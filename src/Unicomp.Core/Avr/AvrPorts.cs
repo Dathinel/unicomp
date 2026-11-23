@@ -232,7 +232,8 @@ public sealed class AvrPorts : AvrPeripheral
         {
             if (_external[i].Gpio != g) continue;
             int sense = Sense(i);
-            if (sense == 1 || (sense == 2 && !level) || (sense == 3 && level)) _eifrValue |= (byte)(1 << i);
+            // El flanco se reconoce con clkI/O; sin él (dormido en un modo que lo para) solo los INT asíncronos (INT3:0 del 2560).
+            if ((sense == 1 || (sense == 2 && !level) || (sense == 3 && level)) && (i < AsyncEdgeInts || IoClock())) _eifrValue |= (byte)(1 << i);
         }
         int port = _portOf[g];
         int pcbit = _ports[port].PcintBits is { } bits ? bits[_bitOf[g]] : _bitOf[g];
@@ -241,6 +242,12 @@ public sealed class AvrPorts : AvrPeripheral
     }
 
     private void LevelIrqs() => Irqs();
+
+    /// <summary>Cuántos INT (los primeros) reconocen el flanco sin reloj de E/S: ninguno en el 328P, INT3:0 en el 2560.</summary>
+    public int AsyncEdgeInts { get; set; }
+
+    /// <summary>Si clkI/O corre (lo da el chip según el modo de reposo): sin él, INTn solo despierta por nivel.</summary>
+    public Func<bool> IoClock { get; set; } = () => true;
 
     private void Irqs()
     {

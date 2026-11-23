@@ -2401,10 +2401,21 @@ Una segunda pasada de otro modelo queda pendiente (la Cuadrilla sin cuota).
 | baja | EECR leído dormido enseñaba EEMPE caducado | lo arregla la misma `AwakeCycles` |
 | baja | `StartOnNoiseReduction` arrancaba aunque el SLEEP no llegara a dormir | solo si no hay ya una fuente de despertar del modo pendiente (`PendingIrqs & WakeMask`) |
 | baja | SM = 4 y 5 (reservados) paraban como Power-down y despertaban como Idle | Idle en las dos cosas, con el aviso «el modo de reposo SM = … está reservado en la hoja; se trata como Idle» |
-| preexistente | El flanco de INT0/1 levanta EIFR en Power-down (en la hoja solo despierta INT por nivel y PCINT) | anotado, sin tocar (no es de esta tanda): **pendiente** |
-| preexistente | Una entrada «en pasado» con el micro dormido despierta al final de la corrida | anotado, sin tocar (estructura de `Run`): **pendiente** |
+| preexistente | El flanco de INT0/1 levanta EIFR en Power-down (en la hoja solo despierta INT por nivel y PCINT) | cerrado en la séptima tanda (abajo) |
+| preexistente | Una entrada «en pasado» con el micro dormido despierta al final de la corrida | cerrado en la séptima tanda (abajo) |
 
 **Cierre de la sexta tanda (23-nov):** `main` (5c97412) unida; `dotnet build Unicomp.slnx -warnaserror` sin advertencias; suite de Core 3118 superadas y 1 omitida a propósito; suite de la App 576 superadas y 1 omitida (la placa real de MicroPython); `buildpp.ps1 -Autoprueba` en verde con todas sus líneas, `rp2040` incluida («avr: … A0 = 1.599 V → 327 en 30 líneas; LED de D13 cambió 5 veces cada 0,5 s; ×7.45 del tiempo real con el MNA», «avr-depurador: … parado en loop (autoprueba_avr.ino:5) … un paso a la línea 6»).
+
+### F9, séptima tanda (23-nov): los dos casos anotados en la sexta
+
+Lo que se puede hacer no va a pendientes. Pruebas en `AvrRevision7Tests`, **vistas fallar** antes del arreglo (3 de 4; el caso del 2560 con INT0 ya despertaba, y es el que la hoja pide):
+
+| Caso | Hoja | Qué se hizo |
+|---|---|---|
+| Un flanco en INT0/INT1 levantaba su bandera en Power-down y despertaba | 328P, External Interrupts: «recognition of falling or rising edge interrupts on INT0 or INT1 requires the presence of an I/O clock»; tabla 9-1: «For INT1 and INT0, only level interrupt». 2560: INT3:0 se registran de forma asíncrona (también el flanco) e INT7:4 necesitan clkI/O para el flanco (tabla 11-1: «For INT7:4, only level interrupt») | `AvrPorts.IoClock` (el chip lo da según SM: sin clkI/O dormido en todo menos Idle y los reservados) y `AvrPorts.AsyncEdgeInts` (0 en el 328P, 4 en el 2560): sin reloj, el flanco solo cuenta en los INT asíncronos. El nivel bajo sigue despertando siempre, y PCINT también |
+| Una entrada con su ciclo ya pasado (llegada entre corridas) con el micro dormido lo despertaba al final de la corrida siguiente | — | el bucle dormido de `AvrCore.Run` mira primero si hay algo que despierte y, si lo hay, despierta al empezar la corrida |
+
+**Cierre de la séptima tanda (23-nov):** `main` (2651122, con la segunda tanda de F10 y los docs) unida; `dotnet build Unicomp.slnx -warnaserror` sin advertencias; suite de Core 3139 superadas y 1 omitida a propósito; suite de la App 578 superadas y 1 omitida (la placa real de MicroPython); `buildpp.ps1 -Autoprueba` en verde con todas sus líneas, `rp2040` incluida («avr: … LED de D13 cambió 5 veces cada 0,5 s; ×6.62 del tiempo real con el MNA»). No quedan pendientes del reposo del AVR; los atajos declarados siguen siendo el Timer2 asíncrono y la TWI como esclava.
 
 ## Resultado de F10 (RP2040): hecha el 23-nov en `ronda/f10`
 
