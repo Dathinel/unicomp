@@ -54,8 +54,15 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// <summary>El código usa la misma cola que el montaje; Busy y el cierre incluyen también un guardado solo de sketch.</summary>
     public Task SaveCodeAsync(Func<Task> save) => _queue.Enqueue(save);
 
-    /// <summary>Git y las uniones comparten turno con Guardar y el código; una edición posterior impide aplicar una propuesta vieja.</summary>
-    public Task<bool> MergeWriteAsync(int generation, Func<bool> current, Action write, Action apply)
+    /// <summary>La preparación costosa cede la interfaz; sus resultados solo valen si el documento sigue igual.</summary>
+    public Task<bool> MergeReadAsync(int generation, Func<bool> current, Action read, Action apply) =>
+        MergeAsync(generation, current, read, apply, background: true);
+
+    /// <summary>Aceptar ocupa un turno indivisible del hilo de interfaz: ninguna edición ni guardado se intercala entre escribir y aplicar.</summary>
+    public Task<bool> MergeWriteAsync(int generation, Func<bool> current, Action write, Action apply) =>
+        MergeAsync(generation, current, write, apply, background: false);
+
+    private Task<bool> MergeAsync(int generation, Func<bool> current, Action write, Action apply, bool background)
     {
         ArgumentNullException.ThrowIfNull(current); ArgumentNullException.ThrowIfNull(write); ArgumentNullException.ThrowIfNull(apply);
         var views = editor.Views;
@@ -64,8 +71,12 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
         return _queue.Enqueue(async () =>
         {
             if (!Current()) return false;
-            await Task.Run(write);
-            if (!Current()) return false;
+            if (background)
+            {
+                await Task.Run(write);
+                if (!Current()) return false;
+            }
+            else write(); // Sin await: no dejar el disco unido y descartar después su aplicación en memoria.
             apply();
             return true;
         });

@@ -83,7 +83,7 @@ internal sealed partial class TeamView
                 if (FlushCodeAsync is not null) await FlushCodeAsync();
                 if (_closed || !SameDocument(generation, "No se ejecutó Git") || Folder != folder) return false;
                 if (!checkSaved && DocumentHasChanges?.Invoke() == true) throw new IOException("Guarda los cambios del documento antes de revisar la unión.");
-                if (MergeWriteAsync is null) throw new InvalidOperationException("No está disponible la cola del documento.");
+                if (MergeWriteAsync is null || MergeReadAsync is null) throw new InvalidOperationException("No está disponible la cola del documento.");
                 var write = _services!.Session.PrepareSave(null);
                 var views = _services.Session.Views;
                 var version = (views.ElectricalVersion, views.VisualVersion, _services.Session.Code.Version);
@@ -93,7 +93,7 @@ internal sealed partial class TeamView
                 var git = new ProjectGit(folder);
                 GitMerge? merge = null;
                 ProjectMerge? proposal = null;
-                if (!await MergeWriteAsync(generation, Current, () =>
+                if (!await MergeReadAsync(generation, Current, () =>
                 {
                     if (checkSaved)
                     {
@@ -104,12 +104,13 @@ internal sealed partial class TeamView
                     }
                     merge = new GitMerge(git, catalog, MergeLibrary());
                     proposal = action(git, merge);
-                }, static () => { })) return false;
+                }, static () => { }))
+                    throw new IOException("El documento cambió durante la preparación. Guarda los cambios y vuelve a revisar el proyecto actualizado.");
                 if (proposal is not null && await MergeDialogAsync(proposal))
                 {
-                    if (!Current() || !Writable()) return false;
+                    if (!Writable()) return false;
                     if (!await MergeWriteAsync(generation, Current, () => merge!.Accept(proposal), () => ApplyProposal(proposal)))
-                        throw new IOException("El documento cambió durante la unión; se conservaron sus ediciones y no se aplicó la propuesta.");
+                        throw new IOException("El documento cambió antes de aceptar. Guarda los cambios y vuelve a revisar la unión para elegir sobre el proyecto actualizado.");
                 }
                 _services!.Shell.Refresh("Git terminó; los conflictos pendientes se conservan para revisarlos.");
                 Refresh(force: true);
@@ -147,7 +148,8 @@ internal sealed partial class TeamView
                 });
                 var proposal = await Task.Run(() => new ProjectMerge(ProjectSnapshot.FromZip(ProjectHistory.Read(folder, original)), mine,
                     ProjectSnapshot.FromZip(ProjectHistory.Read(folder, other)), catalog, MergeLibrary()));
-                if (!Current() || !await MergeDialogAsync(proposal) || !Current() || !Writable()) return false;
+                if (!Current()) throw new IOException("El documento cambió. Vuelve a iniciar la unión para revisar los cambios actuales.");
+                if (!await MergeDialogAsync(proposal) || !Writable()) return false;
                 if (MergeWriteAsync is null) throw new InvalidOperationException("No está disponible la cola del documento.");
                 var who = Me!;
                 if (!await MergeWriteAsync(generation, Current, () =>
@@ -157,7 +159,7 @@ internal sealed partial class TeamView
                     ProjectHistory.Create(folder, backup.ToArray(), "Antes de unir", "", who, DateTimeOffset.Now, ProjectHistory.BeforeRestore);
                     UnicompFolder.Save(folder, proposal.Snapshot!.Assembly, null, proposal.Snapshot.Code);
                 }, () => ApplyProposal(proposal)))
-                    throw new IOException("El documento cambió durante la unión; se conservaron sus ediciones y no se aplicó la propuesta.");
+                    throw new IOException("El documento cambió antes de aceptar. Vuelve a iniciar la unión para revisar los cambios actuales.");
                 _services.Shell.Refresh("Unión guardada; la versión anterior está en Historial.");
                 return true;
             }

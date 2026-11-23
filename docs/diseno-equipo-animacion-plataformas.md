@@ -1048,6 +1048,40 @@ La corrección conservadora del punto 4 exige reparar los pines inválidos antes
 
 Los once casos iniciales de Core fallaron por las regresiones esperadas con `TEMP` y `TMP` en `D:\tmp-integracion\codex-e3`, sin rechazo del hook. En App fallaron las tres nuevas guardas y pasaron las tres anteriores. Se conserva además el build del intento previo que demuestra la incompatibilidad con E1. Evidencias en `dist/correccion3/`.
 
+#### Corrección 4 tras ucreve3b (23-nov, sobre `46fdba7`)
+
+Esta tanda corrige los cinco hallazgos de `codex-ucreve3b-20261123-175158/final.txt`. Conserva la rama `codex/uce3` y la integración con E1; no crea commits.
+
+**Aceptar y editar comparten el mismo turno.** La preparación de Git usa `DocumentSession.MergeReadAsync`: espera los guardados de código y montaje, trabaja fuera de la interfaz y comprueba generación, instancia y versión al volver. La aceptación local y la de Git usan `MergeWriteAsync` en esa misma cola, con la misma generación. Al llegar su turno se comprueba que la propuesta siga vigente y se ejecutan escritura y aplicación en memoria sin `await` ni salto a otro hilo entre ambas. Una edición o un Guardar de la interfaz espera hasta después de aplicar la unión; ya no hay una comprobación tardía que descarte en memoria lo escrito en disco. Si el documento cambió durante la preparación, el diálogo o la espera de la cola, se pide guardar y revisar de nuevo antes de escribir. Este tramo indivisible hace esperar a la interfaz mientras se acepta; la preparación y las elecciones costosas siguen siendo asíncronas. No se ha medido la pausa con proyectos grandes.
+
+**La primera revisión incluye el trabajo actual.** `Resume` lee el árbol actual junto con las tres instantáneas originales. La unión por propiedades conserva la diferencia entre el resultado inicial de los padres y el árbol actual, incluidas las ediciones que revierten un valor al de la base. Resolver un conflicto de los padres puede abrir otro conflicto con esa edición posterior: hay que elegir explícitamente. El código y los adjuntos actuales también se conservan, manteniendo las elecciones exigidas por los conflictos originales. La validación de dominio sigue tomando como errores conocidos únicamente los de las tres entradas originales; un corto producido por la unión no queda legitimado por estar ya en disco. Se mantiene «Antes de unir».
+
+**Volver a revisar recalcula.** Las huellas siguen rechazando aceptar una propuesta si el proyecto cambió. `Resume` puede reconstruir otra sobre el árbol nuevo mientras `HEAD` y `MERGE_HEAD` sigan siendo los mismos; obliga a repetir las elecciones. Cada propuesta queda ligada a su lectura y una propuesta anterior no puede aprovechar las huellas de otra revisión.
+
+| Hallazgo | Corrección y comprobación |
+|---|---|
+| Alta: ediciones anteriores a la primera revisión sobrescritas | Unión con árbol actual y diferencias posteriores. Regresiones con unión limpia, conflicto real y reversión de un valor recibido. |
+| Alta: aceptación escrita pero descartada en memoria | Turno indivisible de E1. Regresión con Git real, interfaz simulada, edición solicitada dentro de la aceptación y Guardar posterior; comprueba los dos componentes en memoria y en disco y el estado de revisión de Git. |
+| Media: resolver `notas.txt` invalida la revisión | Las huellas protegen archivos del proyecto y del equipo, no archivos ajenos. Se sigue rechazando cualquier conflicto externo sin resolver. Regresión: conflicto de circuito y notas, primer rechazo sin escritura, resolución externa y `git add`, nueva revisión y aceptación. |
+| Media: clon bloqueado por una unión histórica | Sin señal pendiente ni `MERGE_HEAD`, solo se exige revisar si la última unión es `HEAD`. No se reproducen padres antiguos encima de commits posteriores. Regresión con clon real, trabajo posterior conservado y creación de rama permitida; se mantienen las pruebas de revisión obligatoria de una unión recién confirmada. |
+| Baja: autoría con `InvalidDataException` | El cargador captura el formato corrupto, informa del fallo y devuelve la sección vacía. Regresiones con ZIP existente corrupto e índice inválido, casilla activada/desactivada y exportación HTML/Word. |
+
+**Prueba de E1 bajo carga.** `Writing_waits_for_a_reader_that_holds_the_file_for_a_while` conserva el bloqueo real de 1500 ms. Un hilo dedicado espera a que la escritura llegue al cambio y libera al lector, sin depender de la disponibilidad del pool para completar un `Task.Delay`. La prueba exige que el escritor no termine antes de esa liberación y comprueba ambos comentarios. El lector y el hilo se liberan también si falla la prueba; no se amplió el plazo de escritura del producto.
+
+**Validación final de esta corrección:** build de `Unicomp.slnx` con **0 advertencias y 0 errores**; Core **197 superadas**, App **67 superadas**, en total **264 pruebas filtradas**, **0 fallos y 0 omitidas**. La prueba del lector pasó en 1,68 s dentro de la tanda de Core. La primera pasada de App tuvo seis fallos por la aserción heredada que buscaba el título Word en minúsculas iniciales; el exportador ya lo convierte a mayúsculas. Se corrigió solo esa expectativa y se repitieron los 67 casos de App, todos en verde. No se repitió Core después de ese cambio exclusivo de prueba.
+
+Comandos ejecutados secuencialmente mediante `build/dotnet-local.cmd`, con `UNICOMP_ENTORNO` en el `.entorno` de este worktree, `DOTNET_PROCESSOR_COUNT=2` y `TEMP`/`TMP=D:\tmp-integracion\codex-e3`:
+
+```powershell
+build/dotnet-local.cmd build Unicomp.slnx -c Debug --no-restore -m:2 -nr:false -p:UseSharedCompilation=false -warnaserror --nologo
+build/dotnet-local.cmd test tests/Unicomp.Core.Tests/Unicomp.Core.Tests.csproj --no-build --no-restore -c Debug --filter '"FullyQualifiedName~Collab|FullyQualifiedName~PartModelTests|FullyQualifiedName~ReportWriterTests"' -m:2 -nr:false -p:UseSharedCompilation=false -warnaserror --logger 'trx;LogFileName=e3-c4-core.trx' --results-directory D:\tmp-integracion\codex-e3
+build/dotnet-local.cmd test tests/Unicomp.App.Tests/Unicomp.App.Tests.csproj --no-build --no-restore -c Debug --filter '"FullyQualifiedName~Documents|FullyQualifiedName~CollabAuthorshipTests|FullyQualifiedName~TeamGitThreadTests"' -m:2 -nr:false -p:UseSharedCompilation=false -warnaserror --logger 'trx;LogFileName=e3-c4-app-final.trx' --results-directory D:\tmp-integracion\codex-e3
+```
+
+Evidencia exclusivamente en TEMP: `e3-c4-build-verified.log`, `e3-c4-core.log`/`.trx`, `e3-c4-app-final.log`/`.trx`; la primera pasada fallida de App se conserva en `e3-c4-app.log`/`.trx`. `git diff --check` limpio. Rama y `HEAD` conservados en `codex/uce3`, `46fdba7`; `.entorno-parcial/` ya existía y no se modificó. Sin commits, push, merge, rebase ni cambios de rama en el worktree.
+
+**Alcance:** no se ejecutan la suite completa, WinUI con ventana, autoprueba ni publicación AOT. La prueba de concurrencia ejecuta `DocumentSession` y Git reales con un contexto de interfaz simulado; el enlace de los controles WinUI se compila, pero queda para el repaso manual. No se usan cuentas ni remotos de red. Las operaciones Git de las pruebas se limitan a repositorios bajo `TEMP`.
+
 ## 11. Preguntas para Daniel
 
 Todo lo demás se decide con la opción recomendada de cada apartado (modelo de Blender, PNG y Media Foundation con «Editar en Rodaje», Render final por acumulación, panel común con chinchetas, carpeta y Git, sala entre pares con iroh y sin CRDT, alias sin correo, motor con API en C ya y apps nativas después). Queda una que depende de dinero y de hardware, no de un criterio:

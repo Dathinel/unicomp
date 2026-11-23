@@ -9,6 +9,8 @@ public sealed record MergeConflict(string Id, string Message, JsonNode? Base, Js
 public sealed class MergeResult
 {
     private readonly JsonNode? _base, _mine, _theirs;
+    private readonly JsonNode? _working, _workingBase;
+    private readonly bool _hasWorking;
     private readonly string _domain;
     private readonly Dictionary<string, MergeChoice> _choices = new(StringComparer.Ordinal);
     public JsonNode? Value { get; private set; }
@@ -16,10 +18,15 @@ public sealed class MergeResult
     public List<string> Notices { get; } = [];
     public bool CanAccept => Conflicts.Count == 0;
 
-    internal MergeResult(JsonNode? original, JsonNode? mine, JsonNode? theirs, string domain)
+    internal MergeResult(JsonNode? original, JsonNode? mine, JsonNode? theirs, string domain, JsonNode? working = null)
     {
         (_base, _mine, _theirs, _domain) = (original?.DeepClone(), mine?.DeepClone(), theirs?.DeepClone(), domain);
         Rebuild();
+        if (working is not null)
+        {
+            (_workingBase, _working, _hasWorking) = (Value?.DeepClone(), working.DeepClone(), true);
+            Rebuild();
+        }
     }
 
     public void Resolve(string id, MergeChoice choice)
@@ -33,13 +40,15 @@ public sealed class MergeResult
     {
         Conflicts.Clear(); Notices.Clear();
         Value = Merge.Walk(_base, _mine, _theirs, _domain, _choices, Conflicts, Notices);
+        if (_hasWorking)
+            Value = Merge.Walk(_workingBase, _working, Value, _domain + "/trabajo", _choices, Conflicts, Notices);
     }
 }
 
 /// <summary>Unión por identidad y propiedad; las listas sin identidad se tratan como un valor indivisible.</summary>
 public static class Merge
 {
-    public static MergeResult Json(JsonNode? original, JsonNode? mine, JsonNode? theirs, string domain) => new(original, mine, theirs, domain);
+    public static MergeResult Json(JsonNode? original, JsonNode? mine, JsonNode? theirs, string domain, JsonNode? working = null) => new(original, mine, theirs, domain, working);
 
     internal static JsonNode? Walk(JsonNode? b, JsonNode? m, JsonNode? t, string path, IReadOnlyDictionary<string, MergeChoice> choices, List<MergeConflict> conflicts, List<string> notices)
     {

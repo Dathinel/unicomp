@@ -20,6 +20,7 @@ public sealed record MergeProblem(string Domain, string Id, string Message);
 public sealed partial class ProjectMerge
 {
     private readonly ProjectSnapshot _base, _mine, _theirs;
+    private readonly ProjectSnapshot? _working;
     private readonly ComponentCatalog _catalog;
     private readonly CommercialLibrary? _commercials;
     private readonly Dictionary<string, byte[]> _code = new(StringComparer.Ordinal);
@@ -37,11 +38,15 @@ public sealed partial class ProjectMerge
     public Dictionary<string, MergeResult> ExtraDocuments { get; } = new(StringComparer.Ordinal);
     public bool CanAccept => Document.CanAccept && ExtraDocuments.Values.All(d => d.CanAccept) && _codeConflicts.Count == 0 && _assetConflicts.Count == 0 && Problems.Count == 0 && Snapshot is not null;
 
-    public ProjectMerge(ProjectSnapshot original, ProjectSnapshot mine, ProjectSnapshot theirs, ComponentCatalog catalog, CommercialLibrary? commercials = null)
+    public ProjectMerge(ProjectSnapshot original, ProjectSnapshot mine, ProjectSnapshot theirs, ComponentCatalog catalog, CommercialLibrary? commercials = null,
+        ProjectSnapshot? working = null)
     {
         ArgumentNullException.ThrowIfNull(original); ArgumentNullException.ThrowIfNull(mine); ArgumentNullException.ThrowIfNull(theirs); ArgumentNullException.ThrowIfNull(catalog);
         (_base, _mine, _theirs, _catalog, _commercials) = (original, mine, theirs, catalog, commercials);
-        Document = Merge.Json(Normalize(original), Normalize(mine), Normalize(theirs), "proyecto");
+        _working = working;
+        // El árbol puede contener ediciones posteriores; no convierte sus errores en errores conocidos de los padres.
+        _known = new[] { original, mine, theirs }.SelectMany(s => Check(s, catalog, commercials)).Where(p => p.Domain != "entorno").Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        Document = Merge.Json(Normalize(original), Normalize(mine), Normalize(theirs), "proyecto", working is null ? null : Normalize(working));
         foreach (string file in original.Code.Keys.Concat(mine.Code.Keys).Concat(theirs.Code.Keys).Distinct(StringComparer.Ordinal))
         {
             original.Code.TryGetValue(file, out var b); mine.Code.TryGetValue(file, out var m); theirs.Code.TryGetValue(file, out var t);
@@ -70,7 +75,15 @@ public sealed partial class ProjectMerge
             else if (!Same(m, t) && !Same(b, t)) _assetConflicts.Add(file);
             if (selected is not null) _files[file] = selected;
         }
-        _known = new[] { original, mine, theirs }.SelectMany(s => Check(s, catalog, commercials)).Where(p => p.Domain != "entorno").Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        if (working is not null)
+        {
+            // Git ya unió estos archivos; conserva también reversiones y borrados posteriores. Los conflictos originales siguen exigiendo una elección.
+            _code.Clear();
+            foreach (var (file, bytes) in working.Code) _code[file] = bytes;
+            _files.Clear();
+            foreach (var (file, bytes) in Assets(working)) _files[file] = bytes;
+            _meshFiles.UnionWith(working.Assembly.Mechanics.Meshes.Keys);
+        }
         Recheck();
     }
 
@@ -79,6 +92,8 @@ public sealed partial class ProjectMerge
     {
         if (!_codeConflicts.Remove(file)) throw new KeyNotFoundException("No hay conflicto en ese archivo.");
         var source = choice == MergeChoice.Mine ? _mine : _theirs;
+        if (choice == MergeChoice.Mine && _working is { } working
+            && (!working.Code.TryGetValue(file, out var current) || !Encoding.UTF8.GetString(current).Contains("<<<<<<<", StringComparison.Ordinal))) source = working;
         if (source.Code.TryGetValue(file, out var bytes)) _code[file] = bytes; else _code.Remove(file);
         Recheck();
     }
@@ -91,7 +106,7 @@ public sealed partial class ProjectMerge
     public void ResolveAsset(string file, MergeChoice choice)
     {
         if (!_assetConflicts.Remove(file)) throw new KeyNotFoundException("No hay conflicto en ese adjunto.");
-        var source = choice == MergeChoice.Mine ? _mine : _theirs;
+        var source = choice == MergeChoice.Mine ? _working ?? _mine : _theirs;
         if (Assets(source).TryGetValue(file, out var bytes)) _files[file] = bytes; else _files.Remove(file);
         Recheck();
     }

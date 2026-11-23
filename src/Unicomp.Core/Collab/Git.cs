@@ -116,6 +116,8 @@ public sealed class ProjectGit(string folder)
             var latest = Run("rev-list", "--first-parent", "--merges", "-1", "HEAD");
             latest.RequireSuccess();
             if (latest.Text.Length == 0) return false;
+            // Un clon no hereda la configuración local; no se reproducen padres de una unión histórica sobre commits posteriores.
+            if (Run("rev-parse", "HEAD").Text != latest.Text) return false;
             if (Run("config", "--local", "--get", "unicomp.reviewedMerge").Text == latest.Text) return false;
             var merged = Run("rev-parse", latest.Text + "^{tree}"); merged.RequireSuccess();
             tree = merged.Text;

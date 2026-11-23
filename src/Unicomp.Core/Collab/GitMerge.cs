@@ -14,6 +14,8 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
     public const string PendingFolder = ".unicomp-union";
     private string Pending => Path.Combine(git.Folder, PendingFolder);
     private string WorktreeState => Path.Combine(Pending, "arbol.json");
+    private ProjectMerge? _review;
+    private string? _reviewState;
     public bool HasPending => File.Exists(Path.Combine(Pending, "suyo.unicomp"));
 
     public ProjectMerge Pull()
@@ -48,9 +50,9 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
             {
                 var latest = git.Run("rev-list", "--first-parent", "--merges", "-1", "HEAD"); latest.RequireSuccess();
                 if (latest.Text.Length == 0) throw new IOException("No hay una unión de Git que revisar.");
-                // No reconstruir padres viejos sobre commits o ediciones posteriores.
-                if (git.Run("rev-parse", "HEAD").Text != latest.Text || git.Run("status", "--porcelain").Text.Length != 0)
-                    throw new IOException("Hay trabajo posterior a la unión externa. Consérvalo en otra carpeta antes de revisar esa unión.");
+                // No reconstruir padres viejos sobre commits posteriores; las ediciones del árbol sí entran en la propuesta.
+                if (git.Run("rev-parse", "HEAD").Text != latest.Text)
+                    throw new IOException("La unión es histórica y tiene commits posteriores; no necesita esta revisión.");
                 mine = latest.Text + "^1";
                 theirs = git.Run("rev-parse", latest.Text + "^2"); theirs.RequireSuccess();
             }
@@ -58,14 +60,20 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
             SaveSnapshot("base", common.Text); SaveSnapshot("mio", mine); SaveSnapshot("suyo", theirs.Text);
             AtomicFile.Write(WorktreeState, Encoding.UTF8.GetBytes(state));
         }
-        EnsureUnchanged();
+        string stateNow = CaptureWorktree();
+        var previous = JsonNode.Parse(File.ReadAllText(WorktreeState))!;
+        var current = JsonNode.Parse(stateNow)!;
+        if (!JsonNode.DeepEquals(previous["HEAD"], current["HEAD"]) || !JsonNode.DeepEquals(previous["MERGE_HEAD"], current["MERGE_HEAD"]))
+            throw new IOException("Cambió la unión de Git durante la revisión. Abre de nuevo el proyecto antes de revisar.");
         ProjectSnapshot Read(string name) => ProjectSnapshot.FromZip(File.ReadAllBytes(Path.Combine(Pending, name + ".unicomp")));
-        var proposal = new ProjectMerge(Read("base"), Read("mio"), Read("suyo"), catalog, commercials);
+        using var disk = UnicompFolder.OpenAsZip(git.Folder, acceptDisk: true);
+        var proposal = new ProjectMerge(Read("base"), Read("mio"), Read("suyo"), catalog, commercials, ProjectSnapshot.FromZip(disk.ToArray()));
+        JsonNode? WorkingTeam(string path) => File.Exists(TeamPath(path)) ? JsonNode.Parse(File.ReadAllText(TeamPath(path))) : null;
         string conflictFile = Path.Combine(git.Folder, "equipo", "conflictos.json");
         if (File.Exists(conflictFile) && JsonNode.Parse(File.ReadAllText(conflictFile)) is JsonObject conflicts)
             foreach (var (path, sides) in conflicts)
                 if (path.StartsWith("equipo/", StringComparison.Ordinal) && sides is JsonObject data)
-                    proposal.ExtraDocuments.Add(path, Merge.Json(data["base"], data["mine"], data["theirs"], path));
+                    proposal.ExtraDocuments.Add(path, Merge.Json(data["base"], data["mine"], data["theirs"], path, WorkingTeam(path)));
         var unmerged = git.Run("diff", "--name-only", "--diff-filter=U", "-z"); unmerged.RequireSuccess();
         foreach (string path in Encoding.UTF8.GetString(unmerged.Output).Split('\0', StringSplitOptions.RemoveEmptyEntries))
             if (path.StartsWith("equipo/", StringComparison.Ordinal))
@@ -75,10 +83,18 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
                     var side = git.Run("show", $":{stage}:{path}");
                     return side.ExitCode == 0 ? JsonNode.Parse(side.Text) : null;
                 }
-                proposal.ExtraDocuments[path] = Merge.Json(Side(1), Side(2), Side(3), path);
+                proposal.ExtraDocuments[path] = Merge.Json(Side(1), Side(2), Side(3), path, WorkingTeam(path));
             }
-        return proposal;
+        if (CaptureWorktree() != stateNow) throw new IOException("El proyecto cambió mientras se leía. Vuelve a revisar la unión.");
+        AtomicFile.Write(WorktreeState, Encoding.UTF8.GetBytes(stateNow));
+        _reviewState = stateNow;
+        return _review = proposal;
     }
+
+    private static bool ProjectPath(string path) =>
+        new[] { "unicomp.json", "circuito.json", "montaje3d.json", "esquema.json", "medidas.json", "mecanica.json", "animacion.json" }.Contains(path, StringComparer.Ordinal)
+        || path.StartsWith("cad/", StringComparison.Ordinal) || path.StartsWith("codigo/", StringComparison.Ordinal)
+        || path.StartsWith(UnicompFile.MeshFolder, StringComparison.Ordinal) || path.StartsWith(UnicompFile.AnimFolder, StringComparison.Ordinal);
 
     private string CaptureWorktree()
     {
@@ -87,7 +103,7 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
             ["MERGE_HEAD"] = git.Run("rev-parse", "--verify", "MERGE_HEAD").Text };
         foreach (string path in Encoding.UTF8.GetString(files.Output).Split('\0', StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
         {
-            if (path.StartsWith(PendingFolder + "/", StringComparison.Ordinal) || path == "equipo/conflictos.json") continue;
+            if (!ProjectPath(path) && !path.StartsWith("equipo/", StringComparison.Ordinal) || path == "equipo/conflictos.json") continue;
             string file = Path.Combine(git.Folder, path);
             state["file:" + path] = File.Exists(file) ? Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(file))) : null;
         }
@@ -96,8 +112,8 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
 
     private void EnsureUnchanged()
     {
-        if (!File.Exists(WorktreeState) || File.ReadAllText(WorktreeState) != CaptureWorktree())
-            throw new IOException("El proyecto cambió después de iniciar la revisión. No se sustituirá: conserva esos cambios en otra carpeta y resuelve la unión antes de retomarla.");
+        if (!File.Exists(WorktreeState) || File.ReadAllText(WorktreeState) != _reviewState || _reviewState != CaptureWorktree())
+            throw new IOException("El proyecto cambió después de iniciar la revisión. Vuelve a revisar la unión para calcularla sobre esos cambios y elegir de nuevo.");
     }
 
     private void SaveSnapshot(string name, string revision)
@@ -131,12 +147,11 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
         if (!proposal.CanAccept || proposal.Snapshot is not { } snapshot) throw new InvalidOperationException("Quedan conflictos o comprobaciones pendientes.");
         var unmerged = git.Run("diff", "--name-only", "--diff-filter=U"); unmerged.RequireSuccess();
         foreach (string path in unmerged.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
-            if (!new[] { "unicomp.json", "circuito.json", "montaje3d.json", "esquema.json", "medidas.json", "mecanica.json", "animacion.json" }.Contains(path, StringComparer.Ordinal)
-                && !path.StartsWith("cad/", StringComparison.Ordinal) && !path.StartsWith("codigo/", StringComparison.Ordinal)
-                && !path.StartsWith(UnicompFile.MeshFolder, StringComparison.Ordinal) && !path.StartsWith(UnicompFile.AnimFolder, StringComparison.Ordinal)
+            if (!ProjectPath(path)
                 && !proposal.ExtraDocuments.ContainsKey(path))
                 throw new IOException("Resuelve también el conflicto de Git en " + path + " antes de aceptar.");
         foreach (string path in proposal.ExtraDocuments.Keys) _ = TeamPath(path);
+        if (!ReferenceEquals(proposal, _review)) throw new IOException("Vuelve a revisar la unión antes de aceptar esta propuesta.");
         EnsureUnchanged();
         using (var backup = UnicompFolder.OpenAsZip(git.Folder, acceptDisk: true))
         {

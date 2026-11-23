@@ -10,15 +10,20 @@ namespace Unicomp.App.Tests.Views;
 public sealed class CollabAuthorshipTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Broken_history_is_only_read_when_requested_and_does_not_block_the_report(bool enabled)
+    [InlineData(false, "missing")]
+    [InlineData(true, "missing")]
+    [InlineData(false, "zip")]
+    [InlineData(true, "zip")]
+    [InlineData(false, "index")]
+    [InlineData(true, "index")]
+    public async Task Broken_history_is_only_read_when_requested_and_does_not_block_the_report(bool enabled, string corruption)
     {
         using var dir = new TempDirectory();
         string folder = dir.File("informe.unicompdir");
         UnicompFolder.Save(folder, new Assembly(), null);
         var version = ProjectHistory.Create(folder, [1, 2, 3], "Incompleta", "", TeamIdentity.From("Ana", null, null)!, DateTimeOffset.Now);
-        File.Delete(Path.Combine(folder, ProjectHistory.Folder, version.File));
+        if (corruption == "missing") File.Delete(Path.Combine(folder, ProjectHistory.Folder, version.File));
+        if (corruption == "index") File.WriteAllText(Path.Combine(folder, ProjectHistory.Folder, "versiones.json"), "{");
         int reads = 0;
         var loader = new AuthorshipLoader(() => { reads++; return ProjectTeam.Authorship(folder); });
         var model = new ReportModel { Title = "Informe conservado", Authorship = await loader.LoadAsync(enabled) };
@@ -29,7 +34,7 @@ public sealed class CollabAuthorshipTests
         using var stream = new MemoryStream(DocxReportWriter.ToDocx(model));
         using var zip = new ZipArchive(stream);
         using var reader = new StreamReader(zip.GetEntry("word/document.xml")!.Open());
-        Assert.Contains("Informe conservado", reader.ReadToEnd());
+        Assert.Contains("INFORME CONSERVADO", reader.ReadToEnd());
     }
 
     [Fact]

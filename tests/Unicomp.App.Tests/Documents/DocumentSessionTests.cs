@@ -2,6 +2,7 @@ using Rodaje.App.Tests.Support;
 using Unicomp.App.Services.Autosave;
 using Unicomp.App.Services.Documents;
 using Unicomp.Core.Catalog;
+using Unicomp.Core.Collab;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Nets;
@@ -46,14 +47,14 @@ public sealed class DocumentSessionTests
     }
 
     [Fact]
-    public async Task Correction3_edit_while_merge_writes_is_not_replaced()
+    public async Task Correction4_edit_while_merge_is_prepared_requires_another_review()
     {
         using var dir = new TempDirectory();
         var doc = Create(dir);
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
         bool applied = false;
-        var merge = doc.MergeWriteAsync(doc.Generation, () => true, () =>
+        var merge = doc.MergeReadAsync(doc.Generation, () => true, () =>
         {
             entered.SetResult();
             if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
@@ -70,6 +71,80 @@ public sealed class DocumentSessionTests
         Assert.False(applied);
         Assert.Single(doc.Editor.Views.Circuit.Components);
         Assert.True(doc.HasChanges);
+    }
+
+    [Fact]
+    public async Task Correction4_real_accept_applies_before_a_queued_edit_and_save()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string folder = dir.File("union.unicompdir");
+        UnicompFolder.Save(folder, doc.Editor.Views.Assembly, null);
+        File.AppendAllText(Path.Combine(folder, ".gitignore"), ".unicomp-union/\n");
+        doc.Open(folder);
+        var git = new ProjectGit(folder);
+        void Commit(string note)
+        {
+            git.Run("add", "--all").RequireSuccess();
+            git.Run("commit", "-m", note).RequireSuccess();
+        }
+        git.Run("init", "-b", "main").RequireSuccess();
+        git.Run("config", "user.name", "Ana").RequireSuccess();
+        git.Run("config", "user.email", "prueba@example.invalid").RequireSuccess();
+        git.Run("config", "commit.gpgsign", "false").RequireSuccess();
+        Commit("Base");
+        git.Run("switch", "-c", "otra").RequireSuccess();
+        var remote = Create(dir);
+        remote.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        UnicompFolder.Save(folder, remote.Editor.Views.Assembly, null);
+        Commit("Resistencia recibida");
+        git.Run("switch", "main").RequireSuccess();
+        File.WriteAllText(Path.Combine(folder, "notas.txt"), "Trabajo local");
+        Commit("Nota local");
+        git.Run("merge", "--no-commit", "--no-ff", "otra").RequireSuccess();
+        var merger = new GitMerge(git, doc.Editor.Views.Catalog);
+        var proposal = merger.Resume();
+        Assert.True(proposal.CanAccept);
+        var before = SynchronizationContext.Current;
+        var ui = new UiQueue();
+        SynchronizationContext.SetSynchronizationContext(ui);
+        try
+        {
+            Task<SaveOutcome>? saving = null;
+            bool applied = false;
+            var merge = doc.MergeWriteAsync(doc.Generation, () => true, () =>
+            {
+                Assert.Same(ui, SynchronizationContext.Current);
+                ui.Post(_ =>
+                {
+                    Assert.True(applied);
+                    doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
+                    saving = doc.SaveAsync(folder, doc.Editor.Views, NoThumbnail);
+                }, null);
+                merger.Accept(proposal);
+            }, () =>
+            {
+                doc.Editor.Views.RestoreAll("unir", proposal.Snapshot!.Assembly);
+                doc.Editor.Code.Import(proposal.Snapshot.Code);
+                applied = true;
+            });
+            ui.RunUntil(merge);
+            Assert.True(await merge);
+            ui.RunWhile(() => saving is null);
+            Assert.NotNull(saving);
+            ui.RunUntil(saving);
+            Assert.Equal(SaveOutcome.Saved, await saving);
+            Assert.Equal(2, doc.Editor.Views.Circuit.Components.Count);
+            Assert.Equal(2, UnicompFolder.Load(folder).Circuit.Components.Count);
+            Assert.False(merger.HasPending);
+            Assert.Empty(git.Run("diff", "--name-only", "--diff-filter=U").Text);
+            Assert.NotEmpty(git.Run("config", "--get", "unicomp.reviewedTree").Text);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(before);
+            foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+        }
     }
 
     [Fact]

@@ -226,9 +226,109 @@ public sealed class GitRoundsTests : IDisposable
         }
         else Change(git, reference, 98765);
         byte[] changed = File.ReadAllBytes(edited);
-        Assert.Throws<IOException>(() => merger.Resume());
         Assert.Throws<IOException>(() => merger.Accept(proposal));
         Assert.Equal(changed, File.ReadAllBytes(edited));
+        var updated = merger.Resume();
+        Assert.Throws<IOException>(() => merger.Accept(proposal));
+        foreach (var c in updated.Document.Conflicts.ToArray()) updated.Resolve(c.Id, MergeChoice.Mine);
+        merger.Accept(updated);
+        if (code) Assert.Equal(changed, File.ReadAllBytes(edited));
+        else Assert.Equal(98765, UnicompFolder.Load(git.Folder).Circuit.Component(reference).Value);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Correction4_first_review_keeps_edits_made_after_external_merge(bool conflict, bool revert)
+    {
+        var git = Repository();
+        var references = UnicompFolder.Load(git.Folder).Circuit.Components.Where(c => c.Reference.StartsWith('R')).Take(3).ToArray();
+        git.Run("switch", "-c", "ana").RequireSuccess();
+        Change(git, references[0].Reference, 12345); Commit(git, "Ana");
+        git.Run("switch", "main").RequireSuccess();
+        Change(git, references[conflict ? 0 : 1].Reference, 54321); Commit(git, "Luis");
+        Assert.Equal(conflict ? 1 : 0, git.Run("merge", "--no-commit", "ana").ExitCode);
+        using (var zip = UnicompFolder.OpenAsZip(git.Folder, acceptDisk: true))
+        {
+            var assembly = UnicompFile.Load(zip);
+            assembly.Circuit.Name = "Edición previa a la primera revisión";
+            if (revert)
+            {
+                int index = assembly.Circuit.Components.FindIndex(c => c.Reference == references[0].Reference);
+                assembly.Circuit.Components[index] = assembly.Circuit.Components[index] with { Value = references[0].Value };
+            }
+            UnicompFolder.Save(git.Folder, assembly, null);
+        }
+        var merger = new GitMerge(git, EstacionMeteoTests.Catalog);
+        var proposal = merger.Resume();
+        foreach (var c in proposal.Document.Conflicts.ToArray()) proposal.Resolve(c.Id, MergeChoice.Theirs);
+        if (conflict && revert)
+        {
+            Assert.False(proposal.CanAccept);
+            var later = Assert.Single(proposal.Document.Conflicts);
+            Assert.Contains("/trabajo/", later.Id);
+            proposal.Resolve(later.Id, MergeChoice.Mine);
+        }
+        Assert.True(proposal.CanAccept);
+        merger.Accept(proposal);
+        var saved = UnicompFolder.Load(git.Folder);
+        Assert.Equal("Edición previa a la primera revisión", saved.Circuit.Name);
+        Assert.Equal(revert ? references[0].Value : 12345, saved.Circuit.Component(references[0].Reference).Value);
+    }
+
+    [Fact]
+    public void Correction4_resolving_an_external_file_allows_resume_and_accept()
+    {
+        var git = Repository();
+        string note = Path.Combine(git.Folder, "notas.txt");
+        File.WriteAllText(note, "Base\n"); Commit(git, "Nota base");
+        string reference = UnicompFolder.Load(git.Folder).Circuit.Components.First(c => c.Reference.StartsWith('R')).Reference;
+        git.Run("switch", "-c", "ana").RequireSuccess();
+        Change(git, reference, 12345); File.WriteAllText(note, "Ana\n"); Commit(git, "Ana");
+        git.Run("switch", "main").RequireSuccess();
+        Change(git, reference, 54321); File.WriteAllText(note, "Luis\n"); Commit(git, "Luis");
+        Assert.Equal(1, git.Run("merge", "--no-commit", "ana").ExitCode);
+        var merger = new GitMerge(git, EstacionMeteoTests.Catalog);
+        var proposal = merger.Resume();
+        foreach (var c in proposal.Document.Conflicts.ToArray()) proposal.Resolve(c.Id, MergeChoice.Theirs);
+        byte[] before = File.ReadAllBytes(Path.Combine(git.Folder, "circuito.json"));
+        Assert.Contains("notas.txt", Assert.Throws<IOException>(() => merger.Accept(proposal)).Message);
+        Assert.Equal(before, File.ReadAllBytes(Path.Combine(git.Folder, "circuito.json")));
+        File.WriteAllText(note, "Resolución de ambos\n"); git.Run("add", "notas.txt").RequireSuccess();
+        proposal = merger.Resume();
+        foreach (var c in proposal.Document.Conflicts.ToArray()) proposal.Resolve(c.Id, MergeChoice.Theirs);
+        merger.Accept(proposal);
+        git.EnsureNoConflicts();
+        Assert.Equal("Resolución de ambos\n", File.ReadAllText(note));
+        Assert.Equal(12345, UnicompFolder.Load(git.Folder).Circuit.Component(reference).Value);
+    }
+
+    [Fact]
+    public void Correction4_clone_with_later_commits_does_not_replay_a_historical_merge()
+    {
+        var git = Repository();
+        var references = UnicompFolder.Load(git.Folder).Circuit.Components.Where(c => c.Reference.StartsWith('R')).Take(2).ToArray();
+        git.Run("switch", "-c", "ana").RequireSuccess();
+        Change(git, references[0].Reference, 12345); Commit(git, "Ana");
+        git.Run("switch", "main").RequireSuccess();
+        Change(git, references[1].Reference, 54321); Commit(git, "Luis");
+        git.Run("merge", "--no-commit", "ana").RequireSuccess(); Commit(git, "Unión externa");
+        using (var zip = UnicompFolder.OpenAsZip(git.Folder, acceptDisk: true))
+        {
+            var assembly = UnicompFile.Load(zip);
+            assembly.Circuit.Name = "Trabajo posterior confirmado";
+            UnicompFolder.Save(git.Folder, assembly, null);
+        }
+        Commit(git, "Después de la unión");
+        string clone = Path.Combine(_root, "clon.unicompdir");
+        git.Run("clone", "--", git.Folder, clone).RequireSuccess();
+        var cloned = new ProjectGit(clone);
+        Assert.False(cloned.NeedsProjectReview());
+        cloned.EnsureNoConflicts();
+        cloned.CreateBranch("nueva");
+        Assert.Equal("Trabajo posterior confirmado", UnicompFolder.Load(clone).Circuit.Name);
     }
 
     [Theory]
