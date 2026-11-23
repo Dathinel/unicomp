@@ -34,10 +34,21 @@ public sealed class I2cBus
     private readonly McuPins _pins;
     private readonly string _micro;
     private readonly List<Attached> _devices = [];
-    private readonly List<(int Low, int High)> _bridges = [];
+    private readonly List<(string Name, int Low, int High, int Lv, int Hv, int Gnd)> _bridges = [];
 
     /// <summary>La red del dispositivo es la del micro, directamente o por un canal de un conversor de nivel.</summary>
-    private bool Same(int device, int micro) => device == micro || _bridges.Exists(b => (b.Low == device && b.High == micro) || (b.High == device && b.Low == micro));
+    private bool Same(int device, int micro, bool powered = true) => device == micro
+        || _bridges.Exists(b => ((b.Low == device && b.High == micro) || (b.High == device && b.Low == micro)) && (!powered || Powered(b)));
+
+    /// <summary>
+    /// El conversor solo pasa la señal con su LV alimentado (la puerta de los BSS138, por encima de su umbral de 1,5 V como mucho) y
+    /// con HV al menos igual que LV; sin eso los MOSFET no conducen y el bus no cruza.
+    /// </summary>
+    private bool Powered((string Name, int Low, int High, int Lv, int Hv, int Gnd) b)
+    {
+        double g = _sim.Voltage(b.Gnd), lv = _sim.Voltage(b.Lv) - g, hv = _sim.Voltage(b.Hv) - g;
+        return lv >= 1.5 && hv >= lv - 0.2;
+    }
     // Un aviso por causa (la clave no lleva cifras): una tensión que cambia actualiza el texto en vez de sumar avisos.
     private readonly List<(string Key, string Text)> _warnings = [];
     private readonly List<string> _log = [];
@@ -71,8 +82,10 @@ public sealed class I2cBus
         {
             if (catalog.Find(c.DefinitionId) is not { Electrical.Behavior: "level-shifter" }) continue;
             for (int k = 1; k <= 4; k++)
-                if (simulation.Nodes.TryNode(new PinRef(c.Reference, $"LV{k}"), out int low) && simulation.Nodes.TryNode(new PinRef(c.Reference, $"HV{k}"), out int high))
-                    _bridges.Add((low, high));
+                if (simulation.Nodes.TryNode(new PinRef(c.Reference, $"LV{k}"), out int low) && simulation.Nodes.TryNode(new PinRef(c.Reference, $"HV{k}"), out int high)
+                    && simulation.Nodes.TryNode(new PinRef(c.Reference, "LV"), out int lv) && simulation.Nodes.TryNode(new PinRef(c.Reference, "HV"), out int hv)
+                    && simulation.Nodes.TryNode(new PinRef(c.Reference, "GND"), out int g))
+                    _bridges.Add((c.Reference, low, high, lv, hv, g));
         }
     }
 
@@ -190,6 +203,13 @@ public sealed class I2cBus
         // Sin nadie en esa dirección es un NACK normal (el escaneo); el bus se mira igual para avisar de lo que haya.
         if (same.Count == 0)
         {
+            // Pero si está detrás de un conversor de nivel sin alimentar, se dice por qué no contesta.
+            if (_devices.FirstOrDefault(d => d.Address == address && Same(d.Sda, sda, powered: false) && Same(d.Scl, scl, powered: false)) is { } behind
+                && _bridges.FirstOrDefault(b => !Powered(b) && (b.Low == behind.Sda || b.High == behind.Sda)) is { Name: { } shifter } dead)
+            {
+                double g = _sim.Voltage(dead.Gnd);
+                return Fail($"conversor {shifter}", string.Create(Es, $"El conversor de nivel {shifter} no tiene alimentación (LV {_sim.Voltage(dead.Lv) - g:0.00} V, HV {_sim.Voltage(dead.Hv) - g:0.00} V): el I²C no lo cruza y {behind.Name} de {behind.Device.Component} no contesta. LV va a la tensión del módulo (3V3) y HV a la del micro (5V)"));
+            }
             LinesOk();
             return false;
         }
