@@ -29,9 +29,9 @@ public static partial class BoardPins
         };
         string prefix = m.Groups["p"].Value;
         var items = new List<CompletionItem>();
-        foreach (var (pin, info) in card.Pins.OrderBy(p => McuCard.Gpio(p.Key) ?? 99))
+        foreach (var (pin, info) in card.Pins.OrderBy(p => card.Number(p.Key) ?? 99))
         {
-            if (McuCard.Gpio(pin) is not { } g || info.Flash) continue;
+            if (card.Number(pin) is not { } g || info.Flash) continue;
             bool ok = need switch
             {
                 Need.Output => !info.InputOnly,

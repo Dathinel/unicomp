@@ -207,9 +207,9 @@ public static class CircuitAnalysis
                     // El behavior (electrico.json) estampa el modelo real del módulo; un behavior desconocido queda inerte (null).
                     ElectricalModel.Module when e.Behavior is not null => ModuleBehaviors.Create(def, ByName, value, c),
                     // Emulado: sus pines son los del firmware (§2.4.7).
-                    ElectricalModel.Microcontroller when grounds.Count > 0 && emulated?.Contains(c.Reference) == true && Cosim.Esp32Pins.IsEsp32(def) =>
-                        new McuPins(n(grounds[0]), ByName("3V3"), ByName("EN"), [.. Cosim.Esp32Pins.Boundary(def).Select(b => n(b.Pin))],
-                            [.. Cosim.Esp32Pins.Boundary(def).Select(b => b.Gpio)], e.Param("inputOhms", 1e10)),
+                    ElectricalModel.Microcontroller when grounds.Count > 0 && emulated?.Contains(c.Reference) == true && Cosim.McuFamily.Of(def) is { } family =>
+                        new McuPins(n(grounds[0]), ByName(family.SupplyPin), ByName(family.ResetPin), [.. family.Boundary(def).Select(b => n(b.Pin))],
+                            [.. family.Boundary(def).Select(b => b.Gpio)], e.Param("inputOhms", 1e10), family),
                     // El micro no se emula, pero sus entradas dejan de ser nodos al aire: cada GPIO carga con su resistencia de fuga.
                     ElectricalModel.Microcontroller when grounds.Count > 0 => new McuInputs(n(grounds[0]),
                         [.. def.Pins.Where(p => p.Role is PinRole.Input or PinRole.Bidirectional).Select(n)], e.Param("inputOhms", 1e10)),

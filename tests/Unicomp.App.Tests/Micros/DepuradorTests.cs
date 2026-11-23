@@ -167,7 +167,7 @@ public sealed class DepuradorTests(ITestOutputHelper output)
     private async Task StopInCopy(Func<string, string> statedFolder, bool checkFile = true, bool optimize = false)
     {
         const string Fqbn = "esp32:esp32:nodemcu-32s";
-        var cli = new ArduinoCli(QemuBench.Cli!, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "arduino"));
+        var cli = new ArduinoCli(QemuBench.Cli!, QemuBench.StationCache);
         string image = QemuBench.StationImage;
         if (optimize)
         {

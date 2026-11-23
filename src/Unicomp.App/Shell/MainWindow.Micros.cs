@@ -23,7 +23,7 @@ internal sealed partial class MainWindow
     private void SyncSerialBridge()
     {
         if (_serialBridge is null || Session is not { } s) return;
-        _serialBridge.Sync([.. MicroBench.Esp32s(s.Views.Circuit, s.Views.Catalog).Where(m => m.Firmware is not null).Select(m => m.Reference)]);
+        _serialBridge.Sync([.. MicroBench.Micros(s.Views.Circuit, s.Views.Catalog).Where(m => m.Firmware is not null).Select(m => m.Reference)]);
     }
 
     /// <summary>Del clic a la primera salida serie del micro en la última «Compilar y cargar» (F1.7: menos de 15 s la primera vez).</summary>
@@ -60,7 +60,7 @@ internal sealed partial class MainWindow
             _codeHooked = true;
             Canvas.Assembly.DoubleTapped += (_, _) =>
             {
-                if (Session is { Selected: { } selected } s && MicroBench.Esp32s(s.Views.Circuit, s.Views.Catalog).Any(m => m.Reference == selected))
+                if (Session is { Selected: { } selected } s && MicroBench.Micros(s.Views.Circuit, s.Views.Catalog).Any(m => m.Reference == selected))
                 {
                     SetView(Services.Settings.CanvasView.Code);
                     Canvas.Code.Select(selected);
@@ -81,7 +81,7 @@ internal sealed partial class MainWindow
         OpenInstrument("micro", null);
         if (Bench.MicroTarget is not { } target)
         {
-            Hint("El montaje no tiene ningún ESP32: pon uno (NodeMCU-32S o DevKit) para darle programa.");
+            Hint("El montaje no tiene ningún micro: pon uno (NodeMCU-32S, DevKit, Uno o Nano) para darle programa.");
             return;
         }
 
@@ -131,10 +131,10 @@ internal sealed partial class MainWindow
         var clock = Stopwatch.StartNew();
         var circuit = session.Views.Circuit;
         var catalog = session.Views.Catalog;
-        var micros = only is null ? bench.Stale(circuit, catalog) : [.. MicroBench.Esp32s(circuit, catalog).Where(m => m.Reference == only)];
+        var micros = only is null ? bench.Stale(circuit, catalog) : [.. MicroBench.Micros(circuit, catalog).Where(m => m.Reference == only)];
         if (micros.Count == 0)
         {
-            Hint("El montaje no tiene ningún ESP32 con programa.");
+            Hint("El montaje no tiene ningún micro con programa.");
             return false;
         }
 

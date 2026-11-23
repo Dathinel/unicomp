@@ -58,6 +58,7 @@ public static class BoardCardText
     private static string Range(IReadOnlyList<string> pins)
     {
         var g = pins.Select(McuCard.Gpio).OfType<int>().Order().ToList();
-        return g.Count > 2 && g[^1] - g[0] + 1 == g.Count ? $"G{g[0]}–G{g[^1]}" : string.Join(", ", pins);
+        // Rango con nombres de GPIO del ESP32; los de las placas AVR (A0–A5) ya se leen bien tal cual.
+        return g.Count > 2 && g[^1] - g[0] + 1 == g.Count && pins.All(p => p.StartsWith('G')) ? $"G{g[0]}–G{g[^1]}" : string.Join(", ", pins);
     }
 }

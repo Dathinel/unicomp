@@ -238,7 +238,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
         if (_services is not { } s) return;
         var session = s.Session;
         EnsureMontaje();
-        var micros = MicroBench.Esp32s(session.Views.Circuit, session.Views.Catalog);
+        var micros = MicroBench.Micros(session.Views.Circuit, session.Views.Catalog);
         // La ventana refresca a menudo (la simulación, la barra de estado): solo se rehace si cambió algo de los micros.
         string signature = string.Join('|', micros.Select(m => $"{m.Reference}={m.Firmware}@{m.Fqbn}"));
         if (signature == _signature) return;
@@ -418,7 +418,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
         s.Session.SetFqbn(c.Reference, fqbn == fallback ? null : fqbn);
         s.Shell.Refresh(ArduinoCli.Emulable(fqbn)
             ? $"{c.Reference} se compila para {fqbn}."
-            : $"{c.Reference} se compila para {fqbn}: se verifica, pero el micro emulado es un ESP32 clásico y no lo correrá.");
+            : $"{c.Reference} se compila para {fqbn}: se verifica, pero los micros emulados son el ESP32 clásico y el ATmega328P (Uno, Nano), así que no lo correrá.");
     }
 
     private void NewEmbedded(string reference)
@@ -745,7 +745,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
         if (!load) return true;
         if (!ArduinoCli.Emulable(fqbn))
         {
-            s.Shell.Hint($"Compilado para {fqbn}: el micro emulado es un ESP32 clásico, así que no se carga.");
+            s.Shell.Hint($"Compilado para {fqbn}: los micros emulados son el ESP32 clásico y el ATmega328P (Uno, Nano), así que no se carga.");
             return true;
         }
 

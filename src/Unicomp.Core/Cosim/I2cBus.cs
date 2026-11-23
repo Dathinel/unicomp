@@ -34,6 +34,10 @@ public sealed class I2cBus
     private readonly McuPins _pins;
     private readonly string _micro;
     private readonly List<Attached> _devices = [];
+    private readonly List<(int Low, int High)> _bridges = [];
+
+    /// <summary>La red del dispositivo es la del micro, directamente o por un canal de un conversor de nivel.</summary>
+    private bool Same(int device, int micro) => device == micro || _bridges.Exists(b => (b.Low == device && b.High == micro) || (b.High == device && b.Low == micro));
     // Un aviso por causa (la clave no lleva cifras): una tensión que cambia actualiza el texto en vez de sumar avisos.
     private readonly List<(string Key, string Text)> _warnings = [];
     private readonly List<string> _log = [];
@@ -61,6 +65,14 @@ public sealed class I2cBus
         {
             if (d.Model.Info.I2cAddress is null || d.Node(DevicePinRole.I2cSda) < 0 || d.Node(DevicePinRole.I2cScl) < 0) continue;
             _devices.Add(new Attached(d, d.Node(DevicePinRole.Power), d.Node(DevicePinRole.Ground), d.Node(DevicePinRole.I2cSda), d.Node(DevicePinRole.I2cScl)));
+        }
+        // Un conversor de nivel (BSS138) une el bus de un lado con el del otro: LVk y HVk son la misma línea para la transacción.
+        foreach (var c in circuit.Components)
+        {
+            if (catalog.Find(c.DefinitionId) is not { Electrical.Behavior: "level-shifter" }) continue;
+            for (int k = 1; k <= 4; k++)
+                if (simulation.Nodes.TryNode(new PinRef(c.Reference, $"LV{k}"), out int low) && simulation.Nodes.TryNode(new PinRef(c.Reference, $"HV{k}"), out int high))
+                    _bridges.Add((low, high));
         }
     }
 
@@ -173,7 +185,7 @@ public sealed class I2cBus
         var (sda, scl, sdaGpio, sclGpio) = lines;
         int gnd = _pins.Nodes[0];
         double vdd = _sim.Voltage(_pins.Nodes[1]) - _sim.Voltage(gnd);
-        var onBus = _devices.Where(d => d.Sda == sda && d.Scl == scl).ToList();
+        var onBus = _devices.Where(d => Same(d.Sda, sda) && Same(d.Scl, scl)).ToList();
         var same = onBus.Where(d => d.Address == address).ToList();
         // Sin nadie en esa dirección es un NACK normal (el escaneo); el bus se mira igual para avisar de lo que haya.
         if (same.Count == 0)
@@ -206,15 +218,16 @@ public sealed class I2cBus
             foreach (var (line, node, gpio) in new[] { ("SDA", sda, sdaGpio), ("SCL", scl, sclGpio) })
             {
                 double v = _sim.Voltage(node) - _sim.Voltage(gnd);
+                string pin = _pins.Family.Label(gpio), rail = _pins.Family.SupplyPin;
                 if (v > vdd + 0.3)
-                    return Fail($"5 V {line}", string.Create(Es, $"{line} (G{gpio}) de {_micro} está a {v:0.0} V y el ESP32 admite {vdd:0.0} V: los pull-ups del bus I²C deben ir a 3V3, no a 5 V"));
+                    return Fail($"5 V {line}", string.Create(Es, $"{line} ({pin}) de {_micro} está a {v:0.0} V y el {_pins.Family.Name} admite {vdd:0.0} V: los pull-ups del bus I²C deben ir a {rail}, no a 5 V"));
                 if (v < 0.7 * vdd)
-                    return Fail($"pull-up {line}", string.Create(Es, $"{line} (G{gpio}) de {_micro} está a {v:0.00} V en reposo y debe pasar de {0.7 * vdd:0.00} V: falta la resistencia de pull-up de {line} a 3V3 (4,7 kΩ), y sin ella los dispositivos no contestan (NACK)"));
+                    return Fail($"pull-up {line}", string.Create(Es, $"{line} ({pin}) de {_micro} está a {v:0.00} V en reposo y debe pasar de {0.7 * vdd:0.00} V: falta la resistencia de pull-up de {line} a {rail} (4,7 kΩ), y sin ella los dispositivos no contestan (NACK)"));
                 double ohms = _sim.MeasureResistance(node, gnd, shortSources: true);
                 double farads = ((onBus.Count + 1) * PicofaradsPerDevice + PicofaradsPerMeter * CableMeters) * 1e-12;
                 double rise = ohms * farads, limit = ClockHz <= 100_000 ? 1e-6 : 300e-9;
                 if (double.IsFinite(rise) && rise > limit)
-                    return Fail($"subida {line}", string.Create(Es, $"El tiempo de subida de {line} (G{gpio}) de {_micro} es {rise * 1e6:0.00} µs ({ohms / 1000:0.#} kΩ con {farads * 1e12:0} pF) y a {ClockHz / 1000:0} kHz debe ser menor de {limit * 1e6:0.##} µs: el pull-up es débil (pon 4,7 kΩ a 3V3) y los dispositivos no contestan (NACK)"));
+                    return Fail($"subida {line}", string.Create(Es, $"El tiempo de subida de {line} ({pin}) de {_micro} es {rise * 1e6:0.00} µs ({ohms / 1000:0.#} kΩ con {farads * 1e12:0} pF) y a {ClockHz / 1000:0} kHz debe ser menor de {limit * 1e6:0.##} µs: el pull-up es débil (pon 4,7 kΩ a {rail}) y los dispositivos no contestan (NACK)"));
             }
 
             return true;

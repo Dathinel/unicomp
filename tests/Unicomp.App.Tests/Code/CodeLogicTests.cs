@@ -125,13 +125,16 @@ public sealed class CodeLogicTests : IDisposable
     }
 
     [Fact]
-    public void Solo_el_ESP32_clasico_se_carga_en_el_micro_emulado()
+    public void Solo_el_ESP32_clasico_y_los_AVR_de_Uno_Nano_y_Mega_se_cargan_en_el_micro_emulado()
     {
         Assert.True(ArduinoCli.Emulable("esp32:esp32:esp32"));
         Assert.True(ArduinoCli.Emulable("esp32:esp32:nodemcu-32s"));
         Assert.False(ArduinoCli.Emulable("esp32:esp32:esp32s3"));
         Assert.False(ArduinoCli.Emulable("esp32:esp32:esp32c3"));
-        Assert.False(ArduinoCli.Emulable("arduino:avr:uno"));
+        // Desde F9 el Uno y el Nano (ATmega328P) y la Mega (ATmega2560) también; el Leonardo (32U4) no.
+        Assert.True(ArduinoCli.Emulable("arduino:avr:uno"));
+        Assert.True(ArduinoCli.Emulable("arduino:avr:mega"));
+        Assert.False(ArduinoCli.Emulable("arduino:avr:leonardo"));
         var boards = ArduinoCli.ParseBoards("""{"boards":[{"name":"Arduino Uno","fqbn":"arduino:avr:uno"},{"name":"ESP32 Dev Module","fqbn":"esp32:esp32:esp32"},{"name":"sin fqbn"}]}""");
         Assert.Equal(["Arduino Uno", "ESP32 Dev Module"], boards.Select(b => b.Name));
         Assert.Empty(ArduinoCli.ParseBoards("no"));

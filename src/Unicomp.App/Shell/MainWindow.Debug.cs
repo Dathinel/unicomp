@@ -1,5 +1,6 @@
 using Rodaje.App.Services;
 using Unicomp.App.Services.Micros;
+using Unicomp.Core.Cosim;
 using Unicomp.Core.Progress;
 
 namespace Unicomp.App.Shell;
@@ -46,7 +47,7 @@ internal sealed partial class MainWindow
         EnsureMicros(session);
         var bench = _microBench!;
         if (bench.Busy) return null;
-        var micro = MicroBench.Esp32s(session.Views.Circuit, session.Views.Catalog).FirstOrDefault(m => m.Reference == reference);
+        var micro = MicroBench.Micros(session.Views.Circuit, session.Views.Catalog).FirstOrDefault(m => m.Reference == reference);
         if (micro?.Firmware is null)
         {
             Hint($"{reference} no tiene programa: créalo o enlázalo en la pestaña Código.");
@@ -77,13 +78,14 @@ internal sealed partial class MainWindow
         _micros.DebugReference = reference;
         progress.Phase(CompilePlans.Start.Key);
         var previous = _micros.Micro(reference);
+        var previousAvr = _micros.Avr(reference);
         session.Live.Reset();
         session.Live.Run();
         Refresh($"Conectando el depurador con {reference}: gdb lee los símbolos del programa (con el equipo cargado tarda unos minutos)…");
         try
         {
             // La carpeta de verdad (la de trabajo, si el sketch va dentro del montaje): micro.Firmware solo es el nombre lógico («codigo/U1/…»).
-            return await McuDebugSession.StartAsync(_micros, session.Live, reference, ArduinoCli.Elf(image), bench.Folder(micro.Firmware), progress, previous, progress.Cancellation);
+            return await McuDebugSession.StartAsync(_micros, session.Live, reference, ArduinoCli.Elf(image), bench.Folder(micro.Firmware), progress, previous, previousAvr, progress.Cancellation);
         }
         catch (Exception e) when (e is InvalidOperationException or TimeoutException or IOException or Unicomp.Core.Debug.MiException or System.ComponentModel.Win32Exception)
         {
