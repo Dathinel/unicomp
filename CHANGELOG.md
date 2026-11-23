@@ -24,7 +24,8 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - **Placa Mega 2560** con su ATmega2560 (70 pines, seis temporizadores, cuatro USART: Serial1 sale por D18 y llega al monitor).
 - **Depurar un Uno, un Nano o una Mega** con F5 en la pestaña Código, con avr-gdb (herramienta externa, no se redistribuye): puntos de parada en el .ino, pasos, variables y el mundo quieto.
 - **Conversor de nivel lógico** de 4 canales (BSS138) en el catálogo: el AHT20+BMP280 de 3,3 V con el Uno a 5 V lee sin avisos.
-- Dos revisiones de lectura con sus arreglos (SLEEP con I a 0, el TOP en fase correcta, el gdbstub, D6–D11 al arrancar…).
+- Tres revisiones de lectura con sus arreglos (SLEEP con I a 0, el TOP en fase correcta, el gdbstub, D6–D11 al arrancar, las UDR de la Mega, PCINT1, el conversor sin alimentar, A10–A15…).
+- **1-Wire (DS18B20) en cualquier pin del AVR**, también A10–A15 de la Mega; puntos de parada por pin y panel Periféricos con un AVR; el monitor serie elige la UART (Serial3 de la Mega); los temporizadores se paran al dormir.
 - **Pendiente:** simavr como oráculo. Guía `docs/guia/avr.md`; cifras y pendientes en «Resultado de F9» de `docs/diseno-micros-fisica.md`; autoprueba con las líneas `avr` y `avr-depurador`.
 
 ### F7: MicroPython y REPL (20-nov, `ronda/f7`)

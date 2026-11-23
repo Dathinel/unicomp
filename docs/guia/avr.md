@@ -8,7 +8,7 @@ En el catálogo, **Placa Uno R3** (cabeceras hembra: se conecta con cables a sus
 
 ## Un módulo de 3,3 V con una placa de 5 V
 
-El AHT20+BMP280 y muchos módulos son de 3,3 V: a 5 V se queman, y a 3,3 V sus unos no llegan al nivel alto que pide la TWI del AVR (0,7·5 V). Entre medias va el **Conversor de nivel lógico (4 canales)** del catálogo: `LV` al `3V3` de la placa, `HV` al `5V`, `GND` a masa, el módulo en `LV1`…`LV4` y la placa en `HV1`…`HV4` (para I²C, SDA y SCL en dos canales). Trae sus pull-ups de 10 kΩ a los dos lados; el bus I²C de la simulación cruza el conversor y no sale ningún aviso.
+El AHT20+BMP280 y muchos módulos son de 3,3 V: a 5 V se queman, y a 3,3 V sus unos no llegan al nivel alto que pide la TWI del AVR (0,7·5 V). Entre medias va el **Conversor de nivel lógico (4 canales)** del catálogo: `LV` al `3V3` de la placa, `HV` al `5V`, `GND` a masa, el módulo en `LV1`…`LV4` y la placa en `HV1`…`HV4` (para I²C, SDA y SCL en dos canales). Trae sus pull-ups de 10 kΩ a los dos lados; el bus I²C de la simulación cruza el conversor y no sale ningún aviso. Sin alimentar `LV` o `HV` los MOSFET no conducen: el módulo no contesta y un aviso dice por qué.
 
 ## Programarla
 
@@ -26,7 +26,7 @@ Los avisos del código conocen la placa: `analogRead(13)` dice que D13 no tiene 
 - **SPI maestro** con el CS de cada dispositivo del montaje, **INT0/INT1** (`attachInterrupt`) y las **interrupciones de cambio de pin**, la **EEPROM** (3,4 ms por escritura) y el **1-Wire** por llamadas (OneWire, DallasTemperature).
 - El botón **RESET** y la caída de la alimentación por debajo de 2,7 V reinician el micro.
 
-No emula (dice un aviso si el programa lo usa): el perro guardián, dividir el reloj (`CLKPR`), apagar periféricos (`PRR`), la captura de entrada, el comparador analógico, la USART síncrona, la TWI y el SPI como esclavos. En la Mega, además, PCINT1 y la UART3 en el monitor serie (sí sale por sus pines). La EEPROM empieza borrada en cada arranque de la simulación.
+No emula (dice un aviso si el programa lo usa): el perro guardián, dividir el reloj (`CLKPR`), apagar periféricos (`PRR`), la captura de entrada, el comparador analógico, la USART síncrona, la TWI y el SPI como esclavos. Dormido en un modo que para el reloj de E/S (todos menos Idle) los temporizadores se paran, también el Timer2 de Power-save (su reloj asíncrono de 32 kHz no se emula). En el monitor serie se elige la UART (Serial, Serial1… hasta Serial3 en la Mega). La EEPROM empieza borrada en cada arranque de la simulación.
 
 ## Velocidad
 
@@ -34,7 +34,7 @@ Sin circuito alrededor, Blink corre a unas **7 veces el tiempo real** (unos 85 m
 
 ## Depurar
 
-**Depurar** (F5) en la pestaña Código funciona con un Uno, un Nano o una Mega igual que con el ESP32: puntos de parada en el `.ino` (también con condición o contador), Continuar, Pausar, pasos, Variables y Pila, con el mundo congelado mientras el micro está parado. Usa `avr-gdb` (de la cadena avr-gcc de ZakKemble, que el núcleo `arduino:avr` no trae): Unicomp lo busca en `.entorno\avr-gcc` o en la variable `UNICOMP_AVR_GDB`; sin él, Depurar dice que falta. Los paneles Periféricos y Tareas son del ESP32 y no enseñan nada con un AVR, y los puntos de parada por pin solo valen hoy con el ESP32.
+**Depurar** (F5) en la pestaña Código funciona con un Uno, un Nano o una Mega igual que con el ESP32: puntos de parada en el `.ino` (también con condición o contador), Continuar, Pausar, pasos, Variables y Pila, con el mundo congelado mientras el micro está parado. Usa `avr-gdb` (de la cadena avr-gcc de ZakKemble, que el núcleo `arduino:avr` no trae): Unicomp lo busca en `.entorno\avr-gcc` o en la variable `UNICOMP_AVR_GDB`; sin él, Depurar dice que falta. El panel Periféricos enseña los registros del ATmega328P o del ATmega2560 bit a bit (UDRn, SPDR y SPSR no se leen: leerlos tiene efectos); Tareas es del ESP32. Los puntos de parada por pin («Parar cuando D8 sube») valen en cualquier pin digital de la placa.
 
 ## El ejemplo del servo y el botón
 
