@@ -316,4 +316,147 @@ public sealed class DocumentSessionTests
         Assert.Equal(quick, doc.Path);
         Assert.Single(doc.Editor.Views.Circuit.Components);
     }
+
+    /// <summary>Deja el índice de una carpeta sin cuadrar un rato: abrirla espera (otra instancia «guardando») hasta que se arregla.</summary>
+    private static async Task SlowFolderAsync(string folder, Func<Task> meanwhile)
+    {
+        string index = Path.Combine(folder, UnicompFolder.IndexFile);
+        string good = File.ReadAllText(index);
+        File.WriteAllText(index, good.Replace("\"huellas\": {", "\"huellas\": {\n    \"falta.json\": \"0\",", StringComparison.Ordinal));
+        try
+        {
+            await meanwhile();
+        }
+        finally
+        {
+            File.WriteAllText(index, good);
+        }
+    }
+
+    /// <summary>Revisión de ChatGPT (4): un «Guardar como» encolado tras una apertura queda superado y no cambia la ruta del documento abierto.</summary>
+    [Fact]
+    public async Task A_superseded_save_as_does_not_change_the_path_of_the_document_opened_meanwhile()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string a = dir.File("a.unicomp"), b = dir.File("b" + UnicompFolder.Extension);
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(b, doc.Editor.Views, NoThumbnail));
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(a, doc.Editor.Views, NoThumbnail));
+        Task opening = Task.CompletedTask;
+        Task<SaveOutcome> saving = Task.FromResult(SaveOutcome.Saved);
+        await SlowFolderAsync(b, async () =>
+        {
+            opening = doc.OpenAsync(b);
+            saving = doc.SaveAsync(b, doc.Editor.Views, NoThumbnail);
+            await Task.Delay(300);
+        });
+        await opening;
+        Assert.Equal(SaveOutcome.Superseded, await saving);
+        Assert.Equal(b, doc.Path);
+    }
+
+    /// <summary>Revisión de ChatGPT (5): un Guardar en A que acaba después de pedir «Guardar como» B no devuelve la ruta a A.</summary>
+    [Fact]
+    public async Task An_earlier_save_finishing_late_does_not_undo_a_later_save_as()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string a = dir.File("a" + UnicompFolder.Extension), b = dir.File("b" + UnicompFolder.Extension);
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(a, doc.Editor.Views, NoThumbnail));
+        Directory.CreateDirectory(b);
+        doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
+        var holdA = HoldSaves(a);
+        var holdB = HoldSaves(b);
+        var first = doc.SaveAsync(a, doc.Editor.Views, NoThumbnail);
+        var second = doc.SaveAsync(b, doc.Editor.Views, NoThumbnail);
+        holdA.Dispose();
+        await first;
+        Assert.Equal(b, doc.Path);
+        holdB.Dispose();
+        await second;
+        Assert.Equal(b, doc.Path);
+    }
+
+    /// <summary>Revisión de ChatGPT (6): una apertura que aún esperaba no pisa el documento nuevo (Nuevo) ni lo editado en él.</summary>
+    [Fact]
+    public async Task An_open_still_waiting_does_not_wipe_a_new_document()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string slow = dir.File("lento" + UnicompFolder.Extension);
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(slow, doc.Editor.Views, NoThumbnail));
+        Task opening = Task.CompletedTask;
+        await SlowFolderAsync(slow, async () =>
+        {
+            opening = doc.OpenAsync(slow);
+            await Task.Delay(100);
+            doc.Replace(BreadboardKind.Points830);
+            doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+            await Task.Delay(200);
+        });
+        await opening;
+        Assert.Null(doc.Path);
+        Assert.Single(doc.Editor.Views.Circuit.Components);
+    }
+
+    /// <summary>
+    /// Revisión de ChatGPT (9): una copia de la versión 1 en vuelo, se edita a la 2 y «No guardar»: al acabar la copia no devuelve la
+    /// marca a la 1, y el tic siguiente no escribe la copia descartada. Corre como en la ventana, con las continuaciones en una cola.
+    /// </summary>
+    [Fact]
+    public void An_autosave_in_flight_does_not_undo_the_mark_of_discarding()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string copy = doc.Autosave.PathFor(null);
+        var before = SynchronizationContext.Current;
+        var ui = new UiQueue();
+        SynchronizationContext.SetSynchronizationContext(ui);
+        try
+        {
+            doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+            var copying = doc.WriteAutosaveAsync();
+            // Hasta que la copia está escrita: su continuación (poner la marca) queda en la cola, sin correr.
+            ui.RunWhile(() => !File.Exists(copy));
+            doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
+            var discarding = doc.DiscardChanges();
+            ui.RunUntil(Task.WhenAll(copying, discarding));
+            Assert.False(File.Exists(copy));
+            var tick = doc.WriteAutosaveAsync();
+            ui.RunUntil(tick);
+            Assert.False(File.Exists(copy));
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(before);
+        }
+    }
+
+    // La cola de la interfaz: lo que se publica espera a que la prueba lo corra.
+    private sealed class UiQueue : SynchronizationContext
+    {
+        private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Run, object? State)> _posts = [];
+
+        public override void Post(SendOrPostCallback d, object? state) => _posts.Add((d, state));
+
+        public void RunWhile(Func<bool> condition)
+        {
+            var limit = DateTime.UtcNow.AddSeconds(20);
+            while (condition() && DateTime.UtcNow < limit)
+            {
+                if (_posts.TryTake(out var post)) post.Run(post.State);
+                else Thread.Sleep(5);
+            }
+        }
+
+        public void RunUntil(Task task)
+        {
+            RunWhile(() => !task.IsCompleted);
+            Assert.True(task.IsCompleted);
+        }
+    }
 }

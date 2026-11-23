@@ -28,6 +28,13 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     private (int Electrical, int Visual) _savedVersion;
     private (int Electrical, int Visual) _autosavedVersion;
     private CircuitViews? _offered;
+    private int _replacements;
+
+    /// <summary>
+    /// La generación del documento: sube con Nuevo, Cerrar, Recuperar, Abrir (al cargar) y «Guardar como» (al pedirlo). Lo que se pidió
+    /// con una generación y acaba con otra no toca la ruta, la marca de guardado ni la de copia (ni el equipo escribe en su carpeta).
+    /// </summary>
+    public int Generation { get; private set; }
 
     public EditorSession Editor => editor;
     public AutosaveStore Autosave => autosave;
@@ -47,7 +54,15 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     public void Replace(BreadboardKind board)
     {
         editor.Clear(board);
+        Replaced();
         MarkSaved(null);
+    }
+
+    // Una apertura que aún espera no carga encima de un Nuevo, Cerrar o Recuperar posterior (sí detrás de otra apertura: gana la última).
+    private void Replaced()
+    {
+        Generation++;
+        _replacements++;
     }
 
     /// <summary>Abre el archivo (o la carpeta .unicompdir, o su unicomp.json); los errores de lectura o de formato los avisa quien llama.</summary>
@@ -55,6 +70,7 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     {
         var (bytes, opened) = Read(path);
         using (var stream = new MemoryStream(bytes)) editor.Load(stream);
+        Generation++;
         MarkSaved(opened);
     }
 
@@ -62,19 +78,30 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// Lo mismo sin trabar la ventana: leer (y, en una carpeta que otra instancia está guardando, esperar a que acabe) va en otro
     /// hilo; cargar el montaje, aquí.
     /// </summary>
-    public Task OpenAsync(string path) => _queue.Enqueue(async () =>
+    /// <remarks>
+    /// <paramref name="acceptDisk"/>: la persona confirmó abrir lo que hay en disco tras un <see cref="ProjectMismatchException"/>.
+    /// Devuelve false si no cargó porque entre tanto hubo Nuevo, Cerrar o Recuperar.
+    /// </remarks>
+    public Task<bool> OpenAsync(string path, bool acceptDisk = false)
     {
-        // Por la cola: dos aperturas seguidas cargan en el orden en que se pidieron (gana la última elegida) y cerrar la espera.
-        var (bytes, opened) = await Task.Run(() => Read(path));
-        using (var stream = new MemoryStream(bytes)) editor.Load(stream);
-        MarkSaved(opened);
-    });
+        int replacements = _replacements;
+        return _queue.Enqueue(async () =>
+        {
+            // Por la cola: dos aperturas seguidas cargan en el orden en que se pidieron (gana la última elegida) y cerrar la espera.
+            var (bytes, opened) = await Task.Run(() => Read(path, acceptDisk));
+            if (replacements != _replacements) return false;
+            using (var stream = new MemoryStream(bytes)) editor.Load(stream);
+            Generation++;
+            MarkSaved(opened);
+            return true;
+        });
+    }
 
-    private static (byte[] Bytes, string Path) Read(string path)
+    private static (byte[] Bytes, string Path) Read(string path, bool acceptDisk = false)
     {
         if (!UnicompFolder.IsProject(path)) return (File.ReadAllBytes(path), path);
         string folder = UnicompFolder.FolderOf(path);
-        using var zip = UnicompFolder.OpenAsZip(folder);
+        using var zip = UnicompFolder.OpenAsZip(folder, acceptDisk);
         return (zip.ToArray(), folder);
     }
 
@@ -88,12 +115,17 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     {
         ArgumentNullException.ThrowIfNull(thumbnail);
         string? before = Path;
-        if (ReferenceEquals(views, editor.Views)) Path = path;
-        // Si el turno no llega a escribir, el documento vuelve a su ruta (si nadie la cambió entre tanto) y la copia de
-        // autoguardado que se hiciera con la ruta nueva se va: no queda nada que recuperar de un «Guardar como» que no fue.
+        if (ReferenceEquals(views, editor.Views) && path != Path)
+        {
+            Path = path;
+            Generation++;
+        }
+        int generation = Generation;
+        // Si el turno no llega a escribir, el documento vuelve a su ruta (si nadie abrió, creó ni guardó como entre tanto) y la copia
+        // de autoguardado que se hiciera con la ruta nueva se va: no queda nada que recuperar de un «Guardar como» que no fue.
         SaveOutcome Undo(SaveOutcome outcome)
         {
-            if (Path == path && before != path)
+            if (generation == Generation && before != path)
             {
                 autosave.Discard(path);
                 Path = before;
@@ -131,6 +163,8 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
             // Lo guardado ya no necesita copia (tampoco la de la ruta anterior tras «Guardar como»).
             autosave.Discard(before);
             autosave.Discard(path);
+            // Detrás viene un «Guardar como» (u otro documento): la ruta y la marca son ya suyas.
+            if (generation != Generation) return SaveOutcome.Saved;
             MarkSaved(path, version);
             _autosavedVersion = _savedVersion;
             return SaveOutcome.Saved;
@@ -148,10 +182,13 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
         {
             if (!HasChanges || Version == _autosavedVersion) return false;
             var version = Version;
+            var mark = _autosavedVersion;
+            int generation = Generation;
             string? path = Path;
             var write = editor.PrepareSave(null);
             await Task.Run(() => autosave.Write(path, write));
-            _autosavedVersion = version;
+            // Mientras se copiaba, «No guardar», un guardado u otro documento movió la marca: no se pisa (la copia volvería).
+            if (generation == Generation && mark == _autosavedVersion) _autosavedVersion = version;
             return true;
         }, key: "autoguardado");
     }
@@ -170,6 +207,7 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     {
         if (path != Path || !ReferenceEquals(_offered, editor.Views)) return false;
         using (var stream = File.OpenRead(autosave.Restore(path))) editor.Load(stream);
+        Replaced();
         _savedVersion = (-1, -1);
         _autosavedVersion = Version;
         return true;

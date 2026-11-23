@@ -34,7 +34,8 @@ internal sealed partial class MainWindow
     /// Con cambios sin guardar pregunta Guardar / No guardar / Cancelar; <c>true</c> si se puede seguir (guardado de verdad, o
     /// descartado: entonces la copia de autoguardado también se va, porque la persona ya decidió).
     /// </summary>
-    private async Task<bool> AskSaveChangesAsync()
+    /// <remarks>Con <paramref name="closing"/>, la espera del guardado o del descarte tiene el tope del cierre (<see cref="CloseWait"/>).</remarks>
+    private async Task<bool> AskSaveChangesAsync(bool closing = false)
     {
         if (!HasChanges && Canvas.Code.HasUnsaved)
         {
@@ -60,11 +61,22 @@ internal sealed partial class MainWindow
         switch (await DialogGate.ShowAsync(dialog))
         {
             case ContentDialogResult.Primary:
-                await SaveAsync(saveAs: false);
+                await SaveAsync(saveAs: false, closing ? CloseWait : null);
                 return !HasChanges;
             case ContentDialogResult.Secondary:
                 // Detrás de lo que haya en la cola: una copia de autoguardado en marcha no reaparece después de descartarla.
-                if (_document is { } discarded) await discarded.DiscardChanges();
+                if (_document is { } discarded)
+                {
+                    var discarding = discarded.DiscardChanges();
+                    if (closing && await Task.WhenAny(discarding, Task.Delay(CloseWait)) != discarding)
+                    {
+                        NotifyStillSaving();
+                        return false;
+                    }
+
+                    await discarding;
+                }
+
                 return true;
             default:
                 return false;
@@ -132,7 +144,7 @@ internal sealed partial class MainWindow
     /// Abre el archivo, lo pone el primero de Recientes y, si hay una copia de autoguardado más nueva, la ofrece. Leer va en otro
     /// hilo: una carpeta que otra instancia está guardando se lee cuando acaba, sin trabar la ventana.
     /// </summary>
-    private async Task OpenFileAsync(string path)
+    private async Task OpenFileAsync(string path, bool acceptDisk = false)
     {
         if (_document is not { } document)
         {
@@ -141,7 +153,12 @@ internal sealed partial class MainWindow
 
         try
         {
-            await document.OpenAsync(path);
+            // Entre tanto hubo Nuevo, Cerrar o Recuperar: lo de ahora se queda (no se pisa lo editado).
+            if (!await document.OpenAsync(path, acceptDisk))
+            {
+                return;
+            }
+
             _settings.Current.AddRecentFile(path);
             ShowRecentFiles();
             Refresh($"Abierto {Path.GetFileName(path)}.");
@@ -150,6 +167,24 @@ internal sealed partial class MainWindow
                 Notify(NotificationSeverity.Warning, "El montaje abrió con cambios", notice);
             }
             OfferRecovery();
+        }
+        catch (ProjectMismatchException mismatch) when (!acceptDisk)
+        {
+            // Las huellas no cuadran y no se arreglan esperando: un guardado a medio llegar o una unión de Git. Nunca se abre la
+            // mezcla sin que la persona lo diga.
+            var ask = new ContentDialog
+            {
+                XamlRoot = Content.XamlRoot,
+                Title = "El proyecto no cuadra con su índice",
+                Content = $"No cuadran: {string.Join(", ", mismatch.Files)}." + "\n\nSi otro equipo lo está guardando o sincronizando, espera y vuelve a abrirlo. Si se unieron ramas de Git o lo tocaste a mano, puedes abrir lo que hay en disco (al guardar se rehace el índice).",
+                PrimaryButtonText = "Abrir lo que hay en disco",
+                CloseButtonText = "Esperar",
+                DefaultButton = ContentDialogButton.Close,
+            };
+            if (await ask.ShowAsync() == ContentDialogResult.Primary)
+            {
+                await OpenFileAsync(path, acceptDisk: true);
+            }
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or FormatException or KeyNotFoundException or UnauthorizedAccessException)
         {
@@ -170,7 +205,7 @@ internal sealed partial class MainWindow
     private void ShowInstalledGuides() => TitleBar.ShowGuides(Views.Catalog.Logic.GuideIndex.Installed(EditorServices.GuidesDirectory), OpenGuideFile);
 
     /// <summary>Guarda el montaje que hay delante al pedirlo: si mientras se elige la ruta o se pinta la miniatura termina Nuevo u otra apertura, no se escribe.</summary>
-    private async Task SaveAsync(bool saveAs)
+    private async Task SaveAsync(bool saveAs, TimeSpan? cap = null)
     {
         if (_document is not { } document)
         {
@@ -197,7 +232,15 @@ internal sealed partial class MainWindow
 
             if (BlockedByLock(path)) return;
             // El candado se vuelve a mirar en el turno de la cola, justo antes de escribir (otra instancia pudo tomarlo mientras tanto).
-            switch (await document.SaveAsync(path, views, CaptureThumbnailAsync, () => !BlockedByLock(path)))
+            var saving = document.SaveAsync(path, views, CaptureThumbnailAsync, () => !BlockedByLock(path));
+            // Al cerrar no se espera sin fin: el guardado sigue en la cola y la ventana se queda abierta.
+            if (cap is { } max && await Task.WhenAny(saving, Task.Delay(max)) != saving)
+            {
+                NotifyStillSaving();
+                return;
+            }
+
+            switch (await saving)
             {
                 case SaveOutcome.Superseded:
                     Notify(NotificationSeverity.Warning, "No se guardó", "El montaje cambió mientras se guardaba: vuelve a guardar.");

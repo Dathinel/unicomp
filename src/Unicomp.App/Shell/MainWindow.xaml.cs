@@ -198,7 +198,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     /// <summary>La X, Alt+F4 y Archivo › Salir: pregunta por los cambios sin guardar y cierra (Window.Close() no pasa por AppWindow.Closing).</summary>
     private async Task ConfirmCloseAsync()
     {
-        if (DialogGate.IsOpen || !await AskSaveChangesAsync())
+        if (DialogGate.IsOpen || !await AskSaveChangesAsync(closing: true))
         {
             return;
         }
@@ -209,8 +209,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
             var drained = await Task.WhenAll(_document?.DrainAsync(CloseWait) ?? Task.FromResult(true), Team.DrainAsync(CloseWait));
             if (!drained[0] || !drained[1])
             {
-                Notify(NotificationSeverity.Warning, "Aún se está guardando",
-                    "El guardado (o un comentario o una versión) sigue esperando a otra instancia en la carpeta compartida. La ventana no se cierra para no dejar la carpeta a medias: vuelve a cerrar en un momento.");
+                NotifyStillSaving();
                 return;
             }
         }
@@ -218,6 +217,9 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _allowClose = true;
         Close();
     }
+
+    private void NotifyStillSaving() => Notify(NotificationSeverity.Warning, "Aún se está guardando",
+        "El guardado (o un comentario o una versión) sigue esperando a otra instancia en la carpeta compartida. La ventana no se cierra para no dejar la carpeta a medias: vuelve a cerrar en un momento.");
 
     /// <summary>
     /// Los paquetes <c>component</c> instalados en <c>&lt;datos&gt;\complementos\paquetes</c> (diseno-micros-fisica.md §4.3): sus

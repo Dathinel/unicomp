@@ -183,6 +183,8 @@ internal sealed partial class CodeEditor : UserControl
         CloseCompletion();
         HideHover();
         _file = file;
+        // Las chinchetas eran del archivo de antes: quien lo muestra pone las suyas (CodeView.RefreshCommentPins).
+        CommentLines = new Dictionary<int, uint>();
         _matchesFor = (-1, null);
         _semanticVersion = -1;
         if (file is not null)

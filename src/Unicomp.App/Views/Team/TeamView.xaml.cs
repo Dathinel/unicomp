@@ -58,6 +58,17 @@ internal sealed partial class TeamView : UserControl, IEditorView
     /// <summary>Pasa al montaje lo escrito en la pestaña Código (antes de guardar una versión).</summary>
     public Action? FlushCode { get; set; }
 
+    /// <summary>La generación del documento (sube con Nuevo, Abrir, Cerrar y «Guardar como»): lo pedido con otra no se escribe.</summary>
+    public Func<int>? DocumentGeneration { get; set; }
+
+    // El documento ya no es el de la petición: ni su versión ni su restauración van a la carpeta pedida.
+    private bool SameDocument(int generation, string what)
+    {
+        if (DocumentGeneration?.Invoke() is not { } now || now == generation) return true;
+        if (!_closed) _services?.Shell.Notify(NotificationSeverity.Warning, what, "Mientras esperaba su turno se abrió o se creó otro documento (o se guardó con otro nombre); no se hizo nada.");
+        return false;
+    }
+
     /// <summary>El código del montaje se cambió al restaurar: la pestaña Código lo vuelve a sacar.</summary>
     public Action? CodeReplaced { get; set; }
 
@@ -530,9 +541,11 @@ internal sealed partial class TeamView : UserControl, IEditorView
     public Task<ProjectVersion?> CreateVersionAsync(string folder, string name, string note, string kind)
     {
         if (_services is not { } services || Me is not { } me || ReadOnlyHolder?.Invoke() is not null) return Task.FromResult<ProjectVersion?>(null);
+        int generation = DocumentGeneration?.Invoke() ?? 0;
         // Por la cola del equipo: un doble clic en «Guardar versión» no deja dos iguales.
         return _queue.Enqueue(async () =>
         {
+            if (!SameDocument(generation, "No se guardó la versión")) return null;
             try
             {
                 FlushCode?.Invoke();
@@ -567,6 +580,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
     {
         if (!HasIdentity() || !Writable()) return;
         var session = _services!.Session;
+        int generation = DocumentGeneration?.Invoke() ?? 0;
         ProjectSnapshot old;
         try
         {
@@ -579,7 +593,9 @@ internal sealed partial class TeamView : UserControl, IEditorView
         }
         // Lo de ahora queda en el historial (el código no pasa por deshacer); restaurar nunca borra.
         string what = section is null ? $"la v{number}" : $"{SectionName(section)} de la v{number}";
-        if (await CreateVersionAsync(folder, $"Antes de restaurar {what}", "", ProjectHistory.Auto) is null) return;
+        if (await CreateVersionAsync(folder, $"Antes de restaurar {what}", "", ProjectHistory.BeforeRestore) is null) return;
+        // Mientras se escribía la copia se abrió otro documento: no se restaura sobre él.
+        if (!SameDocument(generation, $"No se restauró la versión {number}")) return;
         var codeBefore = new Dictionary<string, byte[]>(session.Code.Entries, StringComparer.Ordinal);
         var viewsBefore = session.Views;
         var assemblyBefore = session.Views.Assembly;

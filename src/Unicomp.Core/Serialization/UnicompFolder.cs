@@ -50,10 +50,10 @@ public static partial class UnicompFolder
         Write(folder, UnicompFile.PrepareEntries(assembly, thumbnailPng, extra)());
 
     /// <summary>Lee la carpeta como el zip que sería: sirve a todo lo que lee un <c>.unicomp</c> (Load, la caché, la miniatura).</summary>
-    public static MemoryStream OpenAsZip(string folder)
+    public static MemoryStream OpenAsZip(string folder, bool acceptDisk = false)
     {
         var memory = new MemoryStream();
-        UnicompFile.WriteZip(memory, Read(folder));
+        UnicompFile.WriteZip(memory, Read(folder, acceptDisk));
         memory.Position = 0;
         return memory;
     }
