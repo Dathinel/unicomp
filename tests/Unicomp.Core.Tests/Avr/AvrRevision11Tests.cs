@@ -76,6 +76,55 @@ public sealed class AvrRevision11Tests
 
     [Theory]
     [InlineData(false)] [InlineData(true)]
+    public void TWI_maestro_sin_espera_conserva_datos_y_STOP_futuros(bool general)
+    {
+        var circuit = new Circuit.Circuit();
+        foreach (string id in new[] { "U1", "U2" }) circuit.Components.Add(new ComponentInstance(id, "Placa_Uno_R3"));
+        void Connect(string a, string b) => circuit.Connect(GuideStep.ParsePin(a), GuideStep.ParsePin(b));
+        Connect("U1.GND", "U2.GND");
+        foreach (string pin in new[] { "A4", "A5" })
+        {
+            Connect($"U1.{pin}", $"U2.{pin}");
+            circuit.Components.Add(new ComponentInstance(pin, "Resistencia_10k", 4_700));
+            Connect($"{pin}.1", "U1.5V"); Connect($"{pin}.2", $"U1.{pin}");
+        }
+        string hex = File.ReadAllText(AvrRevision3Tests.HexOf(0xCFFF));
+        var host = new AvrHost().With("U1", hex).With("U2", hex);
+        using var live = new LiveSimulation(AvrCosimTests.Catalog.Value) { Micros = host };
+        live.Set(circuit); live.Advance(0.001);
+        foreach (var m in host.Opened) m.Chip.Core.WriteIo(AvrTwi.Twcr, 0x44);
+        var chip = host.Opened.Single(m => m.Reference == "U2").Chip; var c = chip.Core;
+        c.WriteIo(AvrTwi.Twar, 17); c.WriteIo(AvrTwi.Twcr, 0x45);
+        live.Advance(0.001);
+        var bus = live.Bus("U1")!;
+        bus.MasterWaits = false; bus.MasterCanWait = null;
+        Assert.False(bus.MasterWaits);
+        ulong start = c.Cycle;
+        ulong at = chip.Twi.TimeOriginNs + AvrChip.CyclesToNs(start + 12_800);
+        uint address = general ? 0u : 8u << 8;
+        Assert.Equal(0u, bus.Event(at, address | 1u << 16, 0));
+        Assert.Equal(0u, bus.Event(at + 10_000, address | 5u << 16, 0x42));
+        Assert.Equal(0u, bus.Event(at + 20_000, address | 5u << 16, 0x5A));
+        Assert.Equal(0u, bus.Event(at + 30_000, address | 3u << 16, 0));
+        Assert.False(c.IrqPending(AvrChip.VTwi));
+        chip.Run(start + 12_802);
+        Assert.Equal(general ? 0x70 : 0x60, c.ReadIo(AvrTwi.Twsr) & 0xF8);
+        foreach (byte value in new byte[] { 0x42, 0x5A })
+        {
+            c.WriteIo(AvrTwi.Twcr, 0xC5); chip.Run(c.Cycle + 200);
+            Assert.True(c.IrqPending(AvrChip.VTwi));
+            Assert.Equal(general ? 0x90 : 0x80, c.ReadIo(AvrTwi.Twsr) & 0xF8);
+            Assert.Equal(value, c.ReadIo(AvrTwi.Twdr));
+        }
+        c.WriteIo(AvrTwi.Twcr, 0xC5); chip.Run(c.Cycle + 200);
+        Assert.True(c.IrqPending(AvrChip.VTwi));
+        Assert.Equal(0xA0, c.ReadIo(AvrTwi.Twsr) & 0xF8);
+        c.WriteIo(AvrTwi.Twcr, 0xC5); chip.Run(c.Cycle + 200);
+        Assert.False(c.IrqPending(AvrChip.VTwi));
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
     public void COM0A_01_con_TOP_fijo_conserva_GPIO(bool mega)
     {
         var chip = Chip(mega); var c = chip.Core;

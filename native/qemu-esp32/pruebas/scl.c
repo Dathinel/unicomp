@@ -55,16 +55,21 @@ static I2CBus *i2c_init_bus(void *s,const char *name) { return NULL; }
 static void qemu_set_irq(qemu_irq irq,int level) { }
 static void error_report(const char *f, ...) { }
 static bool stretch;
+static bool address_stretch;
+static bool u_i2c_stretch = true;
+#define CALL_I2C 1
 static int writes, reads, stops, ack_seen;
-static int callback(uint8_t id,uint8_t addr,uint16_t event) {
-    switch (event & 255) {
-    case 0: case 1: return 0;
+static uint32_t call(uint32_t kind,uint32_t a,uint32_t b) {
+    switch ((a >> 16) & 255) {
+    case 0: case 1: return address_stretch ? 2 : 0;
     case 3: stops++; return 0;
     case 5: if (stretch) return 2; writes++; return 0;
-    case 6: if (stretch) return 256; reads++; ack_seen = event >> 8; return 0xA5;
+    case 6: if (stretch) return 256; reads++; ack_seen = b; return 0xA5;
     default: return 0;
     }
 }
+#include "bridge.c"
+static int callback(uint8_t id,uint8_t addr,uint16_t event) { return cb_i2c(id,addr,event); }
 int (*picsimlab_i2c_event)(uint8_t,uint8_t,uint16_t) = callback;
 static int i2c_start_transfer(I2CBus *b,uint8_t a,uint8_t r) { return 0; }
 static void i2c_end_transfer(I2CBus *b) { stops++; }
@@ -75,6 +80,14 @@ static uint8_t i2c_recv(I2CBus *b) { return callback(0,8,6); }
 
 static uint32_t command(int op,int bytes) { return ((uint32_t)op << 11) | bytes; }
 int main(void) {
+    address_stretch = true;
+    for (int ev = 0; ev <= 2; ev++) {
+        if (cb_i2c(0,8,ev) != 2) {
+            fprintf(stderr,"FALLO N1: el puente convierte la espera de direccion en NACK (evento %d)\n",ev); return 1;
+        }
+    }
+    u_i2c_stretch = false; assert(cb_i2c(0,8,1) == 1); u_i2c_stretch = true;
+    address_stretch = false;
     Esp32I2CState s = {0}; esp32_i2c_init((Object *)&s);
 #ifdef SCL_PATCH
     qemu_unicomp_i2c_stretch();
@@ -88,6 +101,23 @@ int main(void) {
         fprintf(stderr,"FALLO: el maestro consumió el byte o terminó mientras SCL seguía bajo\n"); return 1;
     }
 #ifdef SCL_PATCH
+    // SLA+W y SLA+R con ACK_CHECK: la direccion queda en FIFO hasta que el AVR alcance su sello.
+    for (int read = 0; read <= 1; read++) {
+        esp32_i2c_reset_hold((Object *)&s,0);
+        fifo8_push(&s.tx_fifo,16 | read);
+        s.cmd_reg[0] = command(I2C_OPCODE_WRITE,1) | (1 << 8);
+        s.cmd_reg[1] = command(I2C_OPCODE_STOP,0);
+        address_stretch = true;
+        esp32_i2c_write(&s,A_I2C_CTR,0x30,4);
+        assert(s.tx_fifo.used == 1 && !s.int_raw_reg && !(s.cmd_reg[0] >> 31));
+        tick(s.stretch_timer); assert(s.tx_fifo.used == 1 && !s.int_raw_reg);
+        address_stretch = false; tick(s.stretch_timer);
+        assert(s.tx_fifo.used == 0 && FIELD_EX32(s.int_raw_reg,I2C_INT_RAW,TRANS_COMPLETE));
+    }
+    esp32_i2c_reset_hold((Object *)&s,0);
+    fifo8_push(&s.tx_fifo,16); fifo8_push(&s.tx_fifo,0x42);
+    s.cmd_reg[0] = command(I2C_OPCODE_WRITE,2); s.cmd_reg[1] = command(I2C_OPCODE_STOP,0);
+    esp32_i2c_write(&s,A_I2C_CTR,0x30,4);
     tick(s.stretch_timer); assert(writes == 0 && s.tx_fifo.used == 1);
     stretch = false; tick(s.stretch_timer);
     assert(writes == 1 && s.tx_fifo.used == 0 && !s.stretch_timer->pending);
@@ -119,6 +149,6 @@ int main(void) {
     assert(!s.stretch_timer->pending && !(s.cmd_reg[0] >> 31));
     timer_free(s.stretch_timer);
 #endif
-    puts("SCL: escritura, lectura/NACK, reintento, reset y timeout correctos");
+    puts("SCL: puente, direccion SLA+W/R, escritura, lectura/NACK, reintento, reset y timeout correctos");
     return 0;
 }

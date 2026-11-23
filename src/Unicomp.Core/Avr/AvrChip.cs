@@ -371,7 +371,11 @@ public sealed class AvrChip
         {
             bool powerLost = brownout ?? _host.Vcc < 2.7;
             _resetFlags |= powerLost ? (byte)4 : (byte)2;
-            if (powerLost) Eeprom.Reset(powered: false);
+            if (powerLost)
+            {
+                Eeprom.Reset(powered: false);
+                Spm.Reset(powered: false);
+            }
         }
         if (!level && !HeldInReset)
         {
@@ -390,7 +394,11 @@ public sealed class AvrChip
     {
         if (HeldInReset)
         {
-            if (_host.Vcc < 2.7) Eeprom.Reset(powered: false);
+            if (_host.Vcc < 2.7)
+            {
+                Eeprom.Reset(powered: false);
+                Spm.Reset(powered: false);
+            }
             // Con RESET bajo el pin sigue al mundo en su ciclo (sin banderas: IoClock y InReset lo impiden), no de golpe al soltarlo.
             Ports.ApplyInputs(until);
             if (Eeprom.Next <= until)

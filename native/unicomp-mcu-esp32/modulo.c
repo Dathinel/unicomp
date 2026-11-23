@@ -577,7 +577,7 @@ static int cb_i2c(const uint8_t id, const uint8_t addr, const uint16_t event) {
     unsigned ev = event & 0xFF, data = event >> 8;
     if (ev == 2) ev = 1;   // START_SEND_ASYNC
     uint32_t v = call(CALL_I2C, (uint32_t)(id & 1) | (uint32_t)(addr & 0x7F) << 8 | ev << 16, (ev == 5 || ev == 6) ? data : 0);
-    if (u_i2c_stretch && ((ev == 5 && v == 2) || (ev == 6 && v == 256))) return (int)v;
+    if (u_i2c_stretch && (((ev == 0 || ev == 1 || ev == 5) && v == 2) || (ev == 6 && v == 256))) return (int)v;
     if (ev == 6) return (int)(v & 0xFF);
     if (ev == 3 || ev == 4) return 0;
     return v ? 1 : 0;

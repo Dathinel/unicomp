@@ -5,9 +5,9 @@ namespace Unicomp.Core.Tests.Avr;
 
 public sealed class AvrF9PendingTests
 {
-    private static AvrChip Chip(bool mega)
+    private static AvrChip Chip(bool mega, TraceHost? host = null)
     {
-        var chip = mega ? AvrChip.Atmega2560(new TraceHost()) : AvrChip.Atmega328P(new TraceHost());
+        var chip = mega ? AvrChip.Atmega2560(host ?? new TraceHost()) : AvrChip.Atmega328P(host ?? new TraceHost());
         byte[] image = new byte[chip.Core.Flash.Length * 2];
         image[^12] = 0x88; image[^11] = 0x95; // SLEEP desde NRWW.
         image[^8] = 0x04; image[^7] = 0x91; // LPM r16,Z para fusibles y bloqueos.
@@ -192,6 +192,37 @@ public sealed class AvrF9PendingTests
         Assert.Equal(0xFFFF, c.Flash[0x80]);
         chip.SetResetPin(true);
         Assert.Equal(0xFFFF, c.Flash[0x80]);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)] [InlineData(false, false, true)]
+    [InlineData(false, true, false)] [InlineData(false, true, true)]
+    [InlineData(true, false, false)] [InlineData(true, false, true)]
+    [InlineData(true, true, false)] [InlineData(true, true, true)]
+    public void SPM_no_termina_sin_energia_durante_RESET(bool mega, bool program, bool notifyAndRecover)
+    {
+        var host = new TraceHost(); var chip = Chip(mega, host); var c = chip.Core;
+        if (program)
+        {
+            Spm(chip, 3, 0x100); chip.Run(c.Cycle + 80_000);
+            Spm(chip, 1, 0x100, 0x1234);
+        }
+        ushort before = c.Flash[0x80];
+        Spm(chip, program ? (byte)5 : (byte)3, 0x100);
+        ulong start = c.Cycle;
+        chip.Run(start + 16_000); chip.SetResetPin(false, false);
+        chip.Run(start + 32_000); host.Vcc = 0;
+        if (notifyAndRecover)
+        {
+            chip.SetResetPin(false, true);
+            host.Vcc = 5; chip.SetResetPin(false, false);
+        }
+        chip.Run(start + 80_000);
+        Assert.Equal(before, c.Flash[0x80]);
+        Assert.False(chip.Spm.Busy);
+        Assert.Equal(0, c.ReadIo(0x57) & 1);
+        host.Vcc = 5; chip.SetResetPin(true); chip.Run(c.Cycle + 80_000);
+        Assert.Equal(before, c.Flash[0x80]);
     }
 
     [Theory]

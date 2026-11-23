@@ -252,6 +252,8 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
     private enum Slave { None, Receiver, General, Transmitter }
 
     private Slave _slave;
+    // El maestro sin espera puede entregar toda la transacción antes de que sus sellos lleguen al AVR.
+    private Slave _incomingSlave;
     private readonly Queue<(ulong At, byte Status, int Data, bool AddressMatched)> _slaveEvents = new();
     private sealed class AddressProbe(ulong at, int address, bool read)
     {
@@ -274,6 +276,7 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
     private void DiscardElapsed()
     {
         while (_slaveEvents.TryPeek(out var e) && e.At <= Core.Cycle) _slaveEvents.Dequeue();
+        if (_inputAt <= Core.Cycle) _incomingSlave = _slave;
         Present();
     }
 
@@ -290,6 +293,7 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
         bool matches = _probe is { Result: >= 0 } p && p.At == _inputAt && p.Address == address && p.Read == read
             ? p.Result == 0 : Answers(address, read);
         if (!matches) return false;
+        _incomingSlave = read ? Slave.Transmitter : address == 0 ? Slave.General : Slave.Receiver;
         Post(read ? (byte)0xA8 : address == 0 ? (byte)0x70 : (byte)0x60, address, addressMatched: _inputAt <= Core.Cycle);
         return true;
     }
@@ -300,32 +304,33 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
     public int Write(byte value, bool force = false)
     {
         if (Busy && !force) return -1;
-        if (_slave is not (Slave.Receiver or Slave.General)) return 1;
+        Slave receiver = force ? _incomingSlave : _slave;
+        if (receiver is not (Slave.Receiver or Slave.General)) return 1;
         bool ack = (_twcr & 0x40) != 0;
-        bool general = _slave == Slave.General;
+        bool general = receiver == Slave.General;
         Post(general ? (ack ? (byte)0x90 : (byte)0x98) : ack ? (byte)0x80 : (byte)0x88, value);
-        if (!ack) _slave = Slave.None;
+        if (!ack) _incomingSlave = Slave.None;
         return ack ? 0 : 1;
     }
 
     public int Read(bool masterAck, bool force = false)
     {
         if (Busy && !force) return -1;
-        if (_slave != Slave.Transmitter) return 0xFF;
+        if ((force ? _incomingSlave : _slave) != Slave.Transmitter) return 0xFF;
         byte value = _twdr;
         // Hoja, «Slave Transmitter Mode»: 0xB8 con ACK; 0xC0 con el NACK del maestro (el último); 0xC8 si era el último (TWEA a 0) y
         // el maestro aún da ACK. Tras 0xC0 y 0xC8 la esclava ya no está direccionada.
         bool last = (_twcr & 0x40) == 0;
         Post(!masterAck ? (byte)0xC0 : last ? (byte)0xC8 : (byte)0xB8, -1);
-        if (!masterAck || last) _slave = Slave.None;
+        if (!masterAck || last) _incomingSlave = Slave.None;
         return value;
     }
 
     public void StopCondition()
     {
         // Parada o reinicio estando direccionada como receptora: 0xA0. La transmisora ya dio su 0xC0/0xC8 con el último byte.
-        if (_slave is Slave.Receiver or Slave.General) Post(0xA0, -1);
-        _slave = Slave.None;
+        if (_incomingSlave is Slave.Receiver or Slave.General) Post(0xA0, -1);
+        _incomingSlave = Slave.None;
     }
 
     private void Post(byte status, int data, bool addressMatched = false)
@@ -353,6 +358,7 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
             if (!e.AddressMatched && !Answers(e.Data, e.Status == 0xA8)) return;
             _slave = e.Status == 0xA8 ? Slave.Transmitter : e.Status == 0x70 ? Slave.General : Slave.Receiver;
         }
+        else if (e.Status is 0x88 or 0x98 or 0xA0 or 0xC0 or 0xC8) _slave = Slave.None;
         _twsr = (byte)(e.Status | (_twsr & 3));
         if (e.Data >= 0 && e.Status is not (0x60 or 0x70 or 0xA8)) _twdr = (byte)e.Data;
         _twcr |= 0x80;

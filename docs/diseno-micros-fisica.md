@@ -2552,6 +2552,64 @@ $sdk = 'D:\Proyectos\Programas de uso libre\Unicomp\.entorno\dotnet\dotnet.exe'
 
 **Límites y trabajo anterior:** la espera de dirección exige `MasterWaits` (AVR o módulo QEMU que anuncie la capacidad). Se mantiene la compatibilidad anterior para maestros que no saben esperar; no se añade arbitraje multimáster ni se elimina la latencia de hasta un cuanto ya documentada. SPM, OCM y el parche 0014 no se reimplementaron ni modificaron. Sus pruebas Core existentes pasan; no se repitió la compilación nativa ni la integración con el módulo QEMU. La evidencia anterior `native/qemu-esp32/evidencia-f9/resultado-scl.json` sitúa el módulo en el `.entorno` de la raíz principal, fuera de este worktree: su revisión y activación siguen a cargo de Claude. No se ejecutaron publicación AOT ni aplicaciones gráficas. Sin commits, push, merge, rebase ni cambio de rama.
 
+### F9, corrección N1–N3 (23-nov, `codex/ucf9j`)
+
+**N1, espera de dirección en el puente nativo.** `cb_i2c` conserva el resultado 2 tanto en SLA+R/W (eventos 0/1, incluido el alias 2) como en escritura cuando se negocia `i2cStretch`. Sin esa capacidad conserva la respuesta compatible. La prueba nativa extrae y compila la función real de `modulo.c`, sustituye únicamente su llamada al mundo y atraviesa también el dispositivo QEMU con 0014: SLA+W y SLA+R con comprobación de ACK mantienen la dirección en FIFO y no completan ni producen ACK_ERR mientras el esclavo espera. Antes de corregir, falló con «FALLO N1: el puente convierte la espera de direccion en NACK (evento 0)»; después pasan dirección, escritura, lectura/NACK, reintento, reset y timeout.
+
+**N2, transacción futura con el módulo anterior.** `AvrTwi` conserva por separado el estado de la transacción entrante y el estado presentado al firmware. El recorrido forzado puede encolar datos y STOP antes de alcanzar el sello de la dirección; las interrupciones y los estados de TWSR siguen esperando su instante. Los estados terminales cierran la esclava visible al presentarse. La regresión atraviesa `I2cBus` con `MasterWaits=false`: dirección a 800 µs, bytes 0x42/0x5A y STOP, todos antes de avanzar el AVR; comprueba ausencia de interrupción anticipada, dirección, ambos datos y 0xA0, para dirección 8 y llamada general. Los dos casos fallaron antes con NACK en el primer dato.
+
+La compatibilidad no añade espera al módulo anterior: su lectura forzada sigue tomando el TWDR disponible. La espera de `onRequest` corresponde al módulo que anuncia `i2cStretch`.
+
+**N3, SPM sin energía durante RESET.** `AvrChip` cancela SPM junto con EEPROM tanto al recibir brownout con RESET ya bajo como al observar Vcc inferior a 2,7 V durante la retención. Las ocho regresiones cubren borrado/programación, ATmega328P/2560 y dos recorridos: alimentación ausente al avanzar, o notificación seguida de recuperación antes del vencimiento. Antes fallaban todas: la flash acababa borrada o programada; la cancelación debe conservar su contenido y no reanudar la operación al recuperar alimentación.
+
+**Estación con ambos módulos.** F1.4 y su variante sin pull-ups son ahora teorías con `modulo` y `modulo-scl` explícitos. Verifican además la capacidad negociada (falsa/verdadera), evitando validar dos veces el mismo binario por una variable de entorno. Conservan las comprobaciones del escaneo 0x38/0x77, identificación AHT20/BMP280, valores iniciales y respuesta a 31,5 °C, 72,5 % y 905,4 hPa; sin pull-ups exigen sensores ausentes y aviso de NACK.
+
+**Entorno y evidencia.** Se usa `UNICOMP_ENTORNO=D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-ucf9j\.entorno`, `DOTNET_PROCESSOR_COUNT=2`, `-m:2`, TEMP/TMP en `D:\tmp-integracion\codex-f9`, sin servidores de compilación persistentes. `TestResults/correccion4/correccion4-antes.trx` registra los diez fallos iniciales de N2/N3. La prueba nativa usa una copia de tres fuentes del fork en `TestResults/correccion4/qemu-scl`, con 0014 aplicado allí. Se recompiló solamente `qemu-esp32/modulo-scl/unicomp-mcu-esp32.exe` y se actualizó su copia de `fuentes/unicomp-mcu-esp32/modulo.c`. La comparación de SHA-256 y del diff/estado del fork confirma que el módulo actual, la DLL de `modulo-scl`, sus parches y `qemu-lcgamboa` se conservan (`modulos-antes.json`, `modulos-despues.json`). No hubo descargas para QEMU ni cambios de rama ni commits.
+
+**Incidencia de Arduino en la validación:** el helper existente de `QemuSclTests` eligió por defecto `C:\Users\danie\AppData\Local\Arduino15`, cuyo enlace `packages` estaba roto. Arduino CLI descargó e instaló automáticamente `ctags@5.8-arduino12`, `dfu-discovery@0.1.2`, `mdns-discovery@1.1.0`, `serial-discovery@1.5.2` y `serial-monitor@0.15.0`, y después falló al no encontrar `esp32:esp32`. Es un efecto externo inesperado de la prueba, no una instalación solicitada para la corrección. Se comunicó y no se borraron archivos fuera del ámbito. La instalación válida ya usada por las demás pruebas es `D:\Aplicaciones\datos-C\Local\Arduino15`: allí se verificaron las cinco herramientas, ESP32 3.3.12 y AVR 1.8.8; se fija `UNICOMP_ARDUINO_DATA` para repetir los cuatro casos sin instalar nada.
+
+Las pruebas de compilación existentes también escribieron en la caché de Arduino `C:\Users\danie\AppData\Local\arduino`, fuera del worktree. Se comunicó este efecto externo. La prueba `Diez_corridas_con_tramos_distintos_dan_la_misma_traza` completó su corrida 0, pero falló en el siguiente arranque con `StartFailed`: el módulo no arrancó en 30 s. Repetida aisladamente, **pasa las diez corridas**, sin modificar el límite ni las aserciones (`estacion-determinismo-repeticion.trx`, 7 min 15 s de prueba). No se atribuye el primer timeout a una causa de código demostrada.
+
+**Validación final:** `Unicomp.slnx` compila con `-warnaserror`, analizadores activos y `UseSharedCompilation=false`: **0 advertencias y 0 errores**, en 5 min 33,83 s (`TestResults/correccion4/build.log`). El filtro `Avr|Esp32|Estacion|QemuScl` de Core pasa **411 casos, cero fallos y cero omitidos** (`core-final.trx`), incluidos los diez que fallaban antes de corregir. La corrida de App descubre **31 casos: 26 superados, los cinco fallos descritos y cero omitidos** (`app-final.trx`). F1.4 y la variante sin pull-ups pasan con ambos módulos: cuatro casos confirmados. Tras fijar la ruta de datos de Arduino, los **cuatro `QemuSclTests` pasan**, con ambos órdenes de micros y cuantos de 100 µs/1 ms, exigiendo `SCL=0,6:hello ` (`qemu-scl-repeticion.trx`). La repetición aislada de determinismo también pasa. Resultado por caso único tomando su última ejecución: **411 Core + 31 App = 442 superados, cero fallos pendientes y cero omitidos**; `validacion.json` conserva el cómputo y sus TRX. Se preserva el registro de la primera corrida fallida; no se repitió todo el filtro después de corregir la configuración. No se ejecutó la suite completa, publicación AOT ni una aplicación gráfica.
+
+Órdenes .NET reproducibles, desde este worktree (las pruebas se ejecutan una después de otra):
+
+**Cierre:** se verificaron de nuevo las huellas de ambos módulos y el diff/estado del fork después de las pruebas. No quedaron procesos propios de compilación, pruebas, QEMU ni Arduino en segundo plano. `git diff --check` pasa. La rama sigue en `codex/ucf9j`, HEAD `e74983c`, con nueve archivos versionados modificados y sin commits, push, merge, rebase ni cambio de rama. `.entorno-parcial/` y `native/qemu-esp32/evidencia-f9/` ya estaban sin versionar al comenzar y se conservaron.
+
+```powershell
+$env:UNICOMP_ENTORNO = 'D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-ucf9j\.entorno'
+$env:DOTNET_PROCESSOR_COUNT = '2'
+$env:TEMP = 'D:\tmp-integracion\codex-f9'; $env:TMP = $env:TEMP
+$env:MSBUILDDISABLENODEREUSE = '1'
+$env:DOTNET_ROOT = "$env:UNICOMP_ENTORNO\dotnet"
+$env:NUGET_PACKAGES = "$env:UNICOMP_ENTORNO\nuget"
+$env:DOTNET_CLI_HOME = $env:UNICOMP_ENTORNO
+$env:PATH = "$env:DOTNET_ROOT;$env:PATH"
+$env:UNICOMP_MODULO_ESP32 = "$env:UNICOMP_ENTORNO\qemu-esp32\modulo-scl"
+$env:UNICOMP_ARDUINO_DATA = 'D:\Aplicaciones\datos-C\Local\Arduino15'
+& "$env:DOTNET_ROOT\dotnet.exe" build Unicomp.slnx --no-restore -m:2 -warnaserror -p:UseSharedCompilation=false '-flp:logfile=TestResults/correccion4/build.log;verbosity=normal'
+$filter = 'FullyQualifiedName~Avr|FullyQualifiedName~Esp32|FullyQualifiedName~Estacion|FullyQualifiedName~QemuScl'
+& "$env:DOTNET_ROOT\dotnet.exe" test tests/Unicomp.Core.Tests --no-build --no-restore -m:2 --filter $filter --logger 'trx;LogFileName=core-final.trx' --results-directory TestResults/correccion4
+& "$env:DOTNET_ROOT\dotnet.exe" test tests/Unicomp.App.Tests --no-build --no-restore -m:2 --filter $filter --logger 'trx;LogFileName=app-final.trx' --results-directory TestResults/correccion4
+# Repeticiones realizadas, una después de otra, conservando los registros iniciales:
+& "$env:DOTNET_ROOT\dotnet.exe" test tests/Unicomp.App.Tests --no-build --no-restore -m:2 --filter 'FullyQualifiedName~QemuScl' --logger 'trx;LogFileName=qemu-scl-repeticion.trx' --results-directory TestResults/correccion4
+& "$env:DOTNET_ROOT\dotnet.exe" test tests/Unicomp.App.Tests --no-build --no-restore -m:2 --filter 'FullyQualifiedName~Diez_corridas_con_tramos_distintos_dan_la_misma_traza' --logger 'trx;LogFileName=estacion-determinismo-repeticion.trx' --results-directory TestResults/correccion4
+```
+
+Prueba nativa, conservando el fork y usando las mismas variables de entorno:
+
+```powershell
+$env:UNICOMP_ENTORNO = 'D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-ucf9j\.entorno'
+$env:PATH = "$env:UNICOMP_ENTORNO\msys64\ucrt64\bin;$env:PATH"
+foreach ($file in @('hw/i2c/esp32_i2c.c', 'include/hw/i2c/esp32_i2c.h', 'hw/xtensa/esp32_picsimlab.c')) {
+    $destination = Join-Path 'TestResults/correccion4/qemu-scl' $file
+    New-Item -ItemType Directory -Force (Split-Path $destination) | Out-Null
+    Copy-Item -LiteralPath (Join-Path "$env:UNICOMP_ENTORNO/fuentes/qemu-lcgamboa" $file) -Destination $destination
+}
+git apply --directory=TestResults/correccion4/qemu-scl native/qemu-esp32/parches/0014-unicomp-i2c-scl.patch
+python native/qemu-esp32/pruebas/probar-scl.py TestResults/correccion4/qemu-scl "$env:UNICOMP_ENTORNO\msys64\ucrt64\bin\gcc.exe" TestResults/correccion4/nativo-despues
+```
+
 ## Resultado de F10 (RP2040): hecha el 23-nov en `ronda/f10`
 
 Las decisiones del diseño se tomaron sin preguntar; las desviaciones van abajo con su motivo. **Sin rp2040js** (no estaba autorizado descargarlo): el oráculo es la hoja de datos del RP2040 (citada por sección en cada clase de `Unicomp.Core.Rp2040`) y lo que el programa dice que tiene que salir, como hizo F9 con simavr.
