@@ -355,7 +355,7 @@ public sealed record CommentPin(string? Reference, string? Wire, Vector3? Point,
 /// </summary>
 internal static class AtomicFile
 {
-    private const int Attempts = 8;
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// Escribe el archivo entero. <paramref name="patient"/> false (el candado, que se mira en el hilo de la interfaz): sin reintentos,
@@ -414,6 +414,8 @@ internal static class AtomicFile
 
     private static void Retry(Action action)
     {
+        // Por tiempo, no por número de intentos: bajo carga, otro proceso puede tener el archivo abierto más de un segundo.
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         for (int attempt = 1; ; attempt++)
         {
             try
@@ -421,9 +423,9 @@ internal static class AtomicFile
                 action();
                 return;
             }
-            catch (Exception e) when (attempt < Attempts && (e is UnauthorizedAccessException || e is IOException && e is not FileNotFoundException and not DirectoryNotFoundException))
+            catch (Exception e) when (clock.Elapsed < Patience && (e is UnauthorizedAccessException || e is IOException && e is not FileNotFoundException and not DirectoryNotFoundException))
             {
-                Thread.Sleep(25 * attempt);
+                Thread.Sleep(Math.Min(25 * attempt, 200));
             }
         }
     }

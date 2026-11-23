@@ -16,8 +16,14 @@ public static partial class UnicompFolder
     public const string Extension = ".unicompdir";
     public const string IndexFile = "unicomp.json";
     public const string CacheFolder = ".unicomp-cache/";
-    // El cerrojo de guardar y leer la carpeta (<c>.unicomp-guardar.lock</c>), entre instancias.
+    // El cerrojo de guardar la carpeta (<c>.unicomp-guardar.lock</c>), entre instancias que escriben. Leer no lo toma.
     private const string SaveGate = ".unicomp-guardar";
+    // Mientras se guarda existe la marca; al acabar se escribe un sello nuevo. Quien lee mira los dos antes y después: si hubo
+    // un guardado en medio, vuelve a leer. Leer no crea nada (vale en una carpeta de solo lectura) ni espera a otro lector.
+    private const string SavingMark = ".unicomp-guardando";
+    private const string Seal = ".unicomp-sello";
+    // Una marca más vieja que esto es de un guardado que murió a medias: se lee igual.
+    private static readonly TimeSpan StaleMark = TimeSpan.FromMinutes(2);
     private const string CadFolder = "cad/";
     private const string CadCache = "cad/cache/";
     private const string PartDefinitions = "partDefinitions";
@@ -31,7 +37,7 @@ public static partial class UnicompFolder
 
     // El historial de E2 son .unicomp enteros: no van al repositorio (con Git, las versiones serán commits, E3).
     // El candado y sus cerrojos son de cada equipo; los comentarios (equipo/comentarios.json) sí viajan: son del grupo (§8.5).
-    private const string GitIgnore = ".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n.unicomp-guardar.lock\n*.unicomp-tmp\n";
+    private const string GitIgnore = ".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n.unicomp-guardar.lock\n*.unicomp-tmp\n.unicomp-guardando\n.unicomp-sello\n";
     // E3 añadirá aquí merge=unicomp y diff=unicomp.
     private const string GitAttributes = "*.json text eol=lf\n*.ino text eol=lf\n*.py text eol=lf\n*.h text eol=lf\n*.cpp text eol=lf\n*.stl binary\n*.png binary\n*.brep binary\n";
 
@@ -93,6 +99,35 @@ public static partial class UnicompFolder
         if (Directory.Exists(root) && !File.Exists(Path.Combine(root, IndexFile)) && ProjectFiles(root).Count > 0)
             throw new IOException($"«{root}» ya tiene archivos y no es un proyecto de Unicomp: elige una carpeta nueva o vacía.");
         Directory.CreateDirectory(root);
+        string mark = Path.Combine(root, SavingMark);
+        File.WriteAllText(mark, DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
+        try
+        {
+            WriteFiles(root, files);
+            // Con un contador además de la huella: dos guardados que dejan lo mismo (A, B, A) no dan el mismo sello a quien leyó en medio.
+            long count = long.TryParse(SealOf(root)?.Split(' ')[0], out long n) ? n + 1 : 1;
+            Collab.AtomicFile.Write(Path.Combine(root, Seal), Encoding.UTF8.GetBytes(count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + SealFor(files)));
+        }
+        finally
+        {
+            File.Delete(mark);
+        }
+    }
+
+    /// <summary>El sello de lo escrito: la huella de todos sus archivos (el mismo contenido da el mismo sello; otro, otro).</summary>
+    private static string SealFor(List<KeyValuePair<string, byte[]>> files)
+    {
+        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        foreach (var (name, data) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
+        {
+            hash.AppendData(Encoding.UTF8.GetBytes(name + "\0"));
+            hash.AppendData(data);
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    private static void WriteFiles(string root, List<KeyValuePair<string, byte[]>> files)
+    {
         foreach (var (name, data) in files)
         {
             string path = Path.GetFullPath(Path.Combine(root, name));
@@ -144,9 +179,42 @@ public static partial class UnicompFolder
     public static List<KeyValuePair<string, byte[]>> Read(string folder)
     {
         var root = Path.GetFullPath(folder);
-        // Bajo el mismo cerrojo que guardar: quien abre mientras otra instancia guarda no lee el índice de una y las secciones de otra.
-        if (!File.Exists(Path.Combine(root, IndexFile))) return ReadLocked(root);
-        return Collab.AtomicFile.Exclusive(Path.Combine(root, SaveGate), () => ReadLocked(root));
+        // Quien abre mientras otra instancia guarda no lee el índice de una y las secciones de otra: sello y marca antes y después.
+        for (int attempt = 0; ; attempt++)
+        {
+            if (Saving(root) && attempt < 100)
+            {
+                Thread.Sleep(50);
+                continue;
+            }
+            string? before = SealOf(root);
+            var files = ReadLocked(root);
+            if (attempt < 100 && (Saving(root) || SealOf(root) != before))
+            {
+                Thread.Sleep(50);
+                continue;
+            }
+            return files;
+        }
+    }
+
+    private static bool Saving(string root)
+    {
+        string mark = Path.Combine(root, SavingMark);
+        return File.Exists(mark) && DateTime.UtcNow - File.GetLastWriteTimeUtc(mark) < StaleMark;
+    }
+
+    private static string? SealOf(string root)
+    {
+        string path = Path.Combine(root, Seal);
+        try
+        {
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
+        catch (IOException)
+        {
+            return "?";
+        }
     }
 
     private static List<KeyValuePair<string, byte[]>> ReadLocked(string root)

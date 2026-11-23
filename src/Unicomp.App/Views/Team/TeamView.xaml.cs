@@ -6,6 +6,7 @@ using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
+using Unicomp.App.Services.Documents;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
 using Unicomp.Core.Collab;
@@ -220,11 +221,11 @@ internal sealed partial class TeamView : UserControl, IEditorView
             async Task ReplyAsync()
             {
                 // Si falla, vuelve el borrador, salvo que entre tanto se haya escrito otro (ese manda).
-                if (!await ActAsync(folder, (f, me) => f.Reply(thread.Id, text, me, DateTimeOffset.Now))) _drafts.TryAdd(thread.Id, text);
+                if (!await ActAsync(folder, (f, me) => f.Reply(thread.Id, text, me, DateTimeOffset.Now), $"responder|{thread.Id}|{text}")) _drafts.TryAdd(thread.Id, text);
             }
         }));
         if (!lost && (thread.Anchor.Kind != AnchorKind.Project || thread.Camera is not null)) buttons.Children.Add(Button("Ir", () => GoToThread?.Invoke(thread)));
-        buttons.Children.Add(Button(thread.Resolved ? "Reabrir" : "Resolver", () => UiTask.Run(ActAsync(folder, (f, me) => f.SetResolved(thread.Id, !thread.Resolved, me, DateTimeOffset.Now)))));
+        buttons.Children.Add(Button(thread.Resolved ? "Reabrir" : "Resolver", () => UiTask.Run(ActAsync(folder, (f, me) => f.SetResolved(thread.Id, !thread.Resolved, me, DateTimeOffset.Now), $"resolver|{thread.Id}|{!thread.Resolved}"))));
         body.Children.Add(buttons);
         return new Border
         {
@@ -243,95 +244,95 @@ internal sealed partial class TeamView : UserControl, IEditorView
         UiTask.Run(CommentAsync());
         async Task CommentAsync()
         {
-            if (await ActAsync(folder, (f, me) => f.Add(anchor, label, text, me, DateTimeOffset.Now, view, camera)) && NewComment.Text == text) NewComment.Text = "";
+            if (await ActAsync(folder, (f, me) => f.Add(anchor, label, text, me, DateTimeOffset.Now, view, camera), $"comentar|{anchor}|{text}") && NewComment.Text == text) NewComment.Text = "";
         }
     }
 
     /// <summary>
-    /// Lee, cambia y escribe comentarios.json, poniendo al día de paso lo último que se sabe de cada ancla; sin alias, lo pide
-    /// (§8.1: la primera vez que se comenta, nunca antes).
+    /// La única cola de escritura del equipo: comentar, responder, resolver, guardar versión y las etiquetas tras guardar van por ella
+    /// en orden (ninguna se descarta) y una igual que aún no ha terminado no se repite (el doble clic). Cerrar la ventana espera a que
+    /// se vacíe.
     /// </summary>
-    private async Task<bool> ActAsync(string folder, Action<CommentFile, TeamIdentity> change)
+    private readonly SerialWork _queue = new();
+    private bool _closed;
+
+    /// <summary>Hay algo del equipo escribiéndose o en la cola.</summary>
+    public bool Busy => _queue.Busy;
+
+    /// <summary>Espera a que se escriba lo del equipo (al cerrar); false si pasa <paramref name="max"/>.</summary>
+    public Task<bool> DrainAsync(TimeSpan max) => _queue.DrainAsync(max);
+
+    /// <summary>La ventana se cerró: lo que quede en la cola ya no repinta nada.</summary>
+    public void Closed() => _closed = true;
+
+    /// <summary>
+    /// Lee, cambia y escribe comentarios.json, poniendo al día de paso lo último que se sabe de cada ancla; sin alias, lo pide
+    /// (§8.1: la primera vez que se comenta, nunca antes). <paramref name="key"/> identifica la acción para no repetirla.
+    /// </summary>
+    private Task<bool> ActAsync(string folder, Action<CommentFile, TeamIdentity> change, string key)
     {
         if (Me is not { } me)
         {
             HasIdentity();
-            return false;
+            return Task.FromResult(false);
         }
-        // Un clic más mientras se escribe (doble clic en Comentar o Responder) no repite el comentario.
-        if (_writing is { IsCompleted: false }) return false;
         _focusThread = null;
-        var session = _services!.Session;
-        // El cerrojo de comentarios.json puede esperar a otra instancia unos segundos: se escribe en otro hilo. Del montaje se toma aquí
-        // su instantánea en texto (la que ya guarda el historial de deshacer), y se lee en el otro hilo.
-        string json = session.Views.Snapshot;
-        var code = new Dictionary<string, byte[]>(session.Code.Entries, StringComparer.Ordinal);
-        var catalog = session.Views.Catalog;
-        var writing = Task.Run(() => ProjectComments.Change(folder, f =>
+        return _queue.Enqueue(async () =>
         {
-            change(f, me);
-            return CommentAnchors.Refresh(f, AssemblyJson.Read(json), code, out _, catalog);
-        }));
-        _writing = writing;
-        try
-        {
-            await writing;
-        }
-        catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException
-            or System.Text.Json.JsonException or FormatException or InvalidOperationException)
-        {
-            if (!_closed) _services.Shell.Notify(NotificationSeverity.Warning, "No se guardó el comentario", ex.Message);
-            return false;
-        }
-        // La ventana se cerró mientras se escribía: lo escrito queda en el archivo y no hay nada que repintar.
-        if (_closed) return true;
-        _services.Shell.Refresh();
-        Refresh(force: true);
-        return true;
-    }
-
-    private Task? _writing;
-    private bool _closed;
-
-    /// <summary>Al cerrar la ventana: espera (poco) al comentario que se está escribiendo para que no se pierda, y deja de repintar.</summary>
-    public void Shutdown()
-    {
-        _closed = true;
-        try
-        {
-            _writing?.Wait(TimeSpan.FromSeconds(6));
-        }
-        catch (AggregateException)
-        {
-            // Ya se avisó (o la ventana se cierra): lo que no se escribió no se puede recuperar aquí.
-        }
+            var session = _services!.Session;
+            // En su turno: la instantánea en texto del montaje (la que ya guarda el historial de deshacer); leerla y escribir, en otro hilo.
+            string json = session.Views.Snapshot;
+            var code = new Dictionary<string, byte[]>(session.Code.Entries, StringComparer.Ordinal);
+            var catalog = session.Views.Catalog;
+            try
+            {
+                await Task.Run(() => ProjectComments.Change(folder, f =>
+                {
+                    change(f, me);
+                    return CommentAnchors.Refresh(f, AssemblyJson.Read(json), code, out _, catalog);
+                }));
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException
+                or System.Text.Json.JsonException or FormatException or InvalidOperationException)
+            {
+                if (!_closed) _services.Shell.Notify(NotificationSeverity.Warning, "No se guardó el comentario", ex.Message);
+                return false;
+            }
+            if (_closed) return true;
+            _services.Shell.Refresh();
+            Refresh(force: true);
+            return true;
+        }, key);
     }
 
     /// <summary>
     /// Tras guardar el proyecto: guarda lo último que se sabe de cada ancla viva (lo que dirá el hilo si su objeto se borra). Solo
-    /// escribe si algo cambió y releyendo, para no pisar lo que otro escribió.
+    /// escribe si algo cambió y releyendo, para no pisar lo que otro escribió. Por la cola: dos guardados seguidos no se pisan, y el
+    /// montaje se toma en su turno (el más nuevo).
     /// </summary>
-    public async Task SyncLabelsAsync()
+    public Task SyncLabelsAsync()
     {
-        if (_services is not { } services || Folder is not { } folder) return;
-        var session = services.Session;
-        string json = session.Views.Snapshot;
-        var code = new Dictionary<string, byte[]>(session.Code.Entries, StringComparer.Ordinal);
-        var catalog = session.Views.Catalog;
-        try
+        if (_services is not { } services || Folder is not { } folder) return Task.CompletedTask;
+        return _queue.Enqueue(async () =>
         {
-            // En otro hilo: el cerrojo de comentarios.json puede esperar a otra instancia.
-            await Task.Run(() =>
+            var session = services.Session;
+            string json = session.Views.Snapshot;
+            var code = new Dictionary<string, byte[]>(session.Code.Entries, StringComparer.Ordinal);
+            var catalog = session.Views.Catalog;
+            try
             {
-                var assembly = AssemblyJson.Read(json);
-                CommentAnchors.Refresh(ProjectComments.Load(folder), assembly, code, out bool changed, catalog);
-                if (changed) ProjectComments.Change(folder, f => CommentAnchors.Refresh(f, assembly, code, out _, catalog));
-            });
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
-        {
-            App.WriteError(ex.ToString());
-        }
+                await Task.Run(() =>
+                {
+                    var assembly = AssemblyJson.Read(json);
+                    CommentAnchors.Refresh(ProjectComments.Load(folder), assembly, code, out bool changed, catalog);
+                    if (changed) ProjectComments.Change(folder, f => CommentAnchors.Refresh(f, assembly, code, out _, catalog));
+                });
+            }
+            catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                App.WriteError(ex.ToString());
+            }
+        }, key: "etiquetas");
     }
 
     private bool HasIdentity()
@@ -526,26 +527,30 @@ internal sealed partial class TeamView : UserControl, IEditorView
     /// Lo que hay delante (con lo no guardado y el código) como versión nueva; null si no se pudo. El montaje se toma aquí y se
     /// comprime y escribe en otro hilo, como el autoguardado: un proyecto con mallas no traba la ventana.
     /// </summary>
-    public async Task<ProjectVersion?> CreateVersionAsync(string folder, string name, string note, string kind)
+    public Task<ProjectVersion?> CreateVersionAsync(string folder, string name, string note, string kind)
     {
-        if (_services is not { } services || Me is not { } me || ReadOnlyHolder?.Invoke() is not null) return null;
-        try
+        if (_services is not { } services || Me is not { } me || ReadOnlyHolder?.Invoke() is not null) return Task.FromResult<ProjectVersion?>(null);
+        // Por la cola del equipo: un doble clic en «Guardar versión» no deja dos iguales.
+        return _queue.Enqueue(async () =>
         {
-            FlushCode?.Invoke();
-            var write = services.Session.PrepareSave(null);
-            var now = DateTimeOffset.Now;
-            return await Task.Run(() =>
+            try
             {
-                using var memory = new MemoryStream();
-                write(memory);
-                return ProjectHistory.Create(folder, memory.ToArray(), name, note, me, now, kind);
-            });
-        }
-        catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException)
-        {
-            services.Shell.Notify(NotificationSeverity.Warning, "No se guardó la versión", ex.Message);
-            return null;
-        }
+                FlushCode?.Invoke();
+                var write = services.Session.PrepareSave(null);
+                var now = DateTimeOffset.Now;
+                return await Task.Run(() =>
+                {
+                    using var memory = new MemoryStream();
+                    write(memory);
+                    return (ProjectVersion?)ProjectHistory.Create(folder, memory.ToArray(), name, note, me, now, kind);
+                });
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                if (!_closed) services.Shell.Notify(NotificationSeverity.Warning, "No se guardó la versión", ex.Message);
+                return null;
+            }
+        }, $"version|{folder}|{name.Trim()}|{note.Trim()}|{kind}");
     }
 
     private static string SectionName(string? section) => section switch

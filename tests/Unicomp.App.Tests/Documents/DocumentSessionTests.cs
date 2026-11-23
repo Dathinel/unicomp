@@ -106,7 +106,7 @@ public sealed class DocumentSessionTests
         Assert.False(await doc.WriteAutosaveAsync());
         doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
         Assert.True(await doc.WriteAutosaveAsync());
-        doc.DiscardChanges();
+        await doc.DiscardChanges();
         Assert.Null(doc.RecoverableCopy());
     }
 
@@ -163,5 +163,101 @@ public sealed class DocumentSessionTests
         }
         Assert.Equal(SaveOutcome.Saved, await saving);
         Assert.Equal(2, UnicompFolder.Load(folder).Circuit.Components.Count);
+    }
+
+    private static FileStream HoldSaves(string folder) =>
+        new(Path.Combine(folder, ".unicomp-guardar.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+
+    /// <summary>Quinta revisión (M5): «Guardar como» a B en vuelo y luego «Guardar»: los dos van a B y el documento queda en B.</summary>
+    [Fact]
+    public async Task Save_after_a_save_as_still_in_flight_goes_to_the_new_folder()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string a = dir.File("a" + UnicompFolder.Extension), b = dir.File("b" + UnicompFolder.Extension);
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(a, doc.Editor.Views, NoThumbnail));
+        Directory.CreateDirectory(b);
+        doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
+        Task<SaveOutcome> first, second;
+        using (HoldSaves(b))
+        {
+            first = doc.SaveAsync(b, doc.Editor.Views, NoThumbnail);
+            doc.Editor.Views.AddComponent("r330", new Point2(30, 10));
+            second = doc.SaveAsync(doc.Path!, doc.Editor.Views, NoThumbnail);
+            await Task.Delay(200);
+        }
+        await Task.WhenAll(first, second);
+        Assert.Equal(b, doc.Path);
+        Assert.Equal(3, UnicompFolder.Load(b).Circuit.Components.Count);
+        Assert.Single(UnicompFolder.Load(a).Circuit.Components);
+    }
+
+    /// <summary>Quinta revisión (M2): abrir una carpeta mientras otro proceso tiene el cerrojo de guardar (sin estar guardando) no espera.</summary>
+    [Fact]
+    public async Task Opening_a_folder_whose_save_lock_is_held_does_not_wait()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string folder = dir.File("p" + UnicompFolder.Extension);
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(folder, doc.Editor.Views, NoThumbnail));
+        var other = Create(dir);
+        using (HoldSaves(folder))
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            other.Open(folder);
+            Assert.True(clock.ElapsedMilliseconds < 1000, $"tardó {clock.ElapsedMilliseconds} ms");
+        }
+        Assert.Single(other.Editor.Views.Circuit.Components);
+    }
+
+    /// <summary>Quinta revisión (M1 y M4): cerrar espera al guardado en vuelo, y «No guardar» va detrás de él en la misma cola.</summary>
+    [Fact]
+    public async Task Closing_and_discarding_wait_for_the_save_in_flight()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string folder = dir.File("p" + UnicompFolder.Extension);
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(folder, doc.Editor.Views, NoThumbnail));
+        doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
+        Task<SaveOutcome> saving;
+        Task discarding;
+        using (HoldSaves(folder))
+        {
+            saving = doc.SaveAsync(folder, doc.Editor.Views, NoThumbnail);
+            discarding = doc.DiscardChanges();
+            Assert.True(doc.Busy);
+            Assert.False(await doc.DrainAsync(TimeSpan.FromMilliseconds(300)));
+            Assert.False(discarding.IsCompleted);
+        }
+        Assert.True(await doc.DrainAsync(TimeSpan.FromSeconds(10)));
+        Assert.True(saving.IsCompletedSuccessfully && discarding.IsCompletedSuccessfully);
+        Assert.Equal(2, UnicompFolder.Load(folder).Circuit.Components.Count);
+        Assert.False(doc.Busy);
+    }
+
+    /// <summary>La cola de escritura: en orden, sin descartar nada, y lo igual que aún no terminó no se repite (el doble clic).</summary>
+    [Fact]
+    public async Task The_serial_work_runs_in_order_and_does_not_repeat_a_pending_job()
+    {
+        var work = new SerialWork();
+        var order = new List<string>();
+        var gate = new TaskCompletionSource();
+        var first = work.Enqueue(async () => { await gate.Task; order.Add("uno"); });
+        var twice = work.Enqueue(() => { order.Add("dos"); return Task.CompletedTask; }, "comentar|hola");
+        var again = work.Enqueue(() => { order.Add("dos otra vez"); return Task.CompletedTask; }, "comentar|hola");
+        var other = work.Enqueue(() => { order.Add("tres"); return Task.CompletedTask; }, "comentar|adiós");
+        Assert.Same(twice, again);
+        gate.SetResult();
+        await Task.WhenAll(first, twice, other);
+        Assert.Equal(["uno", "dos", "tres"], order);
+        // Un trabajo que falla no para a los de detrás.
+        var failing = work.Enqueue(() => Task.FromException(new IOException("ocupado")));
+        var after = work.Enqueue(() => { order.Add("cuatro"); return Task.CompletedTask; });
+        await Assert.ThrowsAsync<IOException>(() => failing);
+        await after;
+        Assert.Equal("cuatro", order[^1]);
     }
 }

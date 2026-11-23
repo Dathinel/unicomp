@@ -217,11 +217,15 @@ internal sealed partial class MainWindow
         if (!UnicompFolder.IsFolderPath(path)) return false;
         string folder = Path.GetFullPath(path).TrimEnd('\\', '/');
         // La carpeta que esta ventana abrió en solo lectura, o cualquiera que otra instancia tenga abierta («Guardar como» desde otro proyecto).
-        bool mine = _readOnlyFolder is { } readOnly && string.Equals(folder, readOnly.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
         var holder = ProjectLock.HeldByOther(folder, _instance, DateTimeOffset.Now);
-        if (!mine && holder is null) return false;
+        if (holder is null)
+        {
+            // Quien la tenía ya se fue: si esta ventana la abrió en solo lectura, toma el candado ahora en vez de esperar al latido.
+            if (_readOnlyFolder is { } readOnly && string.Equals(folder, readOnly.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) TakeLock(readOnly, notify: false);
+            return false;
+        }
         Notify(NotificationSeverity.Warning, "No se guardó: el proyecto está abierto en otro equipo",
-            $"{holder?.Alias ?? "Otra persona"} lo tiene abierto. Usa Guardar como para guardar tus cambios en otra carpeta.");
+            $"{holder.Alias} lo tiene abierto. Usa Guardar como para guardar tus cambios en otra carpeta.");
         return true;
     }
 

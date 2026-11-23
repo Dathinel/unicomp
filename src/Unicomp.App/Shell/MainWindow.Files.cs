@@ -63,7 +63,8 @@ internal sealed partial class MainWindow
                 await SaveAsync(saveAs: false);
                 return !HasChanges;
             case ContentDialogResult.Secondary:
-                _document?.DiscardChanges();
+                // Detrás de lo que haya en la cola: una copia de autoguardado en marcha no reaparece después de descartarla.
+                if (_document is { } discarded) await discarded.DiscardChanges();
                 return true;
             default:
                 return false;
@@ -109,7 +110,7 @@ internal sealed partial class MainWindow
         {
             if (UnicompFolder.IsProject(path)) path = UnicompFolder.FolderOf(path);
             _settings.Current.LastOpenFolder = Path.GetDirectoryName(path);
-            OpenFile(path);
+            await OpenFileAsync(path);
         }
     }
 
@@ -121,11 +122,17 @@ internal sealed partial class MainWindow
             return;
         }
 
-        OpenFile(path);
+        await OpenFileAsync(path);
     }
 
-    /// <summary>Abre el archivo, lo pone el primero de Recientes y, si hay una copia de autoguardado más nueva, la ofrece.</summary>
-    private void OpenFile(string path)
+    /// <summary>Abre el archivo desde un botón o menú que no espera (Mecánica › Abrir el montaje).</summary>
+    private void OpenFile(string path) => UiTask.Run(OpenFileAsync(path));
+
+    /// <summary>
+    /// Abre el archivo, lo pone el primero de Recientes y, si hay una copia de autoguardado más nueva, la ofrece. Leer va en otro
+    /// hilo: una carpeta que otra instancia está guardando se lee cuando acaba, sin trabar la ventana.
+    /// </summary>
+    private async Task OpenFileAsync(string path)
     {
         if (_document is not { } document)
         {
@@ -134,7 +141,7 @@ internal sealed partial class MainWindow
 
         try
         {
-            document.Open(path);
+            await document.OpenAsync(path);
             _settings.Current.AddRecentFile(path);
             ShowRecentFiles();
             Refresh($"Abierto {Path.GetFileName(path)}.");
@@ -144,7 +151,7 @@ internal sealed partial class MainWindow
             }
             OfferRecovery();
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or FormatException or KeyNotFoundException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or FormatException or KeyNotFoundException or UnauthorizedAccessException)
         {
             if (ex is FileNotFoundException or DirectoryNotFoundException)
             {
@@ -189,10 +196,14 @@ internal sealed partial class MainWindow
             }
 
             if (BlockedByLock(path)) return;
-            if (await document.SaveAsync(path, views, CaptureThumbnailAsync) == SaveOutcome.Superseded)
+            // El candado se vuelve a mirar en el turno de la cola, justo antes de escribir (otra instancia pudo tomarlo mientras tanto).
+            switch (await document.SaveAsync(path, views, CaptureThumbnailAsync, () => !BlockedByLock(path)))
             {
-                Notify(NotificationSeverity.Warning, "No se guardó", "El montaje cambió mientras se guardaba: vuelve a guardar.");
-                return;
+                case SaveOutcome.Superseded:
+                    Notify(NotificationSeverity.Warning, "No se guardó", "El montaje cambió mientras se guardaba: vuelve a guardar.");
+                    return;
+                case SaveOutcome.Blocked:
+                    return;
             }
 
             _settings.Current.AddRecentFile(path);
@@ -200,7 +211,7 @@ internal sealed partial class MainWindow
             UiTask.Run(Team.SyncLabelsAsync());
             Refresh($"Guardado {Path.GetFileName(path)}.");
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or ArgumentException)
         {
             App.WriteError(ex.ToString());
             Notify(NotificationSeverity.Error, "No se pudo guardar el montaje", ex.Message);
