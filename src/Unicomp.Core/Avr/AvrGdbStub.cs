@@ -155,7 +155,7 @@ public sealed class AvrGdbStub : IDisposable
                 }
                 packet.Append((char)b);
             }
-            int hi = s.ReadByte(), lo = s.ReadByte();
+            int hi = SumDigit(s), lo = SumDigit(s);
             if (b < 0 || hi < 0 || lo < 0) return;
             int sum = 0;
             foreach (char ch in packet.ToString()) sum += ch;
@@ -178,6 +178,15 @@ public sealed class AvrGdbStub : IDisposable
             }
             if (reply is not null) Send(reply);
         }
+    }
+
+    // Un dígito de la suma; un Ctrl+C entre ellos es la pausa (RSP: en cualquier punto), no parte de la suma.
+    private int SumDigit(NetworkStream s)
+    {
+        int b;
+        while ((b = s.ReadByte()) == 0x03)
+            if (!_halted) Break();
+        return b;
     }
 
     private void Send(string body)
@@ -350,6 +359,8 @@ public sealed class AvrGdbStub : IDisposable
 
     private readonly IReadOnlySet<int> _effects;
 
+    private const int SpsrAddr = 0x4D;
+
     /// <summary>El final (exclusivo) del tramo de memoria de gdb al que pertenece <paramref name="addr"/>.</summary>
     private long RegionEnd(long addr) => addr switch
     {
@@ -374,8 +385,9 @@ public sealed class AvrGdbStub : IDisposable
         else if (addr >= SramBase)
         {
             int a = (int)(addr - SramBase);
-            // La E/S por sus registros (PORTB = 0x20 enciende el LED); UDR0 y SPDR mandarían un byte y se escriben sin efecto.
-            if (a >= AvrCore.IoStart && a < _core.IoEnd && !_effects.Contains(a)) _core.WriteIo(a, v);
+            // La E/S por sus registros (PORTB = 0x20 enciende el LED); las UDR y SPDR mandarían un byte y se escriben sin efecto. SPSR
+            // solo tiene efecto al leerla (medio borrado de SPIF): escribirla pone SPI2X.
+            if (a >= AvrCore.IoStart && a < _core.IoEnd && (!_effects.Contains(a) || a == SpsrAddr)) _core.WriteIo(a, v);
             else if (a < _core.Data.Length) _core.Data[a] = v;
         }
     }
@@ -383,7 +395,8 @@ public sealed class AvrGdbStub : IDisposable
     private static (long Address, int Length) AddressLength(ReadOnlySpan<char> s)
     {
         int comma = s.IndexOf(',');
-        return (long.Parse(s[..comma], NumberStyles.HexNumber, CultureInfo.InvariantCulture), int.Parse(s[(comma + 1)..], NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+        // Sin signo: «ffffffffffffffff» no es −1 (que caería en la flash), es una dirección que no existe y da E01.
+        return (checked((long)ulong.Parse(s[..comma], NumberStyles.HexNumber, CultureInfo.InvariantCulture)), int.Parse(s[(comma + 1)..], NumberStyles.HexNumber, CultureInfo.InvariantCulture));
     }
 
     private static string Hex(ReadOnlySpan<byte> b) => Convert.ToHexStringLower(b);

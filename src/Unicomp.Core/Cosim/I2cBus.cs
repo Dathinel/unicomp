@@ -205,7 +205,7 @@ public sealed class I2cBus
         {
             // Pero si está detrás de un conversor de nivel sin alimentar, se dice por qué no contesta.
             if (_devices.FirstOrDefault(d => d.Address == address && Same(d.Sda, sda, powered: false) && Same(d.Scl, scl, powered: false)) is { } behind
-                && _bridges.FirstOrDefault(b => !Powered(b) && (b.Low == behind.Sda || b.High == behind.Sda)) is { Name: { } shifter } dead)
+                && _bridges.FirstOrDefault(b => !Powered(b) && (b.Low == behind.Sda || b.High == behind.Sda || b.Low == behind.Scl || b.High == behind.Scl)) is { Name: { } shifter } dead)
             {
                 double g = _sim.Voltage(dead.Gnd);
                 return Fail($"conversor {shifter}", string.Create(Es, $"El conversor de nivel {shifter} no tiene alimentación (LV {_sim.Voltage(dead.Lv) - g:0.00} V, HV {_sim.Voltage(dead.Hv) - g:0.00} V): el I²C no lo cruza y {behind.Name} de {behind.Device.Component} no contesta. LV va a la tensión del módulo (3V3) y HV a la del micro (5V)"));

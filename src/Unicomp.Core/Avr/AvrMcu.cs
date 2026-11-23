@@ -282,6 +282,9 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
     /// </summary>
     private void UseOneWire(UInt128 mask)
     {
+        // Suelta, la línea lee 1 (el pull-up del bus, como en el módulo del ESP32) desde ya, no desde la primera transacción.
+        for (int g = 0; g < 128; g++)
+            if (((mask >> g) & UInt128.One) != 0 && ((_oneWire >> g) & UInt128.One) == 0 && !_chip.Ports.IsOutput(g)) _chip.Ports.Input(_chip.Core.Cycle, g, true);
         _oneWire = mask;
         if (_oneWireHooked) return;
         _oneWireHooked = true;
