@@ -16,6 +16,8 @@ public static partial class UnicompFolder
     public const string Extension = ".unicompdir";
     public const string IndexFile = "unicomp.json";
     public const string CacheFolder = ".unicomp-cache/";
+    // El cerrojo de guardar y leer la carpeta (<c>.unicomp-guardar.lock</c>), entre instancias.
+    private const string SaveGate = ".unicomp-guardar";
     private const string CadFolder = "cad/";
     private const string CadCache = "cad/cache/";
     private const string PartDefinitions = "partDefinitions";
@@ -29,7 +31,7 @@ public static partial class UnicompFolder
 
     // El historial de E2 son .unicomp enteros: no van al repositorio (con Git, las versiones serán commits, E3).
     // El candado y sus cerrojos son de cada equipo; los comentarios (equipo/comentarios.json) sí viajan: son del grupo (§8.5).
-    private const string GitIgnore = ".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n";
+    private const string GitIgnore = ".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n.unicomp-guardar.lock\n*.unicomp-tmp\n";
     // E3 añadirá aquí merge=unicomp y diff=unicomp.
     private const string GitAttributes = "*.json text eol=lf\n*.ino text eol=lf\n*.py text eol=lf\n*.h text eol=lf\n*.cpp text eol=lf\n*.stl binary\n*.png binary\n*.brep binary\n";
 
@@ -78,7 +80,7 @@ public static partial class UnicompFolder
         var files = Split(entries);
         var root = Path.GetFullPath(folder);
         // Dos guardados a la vez (otra instancia): el segundo espera al primero; sin esto, la carpeta quedaba con circuito.json de uno y montaje3d.json del otro.
-        Collab.AtomicFile.Exclusive(Path.Combine(root, ".unicomp-guardar"), () =>
+        Collab.AtomicFile.Exclusive(Path.Combine(root, SaveGate), () =>
         {
             WriteLocked(root, files);
             return 0;
@@ -142,6 +144,13 @@ public static partial class UnicompFolder
     public static List<KeyValuePair<string, byte[]>> Read(string folder)
     {
         var root = Path.GetFullPath(folder);
+        // Bajo el mismo cerrojo que guardar: quien abre mientras otra instancia guarda no lee el índice de una y las secciones de otra.
+        if (!File.Exists(Path.Combine(root, IndexFile))) return ReadLocked(root);
+        return Collab.AtomicFile.Exclusive(Path.Combine(root, SaveGate), () => ReadLocked(root));
+    }
+
+    private static List<KeyValuePair<string, byte[]>> ReadLocked(string root)
+    {
         string index = Path.Combine(root, IndexFile);
         if (!File.Exists(index)) throw new FileNotFoundException($"La carpeta no es un proyecto de Unicomp: falta {IndexFile}.", index);
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);

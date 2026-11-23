@@ -197,7 +197,7 @@ internal sealed partial class MainWindow
 
             _settings.Current.AddRecentFile(path);
             ShowRecentFiles();
-            Team.SyncLabels();
+            UiTask.Run(Team.SyncLabelsAsync());
             Refresh($"Guardado {Path.GetFileName(path)}.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
