@@ -84,7 +84,7 @@ public sealed class AvrTimer : AvrPeripheral
         Array.Clear(_ocr);
         Array.Clear(_ocrBuf);
         (_icr, _count, _down) = (0, 0, false);
-        _base = Core.Cycle;
+        _base = Now;
         Array.Clear(_oc);
         Decode();
         Outputs();
@@ -169,7 +169,7 @@ public sealed class AvrTimer : AvrPeripheral
             _count = Top;
             _down = false;
         }
-        _base = Core.Cycle;
+        _base = Now;
     }
 
     private void SetOcr(int which, int v)
@@ -191,7 +191,7 @@ public sealed class AvrTimer : AvrPeripheral
         Decode();
         if (Prescale == 0 && (_tccrb & 7) >= 6 && !_s.Name.EndsWith('2')) _notice($"{_s.Name}: el reloj externo (pin T) no está emulado; el temporizador queda parado");
         if (!Pwm) Array.Copy(_ocrBuf, _ocr, 3);
-        if (before != Prescale) _base = Core.Cycle;
+        if (before != Prescale) _base = Now;
         if (Top < 1 && Dual) _notice($"{_s.Name}: TOP vale 0 en un modo de doble pendiente");
         Outputs();
         Plan();

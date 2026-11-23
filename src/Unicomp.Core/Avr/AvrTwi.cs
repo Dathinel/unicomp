@@ -103,7 +103,7 @@ public sealed class AvrTwi : AvrPeripheral
             _pendingStatus = _phase == Phase.Idle ? (byte)0x08 : (byte)0x10;
             _phase = Phase.Started;
             Starts++;
-            Reschedule(Core.Cycle + cycles);
+            Reschedule(Now + cycles);
             return;
         }
         switch (_phase)
@@ -133,7 +133,7 @@ public sealed class AvrTwi : AvrPeripheral
                 // Sin transacción (o tras un NACK de la dirección) no hay nada que mandar: el maestro espera su parada.
                 return;
         }
-        Reschedule(Core.Cycle + 9 * cycles);
+        Reschedule(Now + 9 * cycles);
     }
 
     public override void OnEvent(ulong cycle)

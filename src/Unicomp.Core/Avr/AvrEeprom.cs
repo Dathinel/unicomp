@@ -20,7 +20,7 @@ public sealed class AvrEeprom : AvrPeripheral
     public AvrEeprom(AvrCore core, int vector) : base(core)
     {
         _vector = vector;
-        core.MapIo(Eecr, _ => (byte)(_eecr & ~(Core.Cycle > _masterUntil ? 4 : 0)), (_, v) => WriteControl(v));
+        core.MapIo(Eecr, _ => (byte)(_eecr & ~(Core.AwakeCycles > _masterUntil ? 4 : 0)), (_, v) => WriteControl(v));
         core.MapIo(Eedr, _ => _eedr, (_, v) => _eedr = v);
         core.MapIo(Eearl, _ => _eearl, (_, v) => _eearl = v);
         core.MapIo(Eearh, _ => _eearh, (_, v) => _eearh = v);
@@ -41,15 +41,16 @@ public sealed class AvrEeprom : AvrPeripheral
     private void WriteControl(byte v)
     {
         bool busy = (_eecr & 0x02) != 0;
-        if (Core.Cycle > _masterUntil) _eecr &= unchecked((byte)~4);
+        if (Core.AwakeCycles > _masterUntil) _eecr &= unchecked((byte)~4);
         // EEPM solo se cambia sin escritura en curso; EERIE siempre.
         _eecr = (byte)((_eecr & 0x07) | (v & 0x08) | (busy ? _eecr & 0x30 : v & 0x30));
         if ((v & 0x04) != 0 && (v & 0x02) == 0)
         {
             _eecr |= 0x04;
-            _masterUntil = Core.Cycle + 4;
+            // Los 4 ciclos son de la CPU: dormida no corren.
+            _masterUntil = Core.AwakeCycles + 4;
         }
-        else if ((v & 0x02) != 0 && (_eecr & 0x04) != 0 && Core.Cycle <= _masterUntil && !busy)
+        else if ((v & 0x02) != 0 && (_eecr & 0x04) != 0 && Core.AwakeCycles <= _masterUntil && !busy)
         {
             _eecr = (byte)((_eecr | 0x02) & ~0x04);
             _mode = (_eecr >> 4) & 3;
@@ -75,8 +76,6 @@ public sealed class AvrEeprom : AvrPeripheral
         _eecr &= unchecked((byte)~0x02);
         Irq();
     }
-
-    protected override void Shift(ulong by) => _masterUntil += by;
 
     private void Irq() => Core.SetIrq(_vector, (_eecr & 0x08) != 0 && (_eecr & 0x02) == 0);
 }

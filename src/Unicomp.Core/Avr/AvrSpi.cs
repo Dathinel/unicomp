@@ -73,7 +73,7 @@ public sealed class AvrSpi : AvrPeripheral
         byte reply = (byte)_call(CosimRecords.CallSpi, 0, b);
         _reply = lsb ? Reverse(reply) : reply;
         Transfers++;
-        Reschedule(Core.Cycle + 8ul * (ulong)Divider);
+        Reschedule(Now + 8ul * (ulong)Divider);
     }
 
     private static byte Reverse(byte b)

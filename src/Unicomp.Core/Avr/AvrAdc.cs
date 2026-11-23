@@ -63,7 +63,7 @@ public sealed class AvrAdc : AvrPeripheral
             Reschedule(ulong.MaxValue);
         }
         else if (!wasOn) _first = true;
-        if ((v & 0x40) != 0 && (v & 0x80) != 0 && !busy) Start(Core.Cycle);
+        if ((v & 0x40) != 0 && (v & 0x80) != 0 && !busy) Start(Now);
         if ((v & 0x20) != 0 && (_adcsrb & 7) != 0) _notice("ADC: solo el modo libre (ADTS = 0) dispara solo; los demás disparos automáticos no están emulados");
         Irq();
     }
@@ -86,7 +86,7 @@ public sealed class AvrAdc : AvrPeripheral
     public void StartOnNoiseReduction()
     {
         if ((_adcsra & 0xC0) != 0x80) return;
-        Start(Core.Cycle);
+        Start(Now);
         Irq();
     }
 
