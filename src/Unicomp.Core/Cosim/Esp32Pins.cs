@@ -39,6 +39,7 @@ public static class Esp32Pins
     public static bool IsEsp32(ComponentDefinition board)
     {
         ArgumentNullException.ThrowIfNull(board);
-        return board.Electrical.Model == ElectricalModel.Microcontroller && (board.Id.StartsWith("ESP32_DevKit_", StringComparison.Ordinal) || board.Id == "NodeMCU_32S");
+        string id = board.Source?.Component ?? board.Id;
+        return board.Electrical.Model == ElectricalModel.Microcontroller && (id.StartsWith("ESP32_DevKit_", StringComparison.Ordinal) || id == "NodeMCU_32S");
     }
 }

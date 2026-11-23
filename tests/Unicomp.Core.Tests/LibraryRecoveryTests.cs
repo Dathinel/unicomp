@@ -22,6 +22,41 @@ public sealed class LibraryRecoveryTests : IDisposable
         return path;
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void R4_Recupera_respaldo_con_GLB_danado_si_destino_falta_o_esta_danado(bool brokenTarget)
+    {
+        var locations = PackageLocations.Under(_root);
+        string target = Package(locations.Packages);
+        var catalog = CatalogJson.ReadFile(Path.Combine(target, "catalogo.json"));
+        File.WriteAllText(Path.Combine(target, "catalogo.json"), CatalogJson.Write(catalog with
+        {
+            Components = [catalog.Components[0] with { File = "modelo.glb" }],
+        }));
+        File.WriteAllBytes(Path.Combine(target, "modelo.glb"), [1, 2, 3]);
+        byte[] previousCatalog = File.ReadAllBytes(Path.Combine(target, "catalogo.json"));
+        string previous = Path.Combine(locations.Packages, ".anterior-0123456789ab-mi-pieza");
+        Directory.Move(target, previous);
+        string staging = Path.Combine(locations.Packages, ".instalando-0123456789ab");
+        Directory.CreateDirectory(staging);
+        File.WriteAllText(Path.Combine(staging, "incompleto.txt"), "corte");
+        if (brokenTarget)
+        {
+            Package(locations.Packages);
+            File.WriteAllText(Path.Combine(target, "catalogo.json"), "null");
+        }
+
+        var recovered = LibrarySet.Load(locations);
+
+        Assert.Null(Assert.Single(recovered.Catalog.Components).File);
+        Assert.Contains(recovered.Errors, e => e.Contains("mi-pieza.caja", StringComparison.Ordinal) && e.Contains("caja", StringComparison.Ordinal));
+        Assert.Equal(previousCatalog, File.ReadAllBytes(Path.Combine(target, "catalogo.json")));
+        Assert.False(Directory.Exists(previous));
+        Assert.False(Directory.Exists(staging));
+        Assert.Single(LibrarySet.Load(locations).Catalog.Components);
+    }
+
     [Fact]
     public void H6_Cargar_biblioteca_recupera_instalacion_interrumpida()
     {

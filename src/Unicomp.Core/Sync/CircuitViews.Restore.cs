@@ -36,7 +36,7 @@ public sealed partial class CircuitViews
     /// <summary>Las secciones que se pueden restaurar solas (§8.3) y sus claves de montaje.json.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> Sections = new Dictionary<string, string[]>(StringComparer.Ordinal)
     {
-        ["circuito"] = ["circuit", "layout3D", "schematic", "measurements"],
+        ["circuito"] = ["circuit", "layout3D", "schematic", "measurements", "definitions", "requires"],
         ["mecanica"] = ["mechanics"],
         ["animacion"] = ["animation"],
     };

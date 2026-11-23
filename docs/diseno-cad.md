@@ -742,6 +742,43 @@ python build/empaquetar.py --salida dist/paquetes-repeticion
 python -m unittest build.pruebas_paquetes
 ```
 
+#### Corrección de la revisión de `93bd8e0` (23-nov-2026)
+
+Encargo `codex-ucrevp0c-20261123-173520`: cuatro hallazgos corregidos en el mismo worktree `codex/ucp0`, sobre `93bd8e0` y Rodaje `00e72c8`. Cambios sin commit, push, merge, rebase ni cambio de rama. Entorno local `.entorno`, `DOTNET_PROCESSOR_COUNT=2`, `-m:2`, `-warnaserror` y TEMP/TMP en `D:\tmp-integracion\codex-p0`. No se abrió ninguna interfaz.
+
+| Hallazgo | Corrección | Prueba y fallo observado antes |
+|---|---|---|
+| 1. Alta: restaurar solo el circuito pierde sus definiciones | La sección `circuito` incluye ahora `definitions` y `requires`. Se conservan las demás secciones del montaje. | `R1_Restaurar_solo_circuito_recupera_definiciones_requisitos_y_permite_guardar`: `KeyNotFoundException` al recuperar la definición revisionada. Comprueba también requisitos, conservación del kerf actual, esquema, serialización/reapertura y deshacer/rehacer. |
+| 2. Media: Equipo deja editor y simulador desincronizados | El manejador usa `VersionRestore.Apply`, extraído de su bloque original. Sincroniza mediante `ViewsChanged` después de restaurar y después de deshacer una restauración fallida, antes del guardado posterior. | `R2_Equipo_restaura_editor_simulacion_y_guardado_sin_ayuda_externa`, versión completa y circuito: la definición de R1 era `null`. La prueba usa la misma función que Equipo y comprueba 5 mA con la definición recuperada de 1 kΩ, guardado/reapertura y 15,15 mA al deshacer a 330 Ω. Otra prueba provoca un fallo del aviso de código y comprueba la reversión de montaje, definición, corriente y código. |
+| 3. Media: puentes H actualizados pierden el modelo eléctrico | `HBridgeFor` resuelve `Source.Component` antes del ID revisionado. El repaso encontró además `NodeMCU_32S`: `Esp32Pins.IsEsp32` aplica la misma resolución. | `R3_Puente_actualizado_conserva_ambos_canales_y_direcciones`: modelo nulo para L293D, L298N y TB6612FNG; después exige corriente de 27–37 mA en ambos canales y sentidos. `R3_Todos_los_modelos_especiales_*` compara tipo y terminales de los 23 componentes con `electrical.behavior` y comprueba las fábricas integradas del registro de dispositivos. `R3_Micros_*` observó familia nula tras revisar el NodeMCU y comprueba familia y modelo de pines de los micros reconocidos. El SPDT conserva su prueba `H5_*`. |
+| 4. Media: recuperación elimina un respaldo con GLB dañado | Rodaje valida estrictamente el contenido del destino nuevo. Para recuperar el respaldo anterior exige manifiesto, identidad y archivos declarados, sin someterlo al validador de una instalación nueva; la carga normal degrada el GLB a caja y avisa. | `R4_Recupera_respaldo_con_GLB_danado_si_destino_falta_o_esta_danado`, destino ausente y catálogo nuevo dañado: la biblioteca quedaba vacía. Comprueba conservación byte a byte del catálogo anterior, caja y aviso, limpieza de restos y segunda carga. |
+
+Evidencia previa a los arreglos: `dist/revision-p0c-core-rojo.log` (7 fallos), `dist/revision-p0c-micros-rojo.log` (1 fallo) y `dist/revision-p0c-app-rojo.log` (2 fallos y 1 prueba de reversión superada). La extracción inicial del bloque de Equipo conservaba su comportamiento y no llamaba a `ViewsChanged`; las pruebas observaron el fallo antes de añadir esa sincronización. Un error inicial del analizador de estilo de xUnit se corrigió antes de ejecutar la regresión y no se cuenta como fallo funcional.
+
+El repaso de modelos especiales no encontró otro selector eléctrico pendiente: el SPDT y `DeviceRegistry` ya resolvían la identidad de origen; los demás comportamientos usan pines y parámetros eléctricos. AVR, RP2040 y STM32 eligen familia por los metadatos del motor. La comprobación de micros no ejecuta firmware ni emuladores externos.
+
+Archivos de esta entrega (nueve de Unicomp y uno dentro de Rodaje):
+
+- `src/Unicomp.Core/Sync/CircuitViews.Restore.cs`, `Simulation/Behaviors.cs` y `Cosim/Esp32Pins.cs`.
+- `src/Unicomp.App/Views/Team/TeamView.xaml.cs` y `Logic/VersionRestore.cs`.
+- `tests/Unicomp.Core.Tests/LibraryReviewTests.cs`, `LibraryRecoveryTests.cs` y `tests/Unicomp.App.Tests/Views/VersionRestoreTests.cs`.
+- `externo/rodaje/src/Rodaje.Packages/PackageInstaller.cs` y este `docs/diseno-cad.md`.
+
+Validación de esta tanda: **120 pruebas Core, 37 App y 94 Rodaje: 251 superadas, cero fallidas y cero omitidas**. Incluyen los 11 casos nuevos (8 Core y 3 App). Registros locales: `dist/revision-p0c-core-verde.log`, `dist/revision-p0c-app-verde.log` y `dist/revision-p0c-rodaje.log`. `git diff --check` pasa tanto en Unicomp como en Rodaje.
+
+**Build final de `Unicomp.App` correcto: 0 advertencias y 0 errores**, con `-warnaserror`, en 3 min 6 s (`dist/revision-p0c-build.log`). Los HEAD siguen en `93bd8e0` y `00e72c8`; al terminar no quedan procesos de compilación del worktree.
+
+Reproducción, desde la raíz del worktree, una ejecución a la vez:
+
+```powershell
+build\probar-p0.ps1 -Filtro 'FullyQualifiedName~LibraryReviewTests|FullyQualifiedName~LibraryRecoveryTests|FullyQualifiedName~CircuitViewsTests|FullyQualifiedName~CollabTests.Restoring|FullyQualifiedName~BehaviorsTests|FullyQualifiedName~ElectricalModelRegressionTests|FullyQualifiedName~LibrarySetTests|FullyQualifiedName~DeviceBankTests'
+build\probar-p0.ps1 -Proyecto tests\Unicomp.App.Tests\Unicomp.App.Tests.csproj -Filtro 'FullyQualifiedName~VersionRestoreTests|FullyQualifiedName~DocumentSessionTests|FullyQualifiedName~MontageReviewTests|FullyQualifiedName~ConnectionsPanelTests|FullyQualifiedName~CatalogSectionsTests'
+build\probar-p0.ps1 -Proyecto externo\rodaje\tests\Rodaje.Packages.Tests\Rodaje.Packages.Tests.csproj -Filtro 'FullyQualifiedName~PackageInstallerTests|FullyQualifiedName~ManifestReaderTests|FullyQualifiedName~ExtraKindsTests'
+build\probar-p0.ps1 -Proyecto src\Unicomp.App\Unicomp.App.csproj -Compilar
+```
+
+Alcance de la comprobación: pruebas filtradas sin suite completa, sin recorrido WinUI, sin Native AOT y sin apagón físico. La interrupción se reproduce creando en disco los estados intermedios del intercambio. Queda a Claude revisar y confirmar los cambios, incluido `externo/rodaje/src/Rodaje.Packages/PackageInstaller.cs` dentro del submódulo, sin commit.
+
 ### C9: acabado
 
 Atajos completos y reasignables, preferencias, recorrido de primera vez del CAD y guía «Diseña la caja de tu montaje», montaje de rendimiento con las cifras de §8.5 en `experimentos.md`, autoprueba de §8.6 y repaso con ratón (puntos nuevos en `pruebas-a-mano.md`).

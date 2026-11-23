@@ -119,6 +119,129 @@ public sealed class LibraryReviewTests : IDisposable
         finally { editor.Live.Dispose(); }
     }
 
+    [Fact]
+    public void R1_Restaurar_solo_circuito_recupera_definiciones_requisitos_y_permite_guardar()
+    {
+        var part = Sample;
+        var editor = new EditorSession(new(3, [part]));
+        using var live = editor.Live;
+        string reference = editor.Views.AddComponent(part.Id);
+        var installed = new ComponentCatalog(3, [part with { Source = part.Source! with { Version = "2.0.0" } }]);
+        editor.RefreshLibrary(installed);
+        Assert.True(editor.UpdateDefinition(reference));
+        var saved = AssemblyJson.Read(AssemblyJson.Write(editor.Views.Assembly));
+        editor.Undo();
+        editor.RefreshLibrary(installed);
+        editor.Views.Assembly.Mechanics.Kerf = .42;
+        string before = AssemblyJson.Write(editor.Views.Assembly);
+
+        editor.Views.RestoreSection("restaurar circuito", saved, "circuito");
+
+        string id = editor.Views.Circuit.Component(reference).DefinitionId;
+        Assert.Equal("2.0.0", editor.Views.Catalog.Get(id).Source!.Version);
+        Assert.Equal("2.0.0", Assert.Single(editor.Views.Assembly.Requires).Min);
+        Assert.Equal(.42, editor.Views.Assembly.Mechanics.Kerf);
+        _ = editor.Views.Schematic;
+        var reopened = AssemblyJson.Read(AssemblyJson.Write(editor.Views.Assembly));
+        Assert.Equal(id, Assert.Single(reopened.Definitions).Id);
+        Assert.Equal("2.0.0", AssemblyLibrary.Restore(reopened, installed).Get(id).Source!.Version);
+        editor.Views.Undo();
+        Assert.Equal(before, AssemblyJson.Write(editor.Views.Assembly));
+        editor.Views.Redo();
+        Assert.Equal(id, editor.Views.Circuit.Component(reference).DefinitionId);
+        Assert.Equal("2.0.0", Assert.Single(editor.Views.Assembly.Requires).Min);
+    }
+
+    [Theory]
+    [InlineData("L293D")]
+    [InlineData("L298N")]
+    [InlineData("TB6612FNG")]
+    public void R3_Puente_actualizado_conserva_ambos_canales_y_direcciones(string id)
+    {
+        var original = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json")).Get(id)
+            with { Source = new("unicomp-drivers", "1.0.0", "CC-BY-4.0", PackageOrigin.Installed, id) };
+        var editor = new EditorSession(new(3, [original]));
+        using var live = editor.Live;
+        string reference = editor.Views.AddComponent(id);
+        editor.RefreshLibrary(new(3, [original with { Source = original.Source! with { Version = "2.0.0" } }]));
+        Assert.True(editor.UpdateDefinition(reference));
+        var updated = editor.Definition(reference)!;
+        Assert.Contains(".revision-", updated.Id, StringComparison.Ordinal);
+        var (vm, gnd, vcc, stby, channels) = id switch
+        {
+            "L293D" => ("8", "4", "16", (string?)null, new[] { ("1", "2", "7", "3", "6"), ("9", "10", "15", "11", "14") }),
+            "L298N" => ("12V", "GND", (string?)null, (string?)null, new[] { ("ENA", "IN1", "IN2", "OUT1", "OUT2"), ("ENB", "IN3", "IN4", "OUT3", "OUT4") }),
+            _ => ("VM", "GND_L", "VCC", "STBY", new[] { ("PWMA", "AIN1", "AIN2", "AO1", "AO2"), ("PWMB", "BIN1", "BIN2", "BO1", "BO2") }),
+        };
+        foreach (bool reverse in new[] { false, true })
+        {
+            var circuit = new Circuit.Circuit();
+            circuit.Components.Add(new("V1", "fuente_dc", Value: 12));
+            circuit.Components.Add(new("V2", "fuente_dc", Value: 5));
+            circuit.Components.Add(new("U1", updated.Id));
+            circuit.Connect(new("V1", "+"), new("U1", vm));
+            circuit.Connect(new("V1", "-"), new("U1", gnd));
+            circuit.Connect(new("V2", "-"), new("U1", gnd));
+            if (vcc is not null) circuit.Connect(new("V2", "+"), new("U1", vcc));
+            if (stby is not null) circuit.Connect(new("V2", "+"), new("U1", stby));
+            int channel = 0;
+            foreach (var (enable, a, b, outputA, outputB) in channels)
+            {
+                string load = "R" + ++channel;
+                circuit.Components.Add(new(load, "resistencia_330"));
+                circuit.Connect(new("V2", "+"), new("U1", enable));
+                circuit.Connect(new("V2", reverse ? "-" : "+"), new("U1", a));
+                circuit.Connect(new("V2", reverse ? "+" : "-"), new("U1", b));
+                circuit.Connect(new("U1", outputA), new(load, "1"));
+                circuit.Connect(new("U1", outputB), new(load, "2"));
+            }
+            var simulation = CircuitAnalysis.Simulation(circuit, new(3, [.. TestCatalog.Create().Components, updated]));
+            Assert.IsType<Unicomp.Core.Simulation.HBridge>(simulation.Elements.GetValueOrDefault("U1"));
+            for (int step = 0; step < 10; step++) simulation.Simulator.Step(.001);
+            foreach (string load in new[] { "R1", "R2" })
+                Assert.InRange(simulation.Elements[load].Current * (reverse ? -1 : 1), .027, .037);
+        }
+    }
+
+    [Fact]
+    public void R3_Todos_los_modelos_especiales_conservan_tipo_y_terminales_al_actualizar()
+    {
+        var catalog = CatalogJson.ReadFile(Path.Combine(StudentTestSupport.Root, "dist", "biblioteca", "catalogo.json"));
+        foreach (var part in catalog.Components.Where(d => d.Electrical.Behavior is not null))
+        {
+            var revised = part with { Id = "revision-sin-identidad", Source = new("unicomp-prueba", "2.0.0", "CC-BY-4.0", PackageOrigin.Installed, part.Id) };
+            int Pin(string name) => part.Pins.ToList().FindIndex(p => p.Name == name);
+            var before = Unicomp.Core.Simulation.ModuleBehaviors.Create(part, Pin, part.Electrical.Value);
+            var after = Unicomp.Core.Simulation.ModuleBehaviors.Create(revised, Pin, part.Electrical.Value);
+            Assert.NotNull(before);
+            Assert.NotNull(after);
+            Assert.Equal(before.GetType(), after.GetType());
+            Assert.Equal(before.Nodes, after.Nodes);
+        }
+        foreach (var factory in Unicomp.Core.Devices.DeviceRegistry.All.Where(f => f.Origin == Unicomp.Core.Devices.DeviceRegistry.BuiltInOrigin))
+        {
+            var revised = Sample with { Id = "revision-sin-identidad", Source = Sample.Source! with { Component = factory.DefinitionId } };
+            Assert.Contains(factory, Unicomp.Core.Devices.DeviceRegistry.For(revised));
+        }
+    }
+
+    [Fact]
+    public void R3_Micros_actualizados_conservan_familia_y_modelo_de_pines()
+    {
+        var catalog = CatalogJson.ReadFile(Path.Combine(StudentTestSupport.Root, "dist", "biblioteca", "catalogo.json"));
+        foreach (var part in catalog.Components.Where(d => d.Electrical.Model == ElectricalModel.Microcontroller))
+        {
+            var family = Unicomp.Core.Cosim.McuFamily.Of(part);
+            if (family is null) continue;
+            var revised = part with { Id = part.Id + ".revision-prueba", Source = new("unicomp-micros", "2.0.0", "CC-BY-4.0", PackageOrigin.Installed, part.Id) };
+            Assert.Same(family, Unicomp.Core.Cosim.McuFamily.Of(revised));
+            var circuit = new Circuit.Circuit();
+            circuit.Components.Add(new("U1", revised.Id));
+            var simulation = CircuitAnalysis.Simulation(circuit, new(3, [revised]), emulated: new HashSet<string>(StringComparer.Ordinal) { "U1" });
+            Assert.IsType<Unicomp.Core.Simulation.McuPins>(simulation.Elements["U1"]);
+        }
+    }
+
     [Theory]
     [InlineData("category", "null")]
     [InlineData("name", "null")]
