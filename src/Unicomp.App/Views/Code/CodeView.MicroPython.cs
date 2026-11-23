@@ -115,7 +115,10 @@ internal sealed partial class CodeView
     private void UseMicroPython(string reference)
     {
         if (_services is not { } s) return;
-        string firmware = CodeProject.CreateEmbeddedPython(s.Session.Code, reference);
+        // El LED de la placa: GP25 en la Pico, G2 en los ESP32.
+        bool pico = s.Session.Views.Circuit.Components.FirstOrDefault(c => c.Reference == reference) is { } micro
+            && s.Session.Views.Catalog.Find(micro.DefinitionId) is { } board && Unicomp.Core.Cosim.McuFamily.IsRp2040(board);
+        string firmware = CodeProject.CreateEmbeddedPython(s.Session.Code, reference, pico ? 25 : 2);
         s.Session.SetFirmware(reference, firmware);
         s.Shell.Refresh($"{reference} corre MicroPython: su main.py viaja con el .unicomp. «Cargar MicroPython» (Ctrl+R) lo arranca.");
         Refresh();

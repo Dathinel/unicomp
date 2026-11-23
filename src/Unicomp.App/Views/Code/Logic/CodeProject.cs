@@ -14,6 +14,7 @@ public static class CodeProject
     [
         ("ESP32 Dev Module", "esp32:esp32:esp32"),
         ("NodeMCU-32S", "esp32:esp32:nodemcu-32s"),
+        ("Pico (RP2040)", "rp2040:rp2040:rpipico"),
     ];
 
     /// <summary>
@@ -41,12 +42,12 @@ public static class CodeProject
     }
 
     /// <summary>Un programa de MicroPython nuevo dentro del montaje (su <c>main.py</c> de plantilla); devuelve su <c>Firmware</c>.</summary>
-    public static string CreateEmbeddedPython(CodeWorkspace workspace, string reference)
+    public static string CreateEmbeddedPython(CodeWorkspace workspace, string reference, int led = 2)
     {
         ArgumentNullException.ThrowIfNull(workspace);
         string firmware = CodeWorkspace.EmbeddedPath(reference, SketchFiles.ValidName("micropython_" + reference.ToLowerInvariant()));
         if (!workspace.Files(firmware).Any())
-            workspace.SetFile(firmware, Unicomp.Core.Code.MicroPython.MicroPythonProject.MainFile, System.Text.Encoding.UTF8.GetBytes(Unicomp.Core.Code.MicroPython.MicroPythonProject.Template));
+            workspace.SetFile(firmware, Unicomp.Core.Code.MicroPython.MicroPythonProject.MainFile, System.Text.Encoding.UTF8.GetBytes(Unicomp.Core.Code.MicroPython.MicroPythonProject.TemplateFor(led)));
         return firmware;
     }
 

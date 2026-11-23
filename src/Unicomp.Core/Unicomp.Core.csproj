@@ -32,6 +32,8 @@
     <!-- Los del ATmega328P y el ATmega2560 (F9): los genera build\generar-perifericos-avr.py. -->
     <EmbeddedResource Include="..\..\build\perifericos-avr328p.json" LogicalName="perifericos-avr328p.json" />
     <EmbeddedResource Include="..\..\build\perifericos-avr2560.json" LogicalName="perifericos-avr2560.json" />
+    <!-- El del RP2040 (F10): lo genera build\generar-perifericos-rp2040.py del RP2040.svd del pico-sdk. -->
+    <EmbeddedResource Include="..\..\build\perifericos-rp2040.json" LogicalName="perifericos-rp2040.json" />
   </ItemGroup>
 
   <ItemGroup>

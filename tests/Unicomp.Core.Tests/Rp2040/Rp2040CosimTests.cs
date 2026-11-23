@@ -79,6 +79,18 @@ public sealed class Rp2040CosimTests(ITestOutputHelper output)
         Assert.True(McuFamily.Rp2040.NativeUsb);
     }
 
+    [Fact]
+    public void El_panel_Perifericos_tiene_el_mapa_del_RP2040()
+    {
+        var map = Unicomp.Core.Debug.PeripheralMap.For(McuFamily.Rp2040);
+        Assert.Equal("rp2040", map.Chip);
+        var sio = map.Peripherals.Single(p => p.Name == "SIO");
+        Assert.Contains(sio.Registers, r => r.Name == "GPIO_OUT" && r.Readable && r.Addr == 0xD0000010);
+        Assert.Contains(sio.Registers, r => r.Name == "FIFO_RD" && !r.Readable);
+        Assert.Contains(map.Peripherals.Single(p => p.Name == "UART1").Registers, r => r.Name == "UARTDR" && !r.Readable && r.Addr == 0x40038000);
+        Assert.Contains(map.Peripherals.Single(p => p.Name == "PIO1").Registers, r => r.Name == "CTRL" && r.Addr == 0x50300000);
+    }
+
     public const string BlinkGp15 = """
         void setup() { pinMode(15, OUTPUT); }
         void loop() { digitalWrite(15, HIGH); delay(1000); digitalWrite(15, LOW); delay(1000); }
