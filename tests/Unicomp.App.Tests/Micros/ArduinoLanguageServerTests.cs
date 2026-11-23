@@ -79,6 +79,25 @@ public sealed class ArduinoLanguageServerTests : IDisposable
         Assert.Equal(before, Servers());
     }
 
+    /// <summary>
+    /// Modo caos, semilla 101 (tercera pasada): cada arduino-language-server cerrado dejaba su carpeta «arduino-language-serverNNN» en
+    /// %TEMP%. Ahora trabaja en una carpeta temporal propia que se borra al cerrarlo.
+    /// </summary>
+    [ArduinoLspFact]
+    public async Task Cerrar_el_servidor_no_deja_nada_en_TEMP()
+    {
+        string folder = CopyStation();
+        string[] Leftovers() => [.. Directory.EnumerateDirectories(Path.GetTempPath(), "arduino-language-server*")];
+        var before = Leftovers().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var server = await ArduinoLanguageServer.StartAsync(ArduinoLspFactAttribute.Toolchain!, folder, "esp32:esp32:nodemcu-32s");
+        foreach (string f in Directory.EnumerateFiles(folder)) server.Client.Open(f, CodeDocument.FromBytes(File.ReadAllBytes(f)));
+        await Task.Delay(3000);
+        await server.DisposeAsync();
+        await Task.Delay(500);
+        Assert.Equal([], Leftovers().Where(d => !before.Contains(d)).ToArray());
+        Assert.False(Directory.Exists(server.TempFolder), server.TempFolder);
+    }
+
     private static int Servers() => Unicomp.App.Services.Chaos.ProcessTree.Descendants(Environment.ProcessId).Count(p => p.Name.StartsWith("arduino-language-server", StringComparison.OrdinalIgnoreCase));
 
     [ArduinoLspFact]
