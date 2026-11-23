@@ -155,6 +155,15 @@ internal sealed partial class MainWindow
                 throw new InvalidDataException($"Autoprueba (RP2040): el REPL del monitor no dio print(1+1) = 2 ni encendió GP25:\n{live.Serial(pico)[mark..]}");
             await Task.Delay(50);
         }
+        // El LED de la placa (GP25, sin nodo en el montaje) se pinta encendido en el 3D.
+        while (live.Snapshot?.BoardLeds.Contains(pico) != true)
+        {
+            if (wait.Elapsed > TimeSpan.FromSeconds(60)) throw new InvalidDataException("Autoprueba (RP2040): la instantánea no trae el LED de la placa encendido con GP25 a 1.");
+            await Task.Delay(50);
+        }
+        _ = Canvas.Assembly.Paint(false);
+        if (Canvas.Assembly.BoardLedsPainted != 1)
+            throw new InvalidDataException($"Autoprueba (RP2040): el 3D pintó {Canvas.Assembly.BoardLedsPainted} LED de placa encendidos (se esperaba 1, el GP25 de la Pico).");
         // El parpadeo por PIO del ejemplo de MicroPython, por el REPL en crudo, con el LED del montaje en GP15.
         await Task.Run(() =>
         {
@@ -183,7 +192,7 @@ internal sealed partial class MainWindow
         live.Pause();
         session.Clear();
         return string.Create(CultureInfo.InvariantCulture,
-            $"MicroPython en la Pico: REPL a los {toRepl:0.0} s del clic, print(1+1) = 2 y machine.Pin(25) enciende el LED de la placa; parpadeo por PIO del LED de GP15 cada {gaps.Average() * 1000:0.0} ms ({edges.Count} cambios en 1 s)");
+            $"MicroPython en la Pico: REPL a los {toRepl:0.0} s del clic, print(1+1) = 2 y machine.Pin(25) enciende el LED de la placa, también en el 3D; parpadeo por PIO del LED de GP15 cada {gaps.Average() * 1000:0.0} ms ({edges.Count} cambios en 1 s)");
     }
 
     /// <summary>Depurar la Pico (F10) por la misma acción que F5: arm-none-eabi-gdb, punto de parada, el mundo quieto, la variable y un paso.</summary>

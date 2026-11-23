@@ -65,6 +65,9 @@ public sealed class JediLanguageServer : IAsyncDisposable
 
     public static readonly TimeSpan InitializeTimeout = TimeSpan.FromSeconds(60);
 
+    /// <summary>Los stubs del puerto rp2 de MicroPython que van junto al programa (<c>stubs\rp2\rp2.pyi</c>).</summary>
+    public static string Rp2StubsFolder => Path.Combine(AppContext.BaseDirectory, "stubs", "rp2");
+
     public LspClient Client { get; }
 
     public string Folder { get; }
@@ -92,7 +95,8 @@ public sealed class JediLanguageServer : IAsyncDisposable
             WorkingDirectory = folder,
         };
         foreach (string a in new[] { "-X", "utf8", "-c", "from jedi_language_server.cli import cli; cli()" }) start.ArgumentList.Add(a);
-        start.Environment["PYTHONPATH"] = toolchain.PackageFolder;
+        // Detrás de los del paquete, los del puerto rp2 (rp2.PIO, StateMachine, asm_pio), que micropython-esp32-stubs no trae.
+        start.Environment["PYTHONPATH"] = string.Join(Path.PathSeparator, toolchain.PackageFolder, Rp2StubsFolder);
         start.Environment["PYTHONIOENCODING"] = "utf-8";
         var process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo lanzar jedi-language-server.");
         Job.TryAssign(process);

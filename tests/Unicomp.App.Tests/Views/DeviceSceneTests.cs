@@ -23,6 +23,18 @@ public class DeviceSceneTests
         Assert.Equal("LCD_1602_Azul_Area", DeviceScene.ScreenNode(new GlbModel([Node("ancla_pantalla"), Node("LCD_1602_Azul_Area")], [], [], [0, 1])));
     }
 
+    /// <summary>El LED de la placa que se enciende en el 3D: el del pin (L, GP25, GPIO2), no el de alimentación ni su base.</summary>
+    [Fact]
+    public void El_LED_de_la_placa_es_el_del_pin_y_no_el_de_alimentacion()
+    {
+        static GlbModel Glb(params string[] names) => new([.. names.Select(n => Node(n))], [], [], [.. Enumerable.Range(0, names.Length)]);
+        Assert.Equal("Placa_Uno_R3_LED_L", DeviceScene.BoardLedNode(Glb("Placa_Uno_R3_PCB", "Placa_Uno_R3_LED_L")));
+        Assert.Equal("Placa_Pico_LED_GP25", DeviceScene.BoardLedNode(Glb("Placa_Pico_PCB", "Placa_Pico_LED_GP25")));
+        Assert.Equal("LED_GPIO2", DeviceScene.BoardLedNode(Glb("LED_Power", "LED_Power_Base", "LED_GPIO2_Base", "LED_GPIO2")));
+        Assert.Equal("ESP32_DevKit_30P_led_gpio2", DeviceScene.BoardLedNode(Glb("ESP32_DevKit_30P_led_power", "ESP32_DevKit_30P_led_gpio2")));
+        Assert.Null(DeviceScene.BoardLedNode(Glb("Placa_Pico_W_PCB", "Placa_Pico_W_CYW43439")));
+    }
+
     [Fact]
     public void La_pantalla_va_sobre_la_cara_de_arriba_con_el_norte_hacia_menos_z()
     {

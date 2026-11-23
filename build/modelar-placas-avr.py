@@ -110,6 +110,9 @@ def nano():
     H["box"](f"{cn}_USB", (0.75 * IN, 0, z_pcb + t + 0.002), (0.009, 0.0077, 0.004), metal, c)
     H["box"](f"{cn}_ATmega328P", (-0.1 * IN, 0, z_pcb + t + 0.0005), (0.007, 0.007, 0.001), negro, c)
     H["box"](f"{cn}_Reset", (0.15 * IN, 0, z_pcb + t + 0.001), (0.004, 0.003, 0.002), metal, c)
+    # LED de D13 («L»), junto al botón de reinicio.
+    led = H["mat"]("Mat_Nano_LED", (1.0, 0.75, 0.1), emit=(1.0, 0.6, 0.1))
+    H["box"](f"{cn}_LED_L", (0.35 * IN, -0.12 * IN, z_pcb + t + 0.0004), (0.0016, 0.0008, 0.0008), led, c)
     H["colgar_de"](c, raiz)
     return guardar(H, cn, cc, "Placa compatible con Nano 3.x (ATmega328P a 16 MHz, mini-USB, 30 pines machos para protoboard). Corriente por pin: 20 mA recomendados (40 mA máximo absoluto).",
                    "plano de referencia publicado de la placa Nano 3.x (paso y separación de filas); detalle inferido",
@@ -150,6 +153,9 @@ def mega():
             if pin == "NC": continue
             H["pin_empty"](pin, P(x, y, t + hdr_h), dir=(0, 0, 1), tipo="hembra", c=c)
     H["text"](f"{cn}_Rotulo", "MEGA", P(1.2, 1.2, t + 0.0001), 0.006, blanco, c)
+    # LED de D13 («L»), en el mismo sitio que en el Uno.
+    led = H["mat"]("Mat_Mega_LED", (1.0, 0.75, 0.1), emit=(1.0, 0.6, 0.1))
+    H["box"](f"{cn}_LED_L", P(1.2, 1.7, t + 0.0004), (0.0016, 0.0008, 0.0008), led, c)
     H["colgar_de"](c, raiz)
     return guardar(H, cn, cc, "Placa compatible con Mega 2560 (ATmega2560 a 16 MHz, USB-B, 54 pines digitales y 16 analógicos en cabeceras hembra). Corriente por pin: 20 mA recomendados (40 mA máximo absoluto).",
                    "plano de referencia publicado de la placa Mega 2560 (cabeceras de la parte común con el Uno); la doble fila del extremo, inferida",

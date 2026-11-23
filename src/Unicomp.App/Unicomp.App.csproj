@@ -69,6 +69,8 @@
   <ItemGroup>
     <!-- La ventana y la barra de tareas (AppWindow.SetIcon) usan el .ico suelto junto al exe; lo dibuja build\icono.py. -->
     <Content Include="unicomp.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- Los stubs del puerto rp2 de MicroPython (escritos a mano): Jedi los ve junto a los de micropython-esp32-stubs. -->
+    <Content Include="Assets\stubs-rp2\rp2.pyi" Link="stubs\rp2\rp2.pyi" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

@@ -40,9 +40,11 @@ public sealed class CircuitMcuPort : IMcuPort
     private readonly string? _mac;
     private Radio.McuRadioNode? _radio;
 
-    public CircuitMcuPort(CircuitSimulation simulation, string reference, I2cBus? i2c = null, string? board = null, string? mac = null, McuFamily? family = null)
+    public CircuitMcuPort(CircuitSimulation simulation, string reference, I2cBus? i2c = null, string? board = null, string? mac = null, McuFamily? family = null,
+        string? boardLed = null)
     {
         Family = family ?? McuFamily.Esp32;
+        _ledGpio = boardLed is null ? -1 : Family.Gpio(boardLed) ?? -1;
         board ??= Family.Name;
         int count = Family.PinCount;
         (_index, _level, _sent, _prev, _floating, _pendingEnable) = (new int[count], new bool[count + 1], new bool[count + 1], new double[count + 1], new bool[count], new ulong?[count]);
@@ -200,8 +202,14 @@ public sealed class CircuitMcuPort : IMcuPort
     /// <summary>Solo en el ESP32 los números 6–11 son de la flash; en el AVR son D6–D11 y valen lo que dé el circuito.</summary>
     public bool InitialLevel(int gpio) => Family == McuFamily.Esp32 ? CosimLayout.IsFlash(gpio) || Level(gpio) : Level(gpio);
 
+    private readonly int _ledGpio;
+
+    /// <summary>El LED de la placa (D13, GP25, G2) encendido: su pin en salida a 1 o con PWM. GP25 no sale a la placa y no tiene nodo.</summary>
+    public bool BoardLedOn { get; private set; }
+
     public void ApplyPinState(ulong worldNs, PinState state)
     {
+        if (_ledGpio >= 0 && state.Gpio == _ledGpio) BoardLedOn = state.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput && state.Level;
         int g = state.Gpio, i = _index[g];
         if (i < 0) return;
         var before = _pins.State(i);
@@ -230,6 +238,7 @@ public sealed class CircuitMcuPort : IMcuPort
 
     public void ApplyPwm(ulong worldNs, in PwmDescriptor pwm)
     {
+        if (_ledGpio >= 0 && pwm.Gpio == _ledGpio) BoardLedOn = pwm.Duty > 0;
         int i = pwm.Gpio >= 0 && pwm.Gpio < Pins ? _index[pwm.Gpio] : -1;
         if (i < 0) return;
         _pins.SetPwm(i, pwm.Active ? pwm.Duty : null);

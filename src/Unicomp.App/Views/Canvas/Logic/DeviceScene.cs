@@ -33,6 +33,17 @@ internal static class DeviceScene
         return names;
     }
 
+    /// <summary>
+    /// El nodo del LED de la placa (<c>…_LED_L</c> del Uno, <c>…_LED_GP25</c> de la Pico, <c>LED_GPIO2</c> del NodeMCU-32S): el primero
+    /// con «led» en el nombre que no sea el de alimentación ni su base.
+    /// </summary>
+    public static string? BoardLedNode(GlbModel glb)
+    {
+        ArgumentNullException.ThrowIfNull(glb);
+        return glb.Nodes.Select(n => n.Name).FirstOrDefault(n => n.Contains("led", StringComparison.OrdinalIgnoreCase)
+            && !n.Contains("power", StringComparison.OrdinalIgnoreCase) && !n.EndsWith("_base", StringComparison.OrdinalIgnoreCase));
+    }
+
     /// <summary>El nodo de la pantalla: el área visible del LCD (<c>…_Area</c>) o los píxeles del OLED (<c>…_Pixeles</c>).</summary>
     public static string? ScreenNode(GlbModel glb)
     {
