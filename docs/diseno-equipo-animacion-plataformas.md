@@ -955,6 +955,34 @@ Todas las ejecuciones usaron `DOTNET_PROCESSOR_COUNT=2` y `TEMP`/`TMP` en `D:\tm
 
 **Alcance de la comprobación.** No se abre la aplicación ni otra interfaz. El evento nativo se ejecuta con dobles; no se pulsa físicamente X o Alt+F4 ni se mide una carpeta de red real. No se ejecutan la suite completa, la autoprueba ni la publicación Native AOT. La revisión e integración quedan a cargo de Claude.
 
+#### Corrección de N15 tras ucreve1m (23-nov): volver al sketch durante su guardado
+
+**Base y alcance.** Trabajo en `codex/uce1i`, sobre `9f03bfb`, a partir del hallazgo medio N15 de `codex-ucreve1m-20261123-162348/final.txt`. Sin commits ni cambios de rama. La carpeta `.entorno-parcial/` ya estaba sin seguimiento al iniciar y no se modificó.
+
+**Corrección.** `Refresh` espera asincrónicamente a `SaveFilesAsync` antes de eliminar los estados cuyo sketch cambió. Mientras espera conserva el `CodeFile` y su `CodeDocument`: P → Q → P reutiliza el texto editado de P en vez de reconstruirlo desde el disco antiguo. El cambio a Q queda aplazado hasta guardar correctamente. La cola sigue siendo la de `DocumentSession`, tanto si la escritura ya empezó como si todavía espera otro trabajo.
+
+Cada refresco tiene un número de solicitud y captura el montaje. Después de cada espera comprueba ambos: una continuación anterior no puede sustituir la selección nueva. Si la escritura falla o quedan ediciones sin guardar, conserva el estado y permite reintentar; además comprueba de nuevo los archivos antes de descartarlos, por si se editó un micro mientras se guardaba otro. `_syncing` solo permanece activo al actualizar los controles, nunca durante la espera.
+
+**Reproducción antes de corregir.** Se separaron `Refresh` y las funciones de guardado, sin cambiar su comportamiento, en `CodeView.Refresh.cs`. El proyecto de pruebas compila ese mismo fuente con dobles del entorno visual; usa `DocumentSession`, `CodeFile`, `CodeDocument` y archivos de disco reales. La prueba P → Q → P falló en sus dos variantes: escritura detenida y guardado esperando en la cola. Resultado: **0 correctas, 2 fallidas**; se esperaba «AB» y se obtuvo «A». Registro: `TestResults/n15-rojo-ejecutado.log`. Los intentos previos que no compilaron por el enlace del parcial y los analizadores de los dobles no se cuentan como evidencia roja.
+
+**Cobertura añadida: siete casos.** Volver a P con escritura en curso o encolada; completar P → Q; sustituir una petición pendiente por P → R; conservar el documento ante un fallo de escritura o una edición durante el guardado, con reintento; y editar el primer micro mientras termina de guardarse el segundo. Se comprueban el texto visible, la marca de modificación, el archivo escrito, la ocupación de la cola y la conservación de la instancia al volver a P.
+
+**Validación final: 138/138, sin fallos ni omisiones.** Build de `Unicomp.slnx`: **0 advertencias y 0 errores**.
+
+| Proyecto | Filtro | Correctas | Fallidas | Omitidas |
+|---|---|---:|---:|---:|
+| App | `DocumentSession` (incluye los siete casos de N15) | 49 | 0 | 0 |
+| App | `CodeFile` | 6 | 0 | 0 |
+| Core | `Collab` | 83 | 0 | 0 |
+
+Se utilizó `build\dotnet-local.cmd`, con `UNICOMP_ENTORNO=D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uce1i\.entorno`, `DOTNET_PROCESSOR_COUNT=2` y `TEMP`/`TMP=D:\tmp-integracion\codex-e1`. Build: `build Unicomp.slnx -c Debug --nologo -warnaserror -m:2 -nodeReuse:false -p:UseSharedCompilation=false`. Pruebas, una ejecución tras otra: `test <proyecto> --no-build -c Debug --nologo --filter FullyQualifiedName~<filtro> -m:2 -nodeReuse:false`, con registros TRX en `TestResults/`.
+
+Evidencia final: `TestResults/n15-build.log`, `n15-verde-DocumentSession.log`, `n15-verde-CodeFile.log` y `n15-verde-Collab.log`, más `n15-DocumentSession.trx`, `n15-CodeFile.trx` y `n15-Collab.trx` en la misma carpeta, excluida de Git. `git diff --check` limpio. Después del build y los filtros solo se completó este informe, sin cambios adicionales de código.
+
+**Archivos de esta tanda (6).** `src/Unicomp.App/Views/Code/CodeView.cs`; nuevo `src/Unicomp.App/Views/Code/CodeView.Refresh.cs`; nuevos `tests/Unicomp.App.Tests/Code/CodeViewRefreshDoubles.cs` y `tests/Unicomp.App.Tests/Documents/DocumentSessionReview15Tests.cs`; `tests/Unicomp.App.Tests/Unicomp.App.Tests.csproj`; y este documento.
+
+**Límites y entrega.** No se abrió ninguna interfaz, ni se ejecutaron la suite completa, la autoprueba o la publicación Native AOT. Las esperas de E/S se controlan en pruebas; no se midió una carpeta de red real. La revisión y confirmación quedan a cargo de Claude; no se hicieron commit, push, merge, rebase ni cambio de rama.
+
 No entró (pendiente honesto):
 
 - **Dos equipos por OneDrive** escribiendo el mismo segundo: el cerrojo de archivo ordena a dos instancias en el mismo equipo o red local; en una carpeta sincronizada entre equipos solo lo evita el candado (que avisa) y, si aun así chocan, el servicio crea su copia en conflicto (unirla es E3).
