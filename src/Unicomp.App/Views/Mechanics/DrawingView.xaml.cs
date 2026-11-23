@@ -70,7 +70,7 @@ internal sealed partial class DrawingView : UserControl, IEditorView
     public void Attach(EditorServices services)
     {
         _services = services;
-        (_materials, _commercials, _libraryError) = MechanicsPanel.Load(EditorServices.LibraryDirectory);
+        (_materials, _commercials, _libraryError) = MechanicsPanel.Load(EditorServices.LibraryDirectory, EditorServices.LibraryLocations);
         _filling = true;
         PaperBox.Items.Add("Automático");
         foreach (var p in Enum.GetValues<PaperSize>())

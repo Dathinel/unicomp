@@ -139,6 +139,10 @@ public sealed record ComponentDefinition(
     public long Bytes { get; init; }
     /// <summary>Masa y datos mecánicos (catálogo v3); null en un catálogo v1 o v2.</summary>
     public MechanicalSpec? Mechanical { get; init; }
+    public IReadOnlyList<ComponentPort>? Ports { get; init; }
+    public IReadOnlyList<MountingHole>? MountingHoles { get; init; }
+    public IReadOnlyList<ComponentKeepout>? Keepouts { get; init; }
+    public ComponentSource? Source { get; init; }
 
     /// <summary>Densidad con que se estima la masa de una pieza sin pesar (g/cm³, diseno-mecanica.md §2.1).</summary>
     public const double EstimatedDensity = 1.5;

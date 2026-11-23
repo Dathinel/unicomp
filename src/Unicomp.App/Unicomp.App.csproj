@@ -38,6 +38,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Unicomp.Core\Unicomp.Core.csproj" />
+    <Content Include="..\..\dist\paquetes\biblioteca\**\*" Link="biblioteca\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

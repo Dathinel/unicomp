@@ -39,6 +39,18 @@ class RevisarBiblioteca(unittest.TestCase):
         self.assertEqual(self.hallazgos(), [])
         self.assertEqual(rev.main([self.dir]), 0)
 
+    def test_lcd_con_ruta_en_extras_falla_y_limpia_pasa(self):
+        biblioteca(self.dir, extras={"descripcion": r"LCD_1602: D:\cosas uni\Modelado 3D"})
+        self.assertEqual(rev.main([self.dir]), 1)
+        biblioteca(self.dir, extras={"descripcion": "Pantalla LCD 1602"})
+        self.assertEqual(rev.main([self.dir]), 0)
+
+    def test_glb_roto_impide_publicar(self):
+        biblioteca(self.dir)
+        with open(os.path.join(self.dir, "prueba", "Pieza_prueba.glb"), "wb") as f:
+            f.write(b"incompleto")
+        self.assertEqual(rev.main([self.dir]), 1)
+
     def test_ruta(self):
         biblioteca(self.dir, descripcion=r"Generada desde D:\cosas uni\Modelado 3D")
         h = self.hallazgos()

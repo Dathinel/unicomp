@@ -55,6 +55,8 @@
                     <MenuFlyoutItem Text="Informe de Word (IEEE)…" Tag="file.exportWord" Click="OnActionClick" />
                 </MenuFlyoutSubItem>
                 <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Complementos…" Tag="file.library" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Guardar en mi biblioteca…" Tag="file.saveOwnPart" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Preferencias…" Tag="file.preferences" Click="OnActionClick" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Salir" Tag="file.exit" Click="OnActionClick" />

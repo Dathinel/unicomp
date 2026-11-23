@@ -647,6 +647,42 @@ Revisión (16-nov, misma rama): 14 hallazgos entre el revisor y Gemini; arreglad
 
 `ports`, `mountingHoles` y `keepouts` en el catálogo v3 y en el exportador; empties en Blender empezando por las 13 piezas de la estación, la perfboard y las del monitor de estrés. **Terminado cuando:** `CatalogJsonTests` comprueba que cada `usb-*` coincide con su pin `Usb`.
 
+### Resultado de P0 y P1 (23-nov-2026, `codex/ucp0`)
+
+Implementación local para revisión de Claude, sin commits, publicación ni claves reales. Se usó `UNICOMP_MODELADO=D:\cosas uni\Modelado 3D\componentes`, el SDK y NuGet de `UNICOMP_ENTORNO=D:\Proyectos\Programas de uso libre\Unicomp\.entorno` y TEMP/TMP en `D:\tmp-integracion\codex-p0`. No se abrió ninguna ventana de la app ni de Blender.
+
+| Tarea | Entrega y evidencia | Pendiente |
+|---|---|---|
+| P0.1 | `ItemKind.Other`, `OtherKind` y `ReadOptions.ExtraKinds` en Rodaje; las opciones llegan al lector, escáner e instalador. Los tipos no declarados conservan el comportamiento anterior. La prueba de `component` falló antes de implementarlo; también se comprueba que no elude las rutas seguras. | Claude debe revisar y trasladar los cambios sin commit de `externo/rodaje` al repositorio de Rodaje. |
+| P0.2 | `LibrarySet` combina incluida, instalada y propia por versión; empate instalada/incluida a favor de instalada. Conserva paquete, versión, licencia y origen por definición. Valida prefijos, rutas y GLB; un GLB ilegible deja la caja. Las tablas mecánicas se buscan también en el paquete seleccionado. | Ninguno para esta ronda. |
+| P0.3 | `empaquetar.ps1`/`.py` genera ocho `.paquete` y sus carpetas extraídas en `dist/paquetes/biblioteca`. Incluye `LICENSE`, excluye `catalogo.anterior.json`, orden y fechas fijos. Origen y versión parametrizados. La prueba siembra una ruta privada dentro del GLB de una LCD: la revisión falla y pasa al quitarla. | Ninguno para esta ronda. |
+| P0.4 | Exportación completa en Blender 5.1 por consola; `revisar-biblioteca.py` comprueba catálogo y GLB, y ahora rechaza también un GLB dañado. Se aprovechan las correcciones de origen del 17-nov, ya documentadas en §7.6. | Revisión visual de rótulos, texturas y logotipos en las vistas de las 246 piezas. No se guardó ni modificó ningún `.blend`: el origen es de solo lectura. |
+| P0.5 | El montaje guarda `requires` y definiciones usadas sin rutas de GLB. Se restauran antes de descartar ids desconocidos. La estación con KY-024 se abre sin `unicomp-sensores` y conserva las tensiones de alimentación, NTC, LDR, Hall y salida digital. La app ofrece «Instalar» y representa el respaldo como caja translúcida con pines. Actualizar una instancia conserva las vecinas y permite deshacer/rehacer. | Repaso visual de los avisos, cajas y acción de actualización; no se ejecutó la app con ventana. |
+| P0.6 | Página Complementos: listar, instalar archivo con aviso de origen, consultar índice firmado, instalar/actualizar, desinstalar y exportar propios. Usa el descargador y la instalación atómica de Rodaje; valida contenido antes de sustituir la versión anterior. Prueba `Categoria=Red` contra `Rodaje.TestServer` en loopback, con clave efímera generada y destruida dentro de la prueba; firma inválida no descarga el paquete. | Daniel decide repositorio, clave y publicación oficiales. Sin `UNICOMP_CATALOGO_CLAVE_PUBLICA` la app informa que el catálogo oficial no está configurado; la instalación local sigue disponible. No se contactó con GitHub. |
+| P0.7 | «Guardar en mi biblioteca»: árbol en `pieza.json`, BREP, adjuntos BREP de operaciones importadas, GLB, miniatura aislada y catálogo. Autor vacío; licencia elegible (CC BY 4.0 inicial). Aparece en Mis piezas; Complementos exporta con orden y fecha fijos. Prueba de ida y vuelta entre dos raíces e igualdad de dos exportaciones. | Repaso de la interacción con ventana; la persistencia e instalación se prueban sin interfaz. |
+| P0.8 | La publicación local ejecuta el empaquetador y el proyecto copia los paquetes extraídos a `biblioteca/<id>` junto al ejecutable. La prueba carga las 246 definiciones desde los ocho paquetes sin catálogo monolítico. | Instalación y primer arranque sin red en máquina limpia. No se creó ni publicó un instalador ni se ejecutó una publicación AOT. |
+| P1 | Catálogo v3 y serialización del montaje conservan `ports`, `mountingHoles` y `keepouts`. El exportador lee empties medidos y crea `puerto_`, `fijacion_` y `zona_` en memoria para el GLB. `CatalogJsonTests` comprueba posición y dirección de cada `usb-*` frente a su pin `Usb`. | Las cotas deducidas de pines, anclas o cajas llevan `inferred: true`; requieren medición antes de fabricar. Las fuentes `.blend` quedan intactas por la restricción de solo lectura. |
+
+`INDICE.json.bak-p0` se creó junto al índice antes de la primera modificación. La comparación recursiva contra ese respaldo conserva todos los campos originales; solo se añadieron interfaces en los detalles de las colecciones. Los puertos USB se apoyan en pines existentes o en el ancla USB (con pin añadido al catálogo exportado), sin cambiar los pines originales del índice.
+
+La exportación final trae **246 piezas, 53 puertos (15 USB), 46 fijaciones y 5 zonas reservadas**. Se verificaron también esos 104 empties dentro de los GLB. Los ocho paquetes suman **7.507.395 bytes**: básicos 91 piezas, sensores 31, módulos 9, actuadores 11, drivers 10, micros 12, alimentación 14 y mecánica 68. Dos ejecuciones consecutivas dieron los mismos SHA-256; cada archivo extraído coincide byte a byte con el archivo correspondiente del ZIP y no hay archivos adicionales. La compilación copió a la carpeta del ejecutable **273 archivos idénticos** de esos ocho paquetes, sin catálogo monolítico. Evidencia local: `dist/p0-reproducibilidad.log`, `dist/p0-sha256.json` y `dist/p0-distribucion.log`.
+
+Validación de Core: **87 pruebas filtradas, todas superadas, ninguna omitida**. Incluye una placa CAD real de 20 × 10 × 3 mm: después de guardar, exportar e instalar en otra raíz, el árbol regenera 600 mm³ y el BREP conserva ese volumen. Rodaje: **132 pruebas filtradas, todas superadas**; la regresión adicional de recuperación tras un apagón se observó fallar antes de propagar las opciones del lector a la recuperación. App: **50 pruebas filtradas superadas**, incluidas categorías, atajos y lectura de tablas mecánicas desde paquetes. Python: **13 pruebas superadas**. La compilación de `Unicomp.App` terminó con **cero advertencias y cero errores**, con `-warnaserror`.
+
+Reproducir la validación sin descargas, desde la raíz del worktree:
+
+```powershell
+$env:TEMP = 'D:\tmp-integracion\codex-p0'; $env:TMP = $env:TEMP
+python -m unittest discover -s build -p 'pruebas_*.py'
+build\empaquetar.ps1
+build\probar-p0.ps1 -Filtro 'FullyQualifiedName~LibrarySetTests|FullyQualifiedName~CatalogJsonTests|FullyQualifiedName~ComponentPackageTests|FullyQualifiedName~UnicompFileTests|FullyQualifiedName~CircuitViewsTests'
+build\probar-p0.ps1 -Proyecto externo\rodaje\tests\Rodaje.Packages.Tests\Rodaje.Packages.Tests.csproj -Filtro 'FullyQualifiedName~ExtraKindsTests|FullyQualifiedName~ManifestReaderTests|FullyQualifiedName~PackageLibraryTests|FullyQualifiedName~PackageInstallerTests|FullyQualifiedName~SignedIndexTests|FullyQualifiedName~GitHubReleaseDownloaderTests'
+build\probar-p0.ps1 -Proyecto tests\Unicomp.App.Tests\Unicomp.App.Tests.csproj -Filtro 'FullyQualifiedName~CatalogSectionsTests|FullyQualifiedName~ShortcutCatalogTests|FullyQualifiedName~MechanicsPanelTests'
+build\probar-p0.ps1 -Proyecto src\Unicomp.App\Unicomp.App.csproj -Compilar
+```
+
+`probar-p0.ps1` fija `DOTNET_PROCESSOR_COUNT=2`, `-m:2`, `-warnaserror`, desactiva la auditoría NuGet por red y usa únicamente el almacén local. No se ejecutó la suite .NET completa ni la autoprueba. Los registros de esta ronda están en `dist/p0-*.log` (productos locales, no versionados).
+
 ### C9: acabado
 
 Atajos completos y reasignables, preferencias, recorrido de primera vez del CAD y guía «Diseña la caja de tu montaje», montaje de rendimiento con las cifras de §8.5 en `experimentos.md`, autoprueba de §8.6 y repaso con ratón (puntos nuevos en `pruebas-a-mano.md`).

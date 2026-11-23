@@ -555,6 +555,18 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
 
     public void Reset() => Set(_circuit);
 
+    /// <summary>Cambia las definiciones conservando los dispositivos y las preferencias de la sesión.</summary>
+    public void SetCatalog(ComponentCatalog value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        Pause();
+        lock (_gate)
+        {
+            catalog = value;
+            Reset();
+        }
+    }
+
     public const int ScopeChannels = 4;
 
     /// <summary>Osciloscopio (D2): hasta 4 canales que graban la tensión de los nodos sondeados en cada paso del integrador.</summary>

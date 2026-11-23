@@ -50,7 +50,7 @@ internal sealed partial class PartView : UserControl, IEditorView
     public void Attach(EditorServices services)
     {
         _services = services;
-        (_materials, _, _) = MechanicsPanel.Load(EditorServices.LibraryDirectory);
+        (_materials, _, _) = MechanicsPanel.Load(EditorServices.LibraryDirectory, EditorServices.LibraryLocations);
         _previewTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
         _previewTimer.Interval = TimeSpan.FromMilliseconds(150);
         _previewTimer.IsRepeating = false;

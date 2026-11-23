@@ -228,7 +228,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     /// </summary>
     private ComponentCatalog WithComponentPackages(ComponentCatalog catalog)
     {
-        var loaded = Unicomp.Core.Devices.Packages.ComponentPackages.LoadFolder(Path.Combine(Services.AppDataPaths.Root, "complementos", "paquetes"));
+        var loaded = Unicomp.Core.Devices.Packages.ComponentPackages.LoadFolder(Path.Combine(Services.AppDataPaths.Root, "complementos", "paquetes"), skipContentPackages: true);
         var errors = loaded.Errors.ToList();
         catalog = Unicomp.Core.Devices.Packages.ComponentPackages.Install(catalog, loaded.Packages, errors);
         if (errors.Count > 0)
@@ -247,7 +247,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     private void LoadCatalog()
     {
         string path = EditorServices.CatalogPath;
-        if (!File.Exists(path))
+        if (!File.Exists(path) && !Directory.Exists(EditorServices.LibraryDirectory))
         {
             Notify(NotificationSeverity.Error, "No está la biblioteca", $"Falta {path}: génerala con build\\exportar-biblioteca.py.");
             return;
@@ -255,7 +255,9 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
 
         try
         {
-            var catalog = WithComponentPackages(StartupWarmup.TakeCatalog() ?? CatalogJson.ReadFile(path));
+            var library = EditorServices.LoadLibrary();
+            var catalog = WithComponentPackages(library.Catalog);
+            if (library.Errors.Count > 0) Notify(NotificationSeverity.Warning, "Biblioteca", string.Join(Environment.NewLine, library.Errors));
             _services = new EditorServices(new EditorSession(catalog), _settings, this, new Views.Canvas.Thumbnails(Canvas.Assembly, ThumbnailCache.DefaultFolder));
             _document = new DocumentSession(_services.Session, _autosave);
         }
