@@ -174,10 +174,14 @@ public static class ProjectComments
     public static T Change<T>(string projectFolder, Func<CommentFile, T> change)
     {
         ArgumentNullException.ThrowIfNull(change);
-        var file = Load(projectFolder);
-        T result = change(file);
-        Save(projectFolder, file);
-        return result;
+        // Dos instancias que comentan a la vez: una espera a la otra y lee lo que esta escribió (ninguna respuesta se pierde).
+        return AtomicFile.Exclusive(PathOf(projectFolder), () =>
+        {
+            var file = Load(projectFolder);
+            T result = change(file);
+            Save(projectFolder, file);
+            return result;
+        });
     }
 
     /// <summary>
@@ -307,18 +311,21 @@ public static class CommentAnchors
         foreach (var group in file.Threads.Where(t => !t.Resolved && t.Messages.Count > 0).GroupBy(t => Target(t.Anchor, assembly)).Where(g => g.Key is not null))
         {
             var last = group.OrderByDescending(t => t.Messages[^1].Time).First();
-            var (reference, wire, point) = group.Key!.Value;
-            pins.Add(new CommentPin(reference, wire, point, last.Messages[0].Color, group.Count(), last.Id));
+            var (reference, wire, point, part) = group.Key!.Value;
+            pins.Add(new CommentPin(reference, wire, point, last.Messages[0].Color, group.Count(), last.Id) { Part = part });
         }
         return pins;
     }
 
     /// <summary>Dónde va la chincheta del ancla: la referencia de hoy de su pieza, el id del cable o el punto; null si no tiene sitio en el lienzo.</summary>
-    private static (string? Reference, string? Wire, Vector3? Point)? Target(CommentAnchor anchor, Assembly assembly) => anchor.Kind switch
+    private static (string? Reference, string? Wire, Vector3? Point, string? Part)? Target(CommentAnchor anchor, Assembly assembly) => anchor.Kind switch
     {
-        AnchorKind.Component or AnchorKind.Pin when ReferenceOf(anchor, assembly) is { } r => (r, null, null),
-        AnchorKind.Wire when anchor.Target is { } id && (assembly.Circuit.Wires.Any(w => w.Id == id) || assembly.Layout3D.Wires.Any(w => w.Id == id)) => (null, id, null),
-        AnchorKind.Point when anchor.Point is { } p => (null, null, p),
+        AnchorKind.Component or AnchorKind.Pin when ReferenceOf(anchor, assembly) is { } r => (r, null, null, null),
+        AnchorKind.Wire when anchor.Target is { } id && (assembly.Circuit.Wires.Any(w => w.Id == id) || assembly.Layout3D.Wires.Any(w => w.Id == id)) => (null, id, null, null),
+        AnchorKind.Point when anchor.Point is { } p => (null, null, p, null),
+        AnchorKind.MechPart when assembly.Mechanics.Parts.Find(m => m.Id == anchor.Target) is { } part => (null, null, null, part.Id),
+        // Una operación del CAD: la chincheta va en la primera pieza que la usa.
+        AnchorKind.Feature when assembly.Mechanics.Parts.Find(m => m.DefinitionId is { } d && d == anchor.Target) is { } part => (null, null, null, part.Id),
         _ => null,
     };
 
@@ -336,7 +343,11 @@ public static class CommentAnchors
 }
 
 /// <summary>Una chincheta del lienzo: sobre la pieza (<see cref="Reference"/>), el cable o el punto 3D, con el color del autor y cuántos hilos lleva.</summary>
-public sealed record CommentPin(string? Reference, string? Wire, Vector3? Point, string Color, int Threads, string ThreadId);
+public sealed record CommentPin(string? Reference, string? Wire, Vector3? Point, string Color, int Threads, string ThreadId)
+{
+    /// <summary>La pieza mecánica (su id) sobre la que va la chincheta en Mecánica, o null.</summary>
+    public string? Part { get; init; }
+}
 
 /// <summary>
 /// Escribe un archivo entero de una vez (temporal con nombre único y cambio de nombre): quien lo lea a la vez ve el viejo o el nuevo,
@@ -346,7 +357,11 @@ internal static class AtomicFile
 {
     private const int Attempts = 8;
 
-    public static void Write(string path, byte[] data)
+    /// <summary>
+    /// Escribe el archivo entero. <paramref name="patient"/> false (el candado, que se mira en el hilo de la interfaz): sin reintentos,
+    /// falla en el acto si el archivo no se puede escribir.
+    /// </summary>
+    public static void Write(string path, byte[] data, bool patient = true)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         // Único por escritura: dos instancias que escriben a la vez no comparten temporal.
@@ -354,11 +369,37 @@ internal static class AtomicFile
         File.WriteAllBytes(temp, data);
         try
         {
-            Retry(() => File.Move(temp, path, overwrite: true));
+            if (patient) Retry(() => File.Move(temp, path, overwrite: true));
+            else File.Move(temp, path, overwrite: true);
         }
         finally
         {
             if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
+    /// <summary>
+    /// Leer, cambiar y escribir sin que otro proceso se cuele en medio: un cerrojo <c>&lt;archivo&gt;.lock</c> abierto en exclusiva
+    /// (el sistema lo suelta aunque el proceso muera). Otro que llega espera su turno hasta unos 5 s.
+    /// </summary>
+    public static T Exclusive<T>(string path, Func<T> body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string gate = path + ".lock";
+        for (int attempt = 0; ; attempt++)
+        {
+            FileStream held;
+            try
+            {
+                held = new FileStream(gate, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+            }
+            catch (IOException) when (attempt < 250)
+            {
+                Thread.Sleep(20);
+                continue;
+            }
+            using (held) return body();
         }
     }
 

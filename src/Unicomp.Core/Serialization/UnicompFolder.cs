@@ -28,7 +28,8 @@ public static partial class UnicompFolder
     ];
 
     // El historial de E2 son .unicomp enteros: no van al repositorio (con Git, las versiones serán commits, E3).
-    private const string GitIgnore = ".unicomp-cache/\n.unicomp-historial/\n";
+    // El candado y sus cerrojos son de cada equipo; los comentarios (equipo/comentarios.json) sí viajan: son del grupo (§8.5).
+    private const string GitIgnore = ".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n";
     // E3 añadirá aquí merge=unicomp y diff=unicomp.
     private const string GitAttributes = "*.json text eol=lf\n*.ino text eol=lf\n*.py text eol=lf\n*.h text eol=lf\n*.cpp text eol=lf\n*.stl binary\n*.png binary\n*.brep binary\n";
 
@@ -84,17 +85,29 @@ public static partial class UnicompFolder
         {
             string path = Path.GetFullPath(Path.Combine(root, name));
             if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(data)) continue;
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            string temp = path + ".unicomp-tmp";
-            File.WriteAllBytes(temp, data);
-            File.Move(temp, path, overwrite: true);
+            Collab.AtomicFile.Write(path, data);
         }
         var keep = files.Select(f => f.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var name in ProjectFiles(root))
             if (!keep.Contains(name) && Owned(name)) File.Delete(Path.Combine(root, name));
         RemoveEmptyFolders(root, root);
         foreach (var (name, text) in new[] { (".gitignore", GitIgnore), (".gitattributes", GitAttributes) })
-            if (!File.Exists(Path.Combine(root, name))) File.WriteAllText(Path.Combine(root, name), text, new UTF8Encoding(false));
+        {
+            string path = Path.Combine(root, name);
+            if (!File.Exists(path))
+            {
+                File.WriteAllText(path, text, new UTF8Encoding(false));
+                continue;
+            }
+            // Un proyecto de una versión anterior recibe las líneas que le faltan; las del alumno se quedan.
+            string current = File.ReadAllText(path);
+            var have = current.Split('\n').Select(l => l.Trim()).ToHashSet(StringComparer.Ordinal);
+            // Solo en el que escribió Unicomp (lleva su primera línea): uno que el alumno hizo a mano no se toca.
+            if (!have.Contains(text.Split('\n')[0])) continue;
+            var missing = text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(l => !have.Contains(l)).ToList();
+            if (missing.Count > 0)
+                File.AppendAllText(path, (current.Length > 0 && !current.EndsWith('\n') ? "\n" : "") + string.Join("\n", missing) + "\n", new UTF8Encoding(false));
+        }
     }
 
     /// <summary>Cuándo cambió por última vez algún archivo del proyecto (para el autoguardado), o null si no es un proyecto.</summary>

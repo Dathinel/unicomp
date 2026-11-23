@@ -45,6 +45,7 @@ public static class ProjectDiff
         LayoutChanges(before.Assembly, after.Assembly, a, b, common, addedWires, removedWires, changes);
         SchematicChanges(before.Assembly, after.Assembly, common, changes);
         MechanicsChanges(a["mechanics"] as JsonObject, b["mechanics"] as JsonObject, changes);
+        MeshChanges(before.Assembly, after.Assembly, changes);
         AnimationChanges(before.Assembly, after.Assembly, a["animation"] as JsonObject, b["animation"] as JsonObject, changes);
         CodeChanges(before.Code, after.Code, changes);
         if (before.Assembly.Circuit.Name != after.Assembly.Circuit.Name)
@@ -260,6 +261,18 @@ public static class ProjectDiff
         if (rest.Count > 0) changes.Add(new(MechanicsSection, ChangeKind.Changed, $"Cambia {string.Join(", ", rest)}", CommentAnchor.Project));
     }
 
+    /// <summary>Una pieza importada cuya malla (con el mismo nombre de archivo) es otra: el JSON no lo ve, las mallas sí.</summary>
+    private static void MeshChanges(Assembly before, Assembly after, List<ProjectChange> changes)
+    {
+        foreach (var part in after.Mechanics.Parts)
+        {
+            if (part.MeshFile is not { } file || before.Mechanics.Parts.Find(p => p.Id == part.Id) is not { } was || was.MeshFile != file) continue;
+            if (!before.Mechanics.Meshes.TryGetValue(file, out var old) || !after.Mechanics.Meshes.TryGetValue(file, out var now)) continue;
+            if (!old.Positions.AsSpan().SequenceEqual(now.Positions) || !old.Triangles.AsSpan().SequenceEqual(now.Triangles))
+                changes.Add(new(MechanicsSection, ChangeKind.Changed, $"{part.Name}: cambia su malla", new CommentAnchor(AnchorKind.MechPart) { Target = part.Id }));
+        }
+    }
+
     private static void FeatureChanges(string definition, string part, JsonNode? a, JsonNode? b, List<ProjectChange> changes)
     {
         var x = ById(a, "id");
@@ -453,7 +466,7 @@ public static class ProjectDiff
         var marks = new Dictionary<string, ChangeKind>(StringComparer.Ordinal);
         foreach (var c in changes)
         {
-            if (c.Anchor is not { Kind: AnchorKind.Component or AnchorKind.MechPart or AnchorKind.Feature, Target: { } target }) continue;
+            if (c.Anchor is not { Kind: AnchorKind.Component or AnchorKind.MechPart or AnchorKind.Feature or AnchorKind.Wire, Target: { } target }) continue;
             if (!marks.TryGetValue(target, out var kind) || Rank(c.Kind) > Rank(kind)) marks[target] = c.Kind;
         }
         return marks;

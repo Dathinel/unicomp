@@ -231,7 +231,7 @@ public static class ReportWriter
             html.Append("<tr>");
             foreach (var cell in row)
             {
-                html.Append("<td>").Append(Escape(cell)).Append("</td>");
+                html.Append("<td>").Append(Escape(cell).Replace("\n", "<br>", StringComparison.Ordinal)).Append("</td>");
             }
 
             html.Append("</tr>\n");

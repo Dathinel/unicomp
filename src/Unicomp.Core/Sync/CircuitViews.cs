@@ -618,6 +618,9 @@ public sealed partial class CircuitViews(ComponentCatalog catalog, Assembly asse
         var a = AssemblyJson.Read(json);
         a.Mechanics.Meshes = Assembly.Mechanics.Meshes;
         a.Mechanics.Files = Assembly.Mechanics.Files;
+        // La guía abierta no pasa por deshacer: se queda la de ahora.
+        a.GuidePath = Assembly.GuidePath;
+        a.GuideStep = Assembly.GuideStep;
         return a;
     }
 

@@ -33,8 +33,9 @@ public static class ProjectLock
     public static bool Heartbeat(string projectFolder, string instance, DateTimeOffset now)
     {
         var current = Read(projectFolder);
-        if (current is not null && current.Instance != instance) return false;
-        Write(projectFolder, current is null ? new ProjectLockInfo("Sin alias", "#808080", instance, now, now) : current with { Heartbeat = now });
+        // Sin archivo (alguien lo borró) el candado ya no es de nadie: quien late lo vuelve a tomar con su identidad (Acquire).
+        if (current is null || current.Instance != instance) return false;
+        Write(projectFolder, current with { Heartbeat = now });
         return true;
     }
 
@@ -60,8 +61,18 @@ public static class ProjectLock
         }
     }
 
-    private static void Write(string projectFolder, ProjectLockInfo info) =>
-        AtomicFile.Write(PathOf(projectFolder), Encoding.UTF8.GetBytes(JsonSerializer.Serialize(info, CollabJsonContext.Default.ProjectLockInfo) + "\n"));
+    /// <summary>Sin reintentos: se escribe desde el hilo de la interfaz y una carpeta que no deja escribir no puede congelarla.</summary>
+    private static void Write(string projectFolder, ProjectLockInfo info)
+    {
+        try
+        {
+            AtomicFile.Write(PathOf(projectFolder), Encoding.UTF8.GetBytes(JsonSerializer.Serialize(info, CollabJsonContext.Default.ProjectLockInfo) + "\n"), patient: false);
+        }
+        catch (UnauthorizedAccessException e)
+        {
+            throw new IOException($"No se puede escribir {FileName}: {e.Message}", e);
+        }
+    }
 
     private static string PathOf(string projectFolder) => Path.Combine(projectFolder, "equipo", "abierto-por.json");
 }

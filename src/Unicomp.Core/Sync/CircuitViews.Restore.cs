@@ -105,7 +105,9 @@ public sealed partial class CircuitViews
                 // Los cables: fuera los suyos de ahora, dentro los de la versión (con su id si está libre).
                 PinRef? Map(PinRef p) => p.Component == r ? p
                     : old.Circuit.Components.Find(c => c.Reference == p.Component) is { } o && Circuit.ByUid(o.Uid) is { } n ? p with { Component = n.Reference } : null;
-                Terminal? MapTerminal(Terminal t) => t.Pin is { } p ? Map(p) is { } m ? Terminal.Of(m) : null : t;
+                var boards = Layout.NewBoard();
+                Terminal? MapTerminal(Terminal t) => t.Pin is { } p ? Map(p) is { } m ? Terminal.Of(m) : null
+                    : t.Hole is { } h && (boards is null || !boards.IsValid(h)) ? null : t;
                 bool Touches(Wire w) => w.A.Component == r || w.B.Component == r;
                 var gone = Circuit.Wires.Where(Touches).Select(w => w.Id).ToHashSet(StringComparer.Ordinal);
                 Circuit.Wires.RemoveAll(Touches);

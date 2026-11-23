@@ -44,6 +44,12 @@ public static class ProjectHistory
         ArgumentNullException.ThrowIfNull(who);
         string clean = (name ?? "").Trim();
         if (clean.Length == 0) throw new ArgumentException("La versión necesita un nombre.", nameof(name));
+        // Dos instancias que guardan versión a la vez: la segunda espera y numera tras la primera.
+        return AtomicFile.Exclusive(Path.Combine(projectFolder, Folder, IndexName), () => CreateLocked(projectFolder, zip, clean, note, who, now, kind));
+    }
+
+    private static ProjectVersion CreateLocked(string projectFolder, byte[] zip, string clean, string note, TeamIdentity who, DateTimeOffset now, string kind)
+    {
         var index = Load(projectFolder);
         // Un número nunca se reutiliza: tampoco el de un archivo huérfano (índice sin escribir o perdido), que no se pisa.
         int number = 1 + Math.Max(index.Versions.Count == 0 ? 0 : index.Versions.Max(v => v.Number), Orphans(projectFolder));
