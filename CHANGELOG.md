@@ -23,7 +23,7 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - **Núcleo STM32 de Arduino** (`STMicroelectronics:stm32`): Ctrl+R compila y carga el ELF; el monitor serie ve las tres USART (Serial es la USART1 en la Blue Pill y la USART2 del ST-LINK en la Nucleo); GPIO, EXTI, USART, I²C, SPI, ADC y el PWM de los temporizadores llegan al MNA.
 - **Depurar** con F5: `arm-none-eabi-gdb` contra el gdbstub de Renode, puntos de parada en el .ino, pasos, Pausar, puntos de parada por pin (de salida y de entrada), el mundo quieto mientras el micro para y el panel Periféricos (de las cabeceras CMSIS del núcleo, Apache-2.0).
 - **Ejemplos** en `guias\firmware\f11_*` (Blink, AnalogReadSerial en la Nucleo, el AHT20 por Wire, Servo y una interrupción externa), cada uno con su prueba.
-- Guía `docs/guia/stm32.md`; licencias en `legal.md` y `LICENCIAS.md`; cifras y pendientes en «Resultado de F11» de `docs/diseno-micros-fisica.md`; autoprueba con las líneas `stm32` y `stm32-depurador`. De paso, la exportación de la biblioteca no cuenta para la huella de la protoboard los pines que miran hacia arriba.
+- Guía `docs/guia/stm32.md`; licencias en `legal.md` y `LICENCIAS.md`; cifras y pendientes en «Resultado de F11» de `docs/diseno-micros-fisica.md`; autoprueba con las líneas `stm32` y `stm32-depurador`. De paso, `electrico.json` admite `footprintSkip` (los pines que no entran en la protoboard, como la cabecera SWD de la Blue Pill) para la huella.
 
 ### F10: placa Pico con un RP2040 emulado (23-nov, `ronda/f10`)
 
