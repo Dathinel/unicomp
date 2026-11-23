@@ -20,7 +20,19 @@ public sealed class RpGpio : RpPeripheral
     private readonly uint[] _intr = new uint[4];
     private readonly uint[,] _inte = new uint[2, 4], _intf = new uint[2, 4];
     private readonly uint[] _dormant = new uint[12];
-    private uint _world, _levels, _padOut, _padOe;
+    private uint _world, _levels, _padOut, _padOe, _softI2cCandidate, _lastSoft;
+
+    /// <summary>Los pines que eran de un I²C y ahora mueve el programa por el SIO (el I²C por software sobre los mismos pines).</summary>
+    public uint SoftI2cPins
+    {
+        get
+        {
+            uint m = 0;
+            for (int pin = 0; pin < Pins; pin++)
+                if (Function(pin) == FuncSio && (_softI2cCandidate >> pin & 1) != 0) m |= 1u << pin;
+            return m;
+        }
+    }
     private readonly PinState?[] _emitted = new PinState?[Pins];
 
     public RpGpio(Rp2040Chip chip) : base(chip) => Array.Fill(_ctrl, (uint)FuncNull);
@@ -28,6 +40,7 @@ public sealed class RpGpio : RpPeripheral
     public override void Reset()
     {
         Array.Fill(_ctrl, (uint)FuncNull);
+        _softI2cCandidate = _lastSoft = 0;
         Array.Clear(_intr);
         Array.Clear(_inte);
         Array.Clear(_intf);
@@ -94,23 +107,30 @@ public sealed class RpGpio : RpPeripheral
             if (o) padOut |= 1u << pin;
             if (e) padOe |= 1u << pin;
             int f = Function(pin);
+            // Un pin que era de I²C y pasa al SIO sigue siendo del bus (MicroPython hace así el escaneo, por software): ver RpSoftI2c.
+            if (f == FuncI2c) _softI2cCandidate |= 1u << pin;
+            else if (f != FuncSio) _softI2cCandidate &= ~(1u << pin);
+            bool soft = f == FuncSio && (_softI2cCandidate >> pin & 1) != 0;
+            if (soft) d = d with { Signal = (pin & 1) == 0 ? I2cBus.Signals[pin >> 1 & 1].Sda : I2cBus.Signals[pin >> 1 & 1].Scl };
             var mode = e ? (f is FuncSio or FuncPio0 or FuncPio1 ? PinMode.GpioOutput : PinMode.PeripheralOutput) : PinMode.Input;
             // El I²C saca solo ceros (drenador abierto): en la frontera el pin queda suelto en alto con su señal y las transacciones van por llamadas.
-            if (f == FuncI2c && (c >> 12 & 3) == 0 && (c >> 8 & 3) == 0)
+            if ((f == FuncI2c && (c >> 12 & 3) == 0 && (c >> 8 & 3) == 0) || soft)
             {
                 mode = PinMode.PeripheralOutput;
                 o = true;
             }
             bool analog = (pad & 0x40) == 0 && pin >= 26 && !e;
             var state = PinState.Create(pin, analog ? PinMode.Analog : mode, o && mode != PinMode.Input, (pad & 8) != 0, (pad & 4) != 0, (pad & 0x40) != 0,
-                (int)(pad >> 4 & 3), d.OpenDrain || f == FuncI2c, d.Signal);
+                (int)(pad >> 4 & 3), d.OpenDrain || f == FuncI2c || soft, d.Signal);
             if (_emitted[pin] != state)
             {
                 _emitted[pin] = state;
                 Chip.Host.PinChanged(Chip.NowNs, state);
             }
         }
-        uint changed = (padOut ^ _padOut) | (padOe ^ _padOe);
+        uint softNow = SoftI2cPins;
+        uint changed = (padOut ^ _padOut) | (padOe ^ _padOe) | (softNow ^ _lastSoft);
+        _lastSoft = softNow;
         _padOut = padOut;
         _padOe = padOe;
         if (changed != 0 && PadChanged is { } handler)

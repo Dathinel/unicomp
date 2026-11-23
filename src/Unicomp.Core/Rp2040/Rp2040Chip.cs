@@ -71,6 +71,7 @@ public sealed partial class Rp2040Chip : IArmBus
         Sio = new RpSio(this);
         Gpio = new RpGpio(this);
         Pads = new RpPads(this);
+        _softI2c = new RpSoftI2c(this);
         Timer = new RpTimer(this);
         Uarts = [new RpUart(this, 0), new RpUart(this, 1)];
         Spis = [new RpSpi(this, 0), new RpSpi(this, 1)];
@@ -144,6 +145,8 @@ public sealed partial class Rp2040Chip : IArmBus
     public RpGpio Gpio { get; }
 
     public RpPads Pads { get; }
+
+    private readonly RpSoftI2c _softI2c;
 
     public RpTimer Timer { get; }
 

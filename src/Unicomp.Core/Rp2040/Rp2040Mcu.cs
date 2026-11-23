@@ -89,6 +89,8 @@ public sealed class Rp2040Mcu : IMcuEngine, IRp2040Host
     {
         // Una línea de 1-Wire la lleva el micro con las llamadas (como en el AVR): lo que el MNA vio llega una corrida tarde.
         if (gpio < 128 && ((_oneWire >> gpio) & UInt128.One) != 0) return true;
+        // Lo mismo el I²C por software sobre los pines de un I²C: su nivel lo lleva el decodificador.
+        if (gpio < 32 && (_chip.Gpio.SoftI2cPins >> gpio & 1) != 0) return true;
         At(t, () => _chip.Gpio.Input(gpio, level));
         return true;
     }
