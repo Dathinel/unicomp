@@ -27,6 +27,8 @@ internal sealed partial class MainWindow
     private readonly ShortcutRouter _router = new(ShortcutCatalog.CreateRegistry());
     private readonly ShortcutStore _shortcutStore = new(ShortcutStore.DefaultPath);
 
+    private KeyboardShortcutHost? _keyboard;
+
     private ShortcutRegistry Shortcuts => _router.Registry;
 
     private void SetUpShortcuts()
@@ -44,7 +46,7 @@ internal sealed partial class MainWindow
         Shortcuts.Changed += (_, _) => SaveShortcuts();
         // Antes que los atajos: Esc deja un cuadro del inspector como estaba o cierra la página abierta; un dígito con el foco en el
         // lienzo y una pieza seleccionada abre el campo Valor del inspector con ese dígito (diseno.md §3.4; así 7 no es Cenital).
-        _ = new KeyboardShortcutHost(Root, _router, chord =>
+        _keyboard = new KeyboardShortcutHost(Root, _router, chord =>
         {
             if (chord.Key == EscapeKey && Inspector.CancelEditing())
             {
@@ -265,7 +267,7 @@ internal sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Notify(NotificationSeverity.Error, "No se pudieron guardar los atajos", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudieron guardar los atajos", Services.Notifications.ErrorText.Of(ex));
         }
     }
 

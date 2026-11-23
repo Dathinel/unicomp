@@ -389,7 +389,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         if (CameraUrlBox.Text.Length == 0) return;
         var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
         data.SetText(CameraUrlBox.Text);
-        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+        Shell.SystemAccess.SetClipboard(data);
         _services?.Shell.Hint("Dirección de la cámara copiada.");
     }
 

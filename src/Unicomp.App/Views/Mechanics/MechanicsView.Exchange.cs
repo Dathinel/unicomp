@@ -51,7 +51,7 @@ internal sealed partial class MechanicsView
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or System.Xml.XmlException or ArgumentException or UnauthorizedAccessException)
         {
-            return $"No se pudo importar {Path.GetFileName(path)}: {ex.Message}";
+            return $"No se pudo importar {Path.GetFileName(path)}: {Services.Notifications.ErrorText.Of(ex)}";
         }
     }
 
@@ -72,7 +72,7 @@ internal sealed partial class MechanicsView
         catch (Exception ex) when (ex is KernelException or IOException or UnauthorizedAccessException)
         {
             string detail = ex is KernelException { Detail.Length: > 0 } k ? $" ({k.Detail})" : "";
-            return $"No se pudo importar {Path.GetFileName(path)}: {ex.Message}{detail}";
+            return $"No se pudo importar {Path.GetFileName(path)}: {Services.Notifications.ErrorText.Of(ex)}{detail}";
         }
     }
 
@@ -95,7 +95,7 @@ internal sealed partial class MechanicsView
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or System.ComponentModel.Win32Exception)
         {
-            return $"No se pudo importar {Path.GetFileName(path)}: {ex.Message}";
+            return $"No se pudo importar {Path.GetFileName(path)}: {Services.Notifications.ErrorText.Of(ex)}";
         }
     }
 
@@ -142,7 +142,7 @@ internal sealed partial class MechanicsView
         }
         catch (Exception ex) when (ex is KernelException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            return $"No se pudo exportar {Path.GetFileName(path)}: {ex.Message}";
+            return $"No se pudo exportar {Path.GetFileName(path)}: {Services.Notifications.ErrorText.Of(ex)}";
         }
         finally
         {
@@ -179,7 +179,7 @@ internal sealed partial class MechanicsView
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return $"No se pudo exportar {Path.GetFileName(path)}: {ex.Message}";
+            return $"No se pudo exportar {Path.GetFileName(path)}: {Services.Notifications.ErrorText.Of(ex)}";
         }
     }
 

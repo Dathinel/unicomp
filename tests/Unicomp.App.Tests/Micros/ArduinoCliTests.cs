@@ -389,4 +389,21 @@ public sealed class ArduinoCliTests : IDisposable
         Assert.Equal(1.0, ArduinoCli.Percent("Writing at 0x000f0000... (100 %)"));
         Assert.Null(ArduinoCli.Percent("Connecting...."));
     }
+
+    /// <summary>
+    /// Modo caos: con <c>ARDUINO_BUILD_CACHE_PATH</c> (la caché de la corrida) arduino-cli compila allí, pero Unicomp buscaba la imagen y
+    /// dejaba el cerrojo en <c>%LOCALAPPDATA%</c>: rastro fuera de la carpeta del caos y una imagen que nunca encontraba.
+    /// </summary>
+    [Fact]
+    public void La_cache_y_los_cerrojos_siguen_a_ARDUINO_BUILD_CACHE_PATH()
+    {
+        string cache = Path.Combine(Path.GetTempPath(), "unicomp-caos", "7", "arduino");
+        Func<string, string?> env = name => name == "ARDUINO_BUILD_CACHE_PATH" ? cache : null;
+        Assert.Equal(cache, ArduinoCli.ArduinoCache(env));
+        string build = ArduinoCli.IdeBuildFolder(ArduinoCli.ArduinoCache(env), @"D:\x\sketch");
+        Assert.StartsWith(cache + Path.DirectorySeparatorChar, ArduinoCli.CompileLockFile(build, env), StringComparison.OrdinalIgnoreCase);
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        Assert.Equal(Path.Combine(local, "arduino"), ArduinoCli.ArduinoCache(_ => null));
+        Assert.StartsWith(Path.Combine(local, "Unicomp", "cerrojos"), ArduinoCli.CompileLockFile(build, _ => null), StringComparison.OrdinalIgnoreCase);
+    }
 }

@@ -1,0 +1,99 @@
+# Modo caos
+
+La prueba de fuego 4 (`hoja-de-ruta.md`): una persona errática con la app real, de fondo (la ventana no se ve), hasta que algo
+cierre, cuelgue o estropee Unicomp. Es el modo caos de Rodaje (`Rodaje\docs\caos.md`) con la base de la autoprueba: el exe AOT
+publicado, la ventana fuera de pantalla y los datos aislados.
+
+## Cómo se lanza
+
+```powershell
+# Varias semillas seguidas sobre la estación, con resumen (publica antes si src\ cambió)
+powershell -NoProfile -ExecutionPolicy Bypass -File build\caos.ps1 -Desde 1 -Hasta 3 -Minutos 10
+# Otra semilla u otro proyecto (siempre se trabaja sobre una copia)
+powershell -NoProfile -ExecutionPolicy Bypass -File build\caos.ps1 -Semillas 7 -Minutos 2 -Proyecto guias\monedas-mecanica.unicomp -SinPublicar
+# El exe a mano (exige UNICOMP_DATOS: la carpeta de la corrida)
+dist\Unicomp\Unicomp.exe --caos 7 10 --proyecto estacion
+```
+
+`--proyecto estacion` arma la estación de su guía (`guias\estacion-meteorologica.json`) con una copia del sketch del entorno
+(`UNICOMP_ESTACION_FIRMWARE` o `.entorno\estacion\estacion_meteo`) en su ESP32 y la guarda en la carpeta de la corrida. Con una
+ruta (`.unicomp` o `.unicompdir`) se copia allí antes de abrirla: el original no se toca nunca.
+
+Las corridas largas (3 × 60 min por proyecto de prueba) se hacen tras cada unión, no en cada tanda.
+
+## Qué hace
+
+`MainWindow.Chaos.cs` elige con `Random(semilla)` y pesos de persona real; cada paso va a `caos.log` con su número antes de
+ejecutarse (`n<TAB>acción`) y su detalle (`n<TAB>  …`), escrito hasta el disco:
+
+| Peso | Acción | Por dónde |
+|---|---|---|
+| 20 | Un control a la vista o en el menú o diálogo abierto: botones, conmutadores, desplegables (abre y elige al azar), deslizadores, campos con valores absurdos (`NaN`, `1e9`, `-1`, texto, 400 nueves, emojis, rutas) | `AutomationPeer` (Invoke, Toggle, ExpandCollapse, SelectionItem) |
+| 14 | Una tecla: la de una acción registrada o una al azar con modificadores | `KeyboardShortcutHost.Press` (el camino de `PreviewKeyDown`) |
+| 12 | Una acción del catálogo de atajos (los 228 ids de `ShortcutCatalog`) | `ShortcutRouter.Invoke` (lo que hacen menús y botones) |
+| 7 / 5 | Clic, arrastre o clic derecho en el 3D y en el esquema, también fuera del visor | `Assembly3DView.ChaosDrag`, `SchematicView.ChaosDrag` (lo mismo que los manejadores del ratón) |
+| 6 | Una pieza del catálogo y un clic donde caiga | `OnCatalogPicked`, lo mismo que el clic en el catálogo |
+| 6 | Abrir una página (Preferencias, Atajos, Informe, Planos, Equipo, Ficha…) y tocar muchos de sus controles | |
+| 5 / 5 / 5 | Deshacer y rehacer en ráfagas de hasta 50; simular, pausar, paso, reiniciar, velocidades e instrumentos; archivo (guardar, guardar como, abrir, nuevo, cerrar, importar, guía, señal) | |
+| 4 / 4 | Vistas y pestañas (Montaje, Esquema, Dividido, Mecánica, Código, Boceto, Pieza, Planos, banco, línea de tiempo, paneles); editar el código con trozos absurdos | `CodeEditor.ChaosType` (el camino de la tecla) |
+| 3 × 4 | Compilar y cargar; animaciones y tomas; exportar (PNG, SVG, CSV, STEP, OBJ, Word, informe, planos); cerrar a medias (Esc, ocultar un diálogo, cerrar un emergente) | |
+| 2 × 5 | Depurar (empezar, pasos, puntos, parar); cancelar a mitad (lanza algo con barra y pulsa Cancelar a destiempo); matar un proceso hijo (QEMU, Renode, gdb, arduino-cli, clangd, OpenSCAD, servidores de lenguaje); tamaño de la ventana; esperar | `ProcessTree` (solo los descendientes de la app) |
+
+Al terminar: la comprobación pesada, una ráfaga de 30 deshacer/rehacer, a veces Ctrl+S justo antes, la lista de procesos hijos
+(«hijos al cerrar») y Archivo › Salir contestando «No guardar» o «Guardar» como una persona. `Program.Main` y el cierre de la
+ventana anotan sus etapas (`cierre<TAB>…`).
+
+## Invariantes
+
+Tras cada paso (y cada 25, los caros). Cada fallo va a `caos.log` con su etiqueta y la app sale con 2:
+
+| Etiqueta | Qué se comprueba |
+|---|---|
+| `EXCEPCIÓN`, `INESPERADO` | Una acción lanzó, o la app informó de un error que nadie esperaba (`App.UnexpectedReported`: excepción sin manejar, continuación de la interfaz, tarea de `UiTask`) |
+| `CUELGUE`, `ATASCADO` | El hilo de la interfaz no atiende en 10 s, o un paso no termina en 90 s aunque la interfaz atienda: el vigilante anota, deja `fallos\cuelgue-paso-N.dmp` y termina el proceso |
+| `DESHACER`, `REHACER` | Deshacerlo todo devuelve exactamente el montaje del principio (desde que se abrió o creó) y rehacerlo todo, el de antes; se compara el `montaje.json` canónico sin la guía abierta ni su paso (no son ediciones), con su huella y el primer sitio donde difiere |
+| `GUARDAR` | Lo que se acaba de guardar, leído del disco, es lo que hay delante |
+| `ILEGIBLE` | Todo proyecto que escribió la app en la carpeta de la corrida se puede leer |
+| `MEMORIA`, `HIJOS` | Memoria privada por debajo de 6 GB y como mucho 24 procesos hijos |
+| `INGLÉS` | Cada aviso del InfoBar dice la causa en español (`ChaosChecks.LooksEnglish`: una frase típica de .NET o de Windows, o dos palabras inglesas fuera de lo citado y las rutas) |
+| `CIERRE`, `PREPARAR` | La ventana se cerró antes de tiempo; no se pudo preparar el proyecto |
+
+`caos.ps1` añade: el proceso terminó a tiempo y con 0, ningún proceso hijo quedó huérfano (los de «hijos al cerrar» y los que
+tienen al exe por padre; se matan y se cuenta el fallo), nada escrito con ruta relativa (la carpeta de trabajo del proceso), nada
+dejado en su `TEMP` al cerrar bien, ni `unicomp-error.txt`.
+
+## Corpus hostil
+
+`ChaosCorpus.Generate` lo saca del proyecto de partida y de la semilla: `vacio`, `texto`, `danado` (bytes al azar), `truncado`,
+`json-cortado`, `version-futura`, `version-vieja` (v2, sin mecánica ni animación), `json-null`, `piezas-desconocidas`,
+`cientos-de-piezas` (300), `enorme` (1500 piezas y 2 MB de notas), `faltan-archivos` (mallas y firmware fuera del zip),
+`proyecto en carpeta.unicompdir` y `carpeta sin archivos.unicompdir`; el proyecto en una ruta de más de 260 caracteres con tildes,
+espacios y emojis; y para los demás diálogos de abrir, un STEP cortado, STL roto y uno bueno, OBJ vacío, `.scad`, WAV roto, señales
+buena y vacía, guía rota y un `.py`. Los diálogos de abrir eligen de ahí (a veces un archivo del tipo equivocado o cancelan);
+los de guardar, `salidas\` o la carpeta larga, a veces encima de algo ya guardado.
+
+## Sin rastro
+
+Cada semilla trabaja en `%TEMP%\unicomp-caos\<semilla>`: `UNICOMP_DATOS` (ajustes, autoguardado, informes, `caos.log`, la copia
+del proyecto, el corpus y lo guardado), `TEMP`/`TMP`, la caché de compilación de arduino-cli (`ARDUINO_BUILD_CACHE_PATH`) y la
+carpeta de trabajo; se borra al terminar. En el modo caos `SystemAccess.Sandbox` hace que el portapapeles sea uno propio y que lo
+que se abriría (navegador, explorador, el informe, la guía de usuario) solo se anote; el micrófono del PC no se abre, el sonido
+queda apagado y no se tocan la placa real por USB, los gestores de placas y bibliotecas (descargan), las actualizaciones ni la sala.
+Sin red: `HTTP(S)_PROXY` a un puerto cerrado. `caos.ps1` compara antes y después `%LOCALAPPDATA%\Unicomp`, Documentos, Escritorio,
+la caché de arduino-cli (`%LOCALAPPDATA%\arduino\sketches`), lo de Unicomp en `%TEMP%` y las claves de Unicomp en HKCU, y falla si
+quedó algo (puede ser de otra tanda que corre a la vez: se revisa a mano).
+
+## Reproducir una semilla
+
+Repetir una semilla da las mismas elecciones y el mismo corpus, pero el estado depende del tiempo (cuadros, compilación, tareas
+de fondo). Para reducir un fallo:
+
+1. `build\caos.ps1 -Semillas N -Minutos M -SinPublicar` guarda en `-Resultados` el `caos.log`, `fallos\` y el minivolcado.
+2. Se lee `caos.log` hasta el paso que cayó (`n<TAB>ETIQUETA<TAB>…`) y los anteriores que tocan lo mismo.
+3. Se escribe la prueba con esa secuencia contra la lógica sin WinUI (`tests\Unicomp.App.Tests\Chaos\` y las del módulo que falló),
+   se ve fallar, se arregla y la semilla queda anotada en la tabla de abajo.
+
+## Lo que encontró
+
+| Ronda | Semillas | Síntoma | Causa | Arreglo |
+|---|---|---|---|---|
