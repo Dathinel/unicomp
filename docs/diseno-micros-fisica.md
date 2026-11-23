@@ -2367,6 +2367,29 @@ Una segunda pasada de otro modelo queda pendiente (la Cuadrilla sin cuota).
 
 **Cierre de la cuarta tanda (23-nov):** `main` (a93e105) unida; `dotnet build Unicomp.slnx -warnaserror` sin advertencias; suite de Core 3055 superadas y 1 omitida a propósito; suite de la App 571 superadas y 1 omitida (la placa real de MicroPython); `buildpp.ps1 -Autoprueba` en verde con todas sus líneas («avr: … A0 = 1.599 V → 327 en 30 líneas; LED de D13 cambió 5 veces cada 0,5 s; ×7.29 del tiempo real con el MNA», «avr-depurador: … parado en loop (autoprueba_avr.ino:5) … un paso a la línea 6 con lecturas = 3»).
 
+### F9, quinta tanda (23-nov): el reposo, de una vez
+
+**Cambio de diseño.** Tres revisiones seguidas abrían casos nuevos del reposo porque cada periférico se congelaba a su manera (`Next` a `MaxValue` y un `_heldNext` guardado; el temporizador con su propio `_frozen`), y la lista de qué se congelaba la escribía el chip a mano. Ahora hay **un solo punto**:
+
+- `AvrChip` (al dormir y al despertar, por `SleepChanged`) recorre **todos** los periféricos del bucle (`AvrCore.Peripherals`) y para los que la tabla 9-1 del 328P (11-1 del 2560) no deja correr en ese modo: `Runs(p, SM)` = Idle todo; ADC Noise Reduction el ADC y la EEPROM (clkADC y el reloj principal siguen); Power-down, Power-save, Standby y Extended Standby nada con reloj; los puertos (INT, PCINT) siempre, porque no tienen reloj. Un periférico nuevo queda cubierto sin tocar la lista. Un reset dormido despierta antes todos los relojes.
+- `AvrPeripheral.Freeze`/`Thaw` no tocan el estado: la CPU simplemente **no atiende** a un periférico parado (`Reschedule` y `Events` lo saltan), su `Next` sigue siendo el suyo (quien pregunte si está ocupado lo ve ocupado), y al volver todo lo que tenía en ciclos se corre lo que estuvo parado (`Next` en la base y `Shift` en cada uno: fin de trama y lo que estaba entrando de la USART, la ventana de EEMPE, `_sampleAt`/`_end` del ADC, `_base` y la fase del preescalador del temporizador). Mientras está parado, el temporizador no corre aunque lo lean.
+
+**Quinta revisión de lectura (Devin, `devin-ucrevf9e`, 3 medias y 6 bajas).** Pruebas en `AvrRevision5Tests`, **vistas fallar** las 8 antes del arreglo (la del temporizador leído, tras ajustar los ciclos para que el error no cayera en el mismo tic):
+
+| # | Hallazgo | Qué se hizo |
+|---|---|---|
+| media | La TWI no se congelaba: un START en vuelo acababa dormido y su TWINT despertaba en Power-down | la TWI (y el SPI, de la misma familia) están en el punto único: con clkI/O parado no avanzan. *Shortcut*: la detección de dirección como esclava (lo único que despierta) no está emulada |
+| media | Un reset dormido dejaba USART, ADC y EEPROM parados para siempre | `AvrChip.Reset` despierta todos los relojes antes de reiniciar |
+| media | En ADC Noise Reduction no arrancaba la conversión | la hoja, «ADC Noise Reduction Mode»: «If the ADC is enabled, a conversion starts automatically when this mode is entered» → `AvrAdc.StartOnNoiseReduction`; con ADIE, su fin despierta |
+| baja | Leer el temporizador congelado movía su base y rompía la fase | parado, `Sync` y `Ticks` no hacen nada |
+| baja | La ventana EEMPE→EEPE corría dormida | `AvrEeprom.Shift` corre `_masterUntil` |
+| baja | gdb escribía SPSR pero la leía 0 | `AvrCore.MapPeek`/`PeekIo`: SPSR, SPDR y las UDR se leen sin efectos desde el depurador (la UDR enseña la cabeza de la FIFO) |
+| baja | Lo recibido dormido llegaba en ráfaga y desbordaba la FIFO | con clkI/O parado el receptor no muestrea: lo que llega dormido se pierde (cuenta en `Dropped`), sin DOR; lo que estaba entrando al parar sigue al volver. Sustituye al *shortcut* de la cuarta tanda |
+| baja | 1-Wire: un pin que era salida y pasa a entrada sin ranura seguía con el nivel viejo | al soltarse sin una bajada antes, lee 1 (sin llamar al mundo) |
+| baja | `_skew` se acumula con CS = 0 | **no es un defecto**: el preescalador es libre e independiente del CS (hoja del 328P, «Timer/Counter0 and Timer/Counter1 Prescalers»: «The prescaler is free running, i.e., operates independently of the Clock Select logic of the Timer/Counter») y para con clkI/O; un temporizador arrancado después de dormir debe ver la fase corrida. Queda documentado en `AvrTimer._skew` |
+
+**Cierre de la quinta tanda (23-nov):** `main` (244bcd6, con F10) unida; `dotnet build Unicomp.slnx -warnaserror` sin advertencias; suite de Core 3109 superadas y 1 omitida a propósito; suite de la App 575 superadas y 1 omitida (la placa real de MicroPython); `buildpp.ps1 -Autoprueba` en verde con todas sus líneas, también las de F10 («avr: … A0 = 1.599 V → 327 en 30 líneas; LED de D13 cambió 5 veces cada 0,5 s; ×7.32 del tiempo real con el MNA», «avr-depurador: … parado en loop (autoprueba_avr.ino:5) … un paso a la línea 6»). La primera autoprueba falló porque la copia de `distiblioteca` de este worktree no tenía las placas Pico de F10; se copió la de `uc-f10` (la misma más `Placa_Pico` y `Placa_Pico_W`).
+
 ## Resultado de F10 (RP2040): hecha el 23-nov en `ronda/f10`
 
 Las decisiones del diseño se tomaron sin preguntar; las desviaciones van abajo con su motivo. **Sin rp2040js** (no estaba autorizado descargarlo): el oráculo es la hoja de datos del RP2040 (citada por sección en cada clase de `Unicomp.Core.Rp2040`) y lo que el programa dice que tiene que salir, como hizo F9 con simavr.

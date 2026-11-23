@@ -76,5 +76,7 @@ public sealed class AvrEeprom : AvrPeripheral
         Irq();
     }
 
+    protected override void Shift(ulong by) => _masterUntil += by;
+
     private void Irq() => Core.SetIrq(_vector, (_eecr & 0x08) != 0 && (_eecr & 0x02) == 0);
 }

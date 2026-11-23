@@ -29,6 +29,7 @@ public sealed class AvrUsart : AvrPeripheral
     {
         (_s, _pins, _tx) = (spec, pins, tx);
         core.MapIo(spec.Udr, _ => ReadData(), (_, v) => WriteData(v));
+        core.MapPeek(spec.Udr, () => _fifo.TryPeek(out byte head) ? head : (byte)0);
         core.MapIo(spec.Ucsra, _ => _a, (_, v) => { _a = (byte)((_a & ~0x03 & ~(v & 0x40)) | (v & 0x03)); Irqs(); });
         core.MapIo(spec.Ucsrb, _ => _b, (_, v) => WriteControl(v));
         core.MapIo(spec.Ucsrc, _ => _c, (_, v) =>
@@ -75,6 +76,12 @@ public sealed class AvrUsart : AvrPeripheral
     /// <summary>Bytes que llegan del mundo: el primero empieza en <paramref name="cycle"/> y cada uno ocupa una trama.</summary>
     public void Receive(ulong cycle, ReadOnlySpan<byte> bytes)
     {
+        // Con clkI/O parado (dormido) el receptor no muestrea: esos bytes no llegan (sin DOR).
+        if (Frozen)
+        {
+            Dropped += bytes.Length;
+            return;
+        }
         ulong at = Math.Max(cycle, _incoming.Count > 0 ? _lastIncoming : 0);
         foreach (byte b in bytes)
         {
@@ -150,6 +157,14 @@ public sealed class AvrUsart : AvrPeripheral
     protected override void Shift(ulong by)
     {
         if (_txEnd != ulong.MaxValue) _txEnd += by;
+        // Lo que estaba entrando al parar sigue entrando al volver.
+        int n = _incoming.Count;
+        for (int i = 0; i < n; i++)
+        {
+            var (done, value) = _incoming.Dequeue();
+            _incoming.Enqueue((done + by, value));
+        }
+        if (n > 0) _lastIncoming += by;
     }
 
     private void Plan()

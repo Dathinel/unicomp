@@ -306,9 +306,14 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
 
     private void Release(ulong cycle, int gpio)
     {
-        if (gpio >= 128 || ((_oneWire >> gpio) & UInt128.One) == 0 || !_lowSince.Remove(gpio, out ulong since)) return;
-        ulong lowNs = AvrChip.CyclesToNs(cycle) - AvrChip.CyclesToNs(since);
-        uint r = Call1W(cycle, gpio, 1, (uint)Math.Min(lowNs, uint.MaxValue));
+        if (gpio >= 128 || ((_oneWire >> gpio) & UInt128.One) == 0) return;
+        uint r = 0;
+        // Sin una bajada del maestro antes (el pin era salida al pasar a 1-Wire) no hay ranura: solo suelta la línea.
+        if (_lowSince.Remove(gpio, out ulong since))
+        {
+            ulong lowNs = AvrChip.CyclesToNs(cycle) - AvrChip.CyclesToNs(since);
+            r = Call1W(cycle, gpio, 1, (uint)Math.Min(lowNs, uint.MaxValue));
+        }
         if ((r & 1) != 0) Hold(gpio, cycle, r);
         // Sin respuesta, la línea sube por su pull-up en el acto (el mundo lo diría una corrida tarde).
         else if (!_oneWireHold.TryGetValue(gpio, out ulong end) || end <= cycle) _chip.Ports.Input(cycle, gpio, true);

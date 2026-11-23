@@ -17,39 +17,44 @@ public abstract class AvrPeripheral(AvrCore core)
     /// <summary>Cambió la configuración: <see cref="Next"/> puede ser otro.</summary>
     protected void Reschedule(ulong next)
     {
-        if (_frozenAt != ulong.MaxValue)
-        {
-            _heldNext = next;
-            return;
-        }
         Next = next;
         Core.Reschedule();
     }
 
-    private ulong _frozenAt = ulong.MaxValue, _heldNext;
+    private ulong _frozenAt;
 
     /// <summary>
-    /// Su reloj se para (el micro duerme en un modo que lo apaga): lo que tenía programado espera y, al volver, llega tan tarde como
-    /// estuvo parado (<see cref="Shift"/> corre los demás instantes que guarde).
+    /// Su reloj está parado (el micro duerme en un modo que lo apaga, <see cref="AvrChip"/>): la CPU no lo atiende, pero su estado y su
+    /// <see cref="Next"/> siguen como estaban (quien pregunte si está ocupado lo ve ocupado). Lo que pase mientras, cuenta en el tiempo
+    /// del periférico, que no avanza.
     /// </summary>
-    public virtual void Freeze()
+    public bool Frozen { get; private set; }
+
+    public void Freeze()
     {
-        if (_frozenAt != ulong.MaxValue) return;
-        (_frozenAt, _heldNext) = (Core.Cycle, Next);
-        Next = ulong.MaxValue;
+        if (Frozen) return;
+        BeforeFreeze();
+        (Frozen, _frozenAt) = (true, Core.Cycle);
         Core.Reschedule();
     }
 
-    public virtual void Thaw()
+    /// <summary>El reloj vuelve: todo lo que tenía en ciclos (su próximo evento y lo de <see cref="Shift"/>) llega tan tarde como estuvo parado.</summary>
+    public void Thaw()
     {
-        if (_frozenAt == ulong.MaxValue) return;
+        if (!Frozen) return;
         ulong by = Core.Cycle - _frozenAt;
-        _frozenAt = ulong.MaxValue;
+        Frozen = false;
+        if (Next != ulong.MaxValue) Next += by;
         Shift(by);
-        Reschedule(_heldNext == ulong.MaxValue ? ulong.MaxValue : _heldNext + by);
+        Core.Reschedule();
     }
 
-    /// <summary>Corre <paramref name="by"/> ciclos los instantes propios (fin de trama, de conversión…) tras estar parado.</summary>
+    /// <summary>Lo que hay que poner al día justo antes de parar (la cuenta de un temporizador).</summary>
+    protected virtual void BeforeFreeze()
+    {
+    }
+
+    /// <summary>Corre <paramref name="by"/> ciclos los instantes propios (fin de trama, ventana de EEMPE, fase del preescalador…).</summary>
     protected virtual void Shift(ulong by)
     {
     }
@@ -178,6 +183,17 @@ public sealed partial class AvrCore
         Reschedule();
     }
 
+    /// <summary>Los periféricos unidos al bucle (el chip para sus relojes al dormir).</summary>
+    public IReadOnlyList<AvrPeripheral> Peripherals => _peripherals;
+
+    private readonly Dictionary<int, Func<byte>> _peeks = [];
+
+    /// <summary>Cómo se ve un registro cuya lectura tiene efectos sin tenerlos (el depurador): SPSR, SPDR, UDRn.</summary>
+    public void MapPeek(int address, Func<byte> peek) => _peeks[address] = peek;
+
+    /// <summary>Un registro de E/S tal como está, sin los efectos de leerlo.</summary>
+    public byte PeekIo(int a) => _peeks.TryGetValue(a, out var p) ? p() : Peek(a);
+
     /// <summary>Un registro de E/S (dirección del espacio de datos) con lectura o escritura propias.</summary>
     public void MapIo(int address, Func<int, byte>? read, Action<int, byte>? write, bool writeOneSemantics = false)
     {
@@ -205,7 +221,7 @@ public sealed partial class AvrCore
     public void Reschedule()
     {
         ulong n = ulong.MaxValue;
-        foreach (var p in _peripherals) if (p.Next < n) n = p.Next;
+        foreach (var p in _peripherals) if (p.Next < n && !p.Frozen) n = p.Next;
         if (n < _nextEvent) _attention = true;
         _nextEvent = n;
     }
@@ -368,7 +384,7 @@ public sealed partial class AvrCore
         {
             ulong at = _nextEvent;
             foreach (var p in _peripherals)
-                if (p.Next <= at) p.OnEvent(p.Next);
+                if (p.Next <= at && !p.Frozen) p.OnEvent(p.Next);
             Reschedule();
             if (_nextEvent == at) break;
         }
