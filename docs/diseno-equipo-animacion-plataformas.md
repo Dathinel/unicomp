@@ -693,7 +693,7 @@ Las pruebas de M3, B13, B14 y de los servos, pantallas y avisos usan el formato 
 - E2: entre dos versiones de la estación de Sensores con **7 cambios sembrados**, el comparador da **exactamente esas 7 líneas** (`CollabTests.Diff_between_two_versions_of_the_station_lists_exactly_the_seven_seeded_changes`) y 0 sin cambios; **la vista los colorea**: la autoprueba pinta en el exe la pieza cambiada en ámbar en el 3D y la enmarca en el esquema.
 - E1: comentar un pin de NTC1 lo ve en Montaje y Esquema, renombrarla lo sigue y borrarla deja el hilo **sin ancla con su texto** (`Comment_on_a_pin_shows_in_assembly_and_schematic_and_survives_deleting_the_part`); la autoprueba lo repite en el exe y pinta la chincheta en el 3D y en el esquema. El paso con ratón está escrito en `pruebas-a-mano.md` (E1-1 a E2-8) y **no se ha hecho**.
 - Autoprueba (línea `equipo`): lo anterior más dos versiones con los 3 cambios sembrados, devolver R1 como un paso de deshacer, restaurar una operación del CAD sin tocar otra, el candado que deja al segundo en solo lectura y el anexo con el hilo resuelto.
-- **Pruebas:** **Core: 2939 casos** en la corrida completa (22-nov, 2 núcleos, tras unir `main`): **2938 superadas y 1 omitida a propósito, 0 fallos**; de ellas, 30 de `CollabTests` y 11 de `CollabReviewTests`. **App: 569 casos**: 567 superadas, 1 omitida y 1 caída que era la guía de atajos sin regenerar (la capa nueva); regenerada, pasa. Autoprueba: `buildpp.ps1 -Autoprueba` correcta (22-nov, exe AOT de 43,3 MB): la línea `equipo` pinta en el exe la chincheta y el ámbar de S1 en el 3D y en el esquema.
+- **Pruebas:** con `build\probar.ps1` tras unir `main` (dc33678, A2 y F9) y la segunda revisión: **Core 3028 casos, 3027 superadas y 1 omitida a propósito; App 572, 571 y 1 omitida; 0 fallos.** De Core, 30 de `CollabTests`, 11 de `CollabReviewTests` y 12 de `CollabReviewTests2`. La primera corrida tras el arreglo de N1 tumbó 6 pruebas de guías (`GuideSessionTests`, `StudentGuideTests`, `AuditRegresionTests`): cerrar la guía al cambiar de montaje borraba la del archivo antes de que `Load` la leyera; ahora solo abrir una guía la escribe en el montaje, y pasan. Autoprueba: `build\app.ps1 -Autoprueba` correcta (22-nov, tras copiar a `dist\biblioteca` la biblioteca con las placas AVR de F9: con la de antes la línea de F9 caía por falta de `Placa_Uno_R3`, no por E1/E2); la línea `equipo` repinta la chincheta y el ámbar en el 3D y el esquema.
 
 #### Revisión ucreve1 de E1 y E2 (Devin, 22-nov)
 
@@ -723,6 +723,29 @@ Revisión de lectura de Devin sobre `ronda/e1`: 1 hallazgo alto, 7 medios y 13 b
 | B12 | El ancla de un paso de guía nunca se perdía | Sí | Lleva la ruta de la guía; con otra guía, sin ancla |
 | B13 | Movimientos de micras decían «0 mm», el diff de código sin tope, versión futura sin aviso | Sí | «menos de 0,1 mm», tope de 2000 filas, error claro con una versión más nueva |
 
+#### Segunda revisión ucreve1b (Devin, 22-nov, tras la primera tanda de arreglos)
+
+Devin dio por cerrados los 21 hallazgos de la primera (B12 a medias, M7 con resto) y encontró 14 nuevos (5 medios, 9 bajos). Las 12 pruebas de `CollabReviewTests2` se escribieron antes del arreglo y se vieron fallar (11 por el comportamiento; la de N8 porque el método no existía); con el arreglo pasan.
+
+| # | Hallazgo | ¿Real? | Arreglo |
+|---|---|---|---|
+| N1 (media) | El ancla de un paso de guía nacía «sin ancla» hasta guardar | Sí | `OpenGuide` pone la guía en el montaje y deshacer no la cambia (la guía no pasa por deshacer) |
+| N2 (media) | Dos instancias perdían respuestas o versiones; la solo lectura escribía versiones y restauraba | Sí | Cerrojo de archivo (`<archivo>.lock` abierto en exclusiva) en comentar y en guardar versión: 2×25 comentarios y 2×10 versiones a la vez no pierden ninguno; en solo lectura no se guardan versiones ni se restaura (comentar sí, como dice el aviso) |
+| N3 (media) | `.gitignore` sin `.unicomp-historial/` ni `equipo/` | En parte: el historial ya estaba en los proyectos nuevos, pero no en los viejos | El `.gitignore` que escribió Unicomp se completa al guardar (uno hecho a mano por el alumno no se toca) y deja fuera el historial, `equipo/abierto-por.json` y los cerrojos. **Rechazado** ignorar `equipo/` entero: `comentarios.json` es del grupo y Git es el medio recomendado para compartir (§8.5); los alias son lo único personal y se comparten por diseño (§8.8) |
+| N4 (media) | Un candado que no se puede escribir congelaba la interfaz ~0,7 s en cada repintado | Sí | El candado se escribe sin reintentos (falla en el acto) y una carpeta que falla se avisa una vez y la reintenta el latido cada 30 s |
+| N5 (media) y N14 | El latido resucitaba un candado borrado como «Sin alias» | Sí | Sin archivo, el latido no escribe; la ventana lo vuelve a tomar con su alias |
+| N6 | Los cables no se coloreaban al comparar | Sí | Entran en las marcas; el 3D tiñe el tubo y el esquema la línea (el cable quitado sale en la lista, no en fantasma) |
+| N7 | Piezas mecánicas y operaciones sin chincheta | Sí | Chincheta en Mecánica sobre la pieza (la operación, en la primera pieza que la usa) |
+| N8 | «Ir» a un cable lógico sin tendido no hacía nada | Sí | Lo elige en el esquema (`SchematicSession.SelectWire`) |
+| N9 | «Ir» a un paso de guía no saltaba al paso | Sí | Va al paso: atrás siempre; adelante solo por pasos cumplidos (la guía no deja saltar) y lo dice si no está abierto |
+| N10 | Guardar el proyecto seguía con temporal fijo y sin reintentos | Sí | `UnicompFolder.Write` usa la misma escritura atómica con temporal único y reintentos |
+| N11 | Un cable restaurado a un hueco que ya no existe volvía colgando | Sí | No vuelve |
+| N12 | El anexo HTML juntaba las líneas de la conversación | Sí | `<br>` en las celdas |
+| N13 | El foco de la chincheta no se soltaba | Sí | Se suelta al cambiar de filtro o de pestaña o al comentar |
+| B12 (resto) | Una malla importada que cambia con el mismo nombre no se listaba | Sí | «Soporte: cambia su malla» |
+
+Las pruebas de N2c, N4 (el aviso), N6 (el teñido), N7 (en Mecánica), N9 y N13 son de la ventana y no tienen prueba de Core propia; la autoprueba repinta la chincheta y el ámbar en el 3D y el esquema.
+
 Decisiones tomadas al hacerlas:
 
 - **Los comentarios no van en `montaje.json`** (el §8.1 ya los ponía en `equipo/`): no se deshacen con Ctrl+Z, restaurar no los pierde y el zip de entregar sale sin ellos. Por eso **comentarios, historial y candado solo existen en un proyecto en carpeta**; con un `.unicomp` el panel pide guardarlo como carpeta.
@@ -734,7 +757,9 @@ Decisiones tomadas al hacerlas:
 
 No entró (pendiente honesto):
 
-- **Chinchetas en el margen del código, en el árbol de operaciones y en el panel de animación**: esas anclas se comentan, se listan y tienen «Ir», pero no pintan marca en su vista.
+- **Chinchetas en el margen del código y en el panel de animación**: esas anclas se comentan, se listan y tienen «Ir», pero no pintan marca en su vista (las de piezas y operaciones salen en el 3D de Mecánica, no en el árbol).
+- **Un cable quitado** no se pinta en fantasma (su ruta habría que calcularla con el montaje de la versión); sale en la lista.
+- **Dos equipos por OneDrive** escribiendo el mismo segundo: el cerrojo de archivo ordena a dos instancias en el mismo equipo o red local; en una carpeta sincronizada entre equipos solo lo evita el candado (que avisa) y, si aun así chocan, el servicio crea su copia en conflicto (unirla es E3).
 - **Las piezas mecánicas quitadas** no se pintan en rojo fantasma (la escena de Mecánica solo tiene las mallas de lo de ahora); salen en la lista.
 - **Restaurar entero no deshace el código con Ctrl+Z**: el código de antes queda en la versión «Antes de restaurar».
 - Al restaurar, una malla importada con el mismo nombre en las dos versiones se queda con la de ahora (anotado en el código).

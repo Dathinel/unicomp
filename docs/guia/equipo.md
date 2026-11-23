@@ -10,16 +10,16 @@ Los comentarios y las versiones se firman con tu **alias** y tu color (Preferenc
 
 ## Una carpeta, una persona a la vez
 
-Al abrir un proyecto en carpeta, Unicomp deja `equipo/abierto-por.json` con tu alias y lo renueva cada 30 segundos. Si otra persona lo abre mientras tú lo tienes, su Unicomp le dice «Ana lo tiene abierto desde las 10:42» y lo abre **en solo lectura**: puede mirar y comentar, pero **Guardar** no escribe en la carpeta (Guardar como a otra carpeta sí). Cuando cierras, o si tu equipo deja de responder más de 90 segundos, la otra persona ya puede guardar y Unicomp se lo avisa.
+Al abrir un proyecto en carpeta, Unicomp deja `equipo/abierto-por.json` con tu alias y lo renueva cada 30 segundos. Si otra persona lo abre mientras tú lo tienes, su Unicomp le dice «Ana lo tiene abierto desde las 10:42» y lo abre **en solo lectura**: puede mirar y comentar, pero **Guardar** no escribe en la carpeta (Guardar como a otra carpeta sí), y tampoco se guardan versiones ni se restaura. Si Unicomp no puede escribir el candado (una carpeta sin permiso), lo avisa una vez y lo sigue intentando cada 30 segundos. Cuando cierras, o si tu equipo deja de responder más de 90 segundos, la otra persona ya puede guardar y Unicomp se lo avisa.
 
 ## Comentarios
 
 1. Elige lo que quieres comentar: una pieza, un pin, un cable (en Montaje o en Esquema), una pieza en Mecánica o una operación del árbol del CAD. Sin nada elegido, el comentario es del proyecto.
 2. En **Comentar en** sale lo elegido y, según la pestaña, también: la **línea del cursor** del programa (en Código, si el programa va dentro del montaje), el **paso de la guía** abierta, **el punto que mira la vista** del 3D y **la animación** de la pieza elegida (con el panel de animación abierto).
 3. Escribe y pulsa **Comentar**. Para avisar a alguien, escribe `@Alias` («@Ana María»): el panel le cuenta las menciones abiertas. Cuenta el alias más largo que encaja: «@Ana María» no es una mención a «Ana». No hay correos ni avisos fuera de Unicomp.
-4. Cada hilo tiene **Responder**, **Ir** (vuelve a la pestaña y a la cámara del 3D que había al escribirlo, y elige lo comentado: la pieza, el pin, la operación en su árbol, la línea del código, la guía o la animación) y **Resolver** (se oculta y queda en «Resueltos»; **Reabrir** lo devuelve).
+4. Cada hilo tiene **Responder**, **Ir** (vuelve a la pestaña y a la cámara del 3D que había al escribirlo, y elige lo comentado: la pieza, el pin, la operación en su árbol, la línea del código, el paso de la guía —si ya está abierto— o la animación; un cable sin tendido en el 3D se elige en el esquema) y **Resolver** (se oculta y queda en «Resueltos»; **Reabrir** lo devuelve).
 
-En el lienzo, cada objeto con hilos abiertos lleva una **chincheta** del color de quien escribió: en el 3D sobre la pieza, en medio del cable o en el punto; en el esquema junto al símbolo, con el número de hilos (un clic abre el hilo en el panel). Capas › Comentarios las oculta.
+En el lienzo, cada objeto con hilos abiertos lleva una **chincheta** del color de quien escribió: en el 3D sobre la pieza, en medio del cable o en el punto; en Mecánica sobre la pieza (los de una operación del CAD, sobre la pieza que la usa); en el esquema junto al símbolo, con el número de hilos (un clic abre el hilo en el panel). Capas › Comentarios las oculta.
 
 El filtro de arriba enseña los hilos **de esta vista** (lo eléctrico en Montaje y Esquema, las piezas en Mecánica, el código en Código), **todos los abiertos** o **los resueltos**. Los pasos de la guía salen en «Todos los abiertos».
 
@@ -33,7 +33,7 @@ En la sección **Historial**:
 
 - **Guardar versión** con un nombre («Antes de cambiar a ESP32-S3») y una nota opcional. Se guarda lo que tienes delante, aunque no hayas pulsado Guardar, con el código de los micros. Unicomp guarda además una versión automática al exportar a fabricación, a STEP u OBJ y al guardar el informe.
 - **Comparar con ahora** lista los cambios entre esa versión y lo de ahora, por objeto y en el idioma del montaje, con signo y color: añadido (verde, «+»), quitado (rojo, «−») o cambiado (ámbar, «~»): valor, modelo, nombre, redes que se unen, se separan, se forman o se deshacen, piezas movidas en el 3D (con los milímetros), cables con otra ruta, operaciones y cotas del CAD («Caja › Redondeo 1: radius 2 → 3»), su orden, el material, animaciones (destino, claves añadidas, quitadas, movidas en el tiempo, extrapolación, cámaras y marcadores) y el código («+2 −1 líneas»).
-- **En el lienzo**, con «Colorear en el lienzo», el 3D y el esquema pintan lo mismo: las piezas añadidas en verde, las cambiadas en ámbar y las quitadas en rojo fantasma donde estaban. El **deslizador** «Versión ◀ ▶ Ahora» lleva las piezas movidas de su sitio de la versión al de ahora. En Mecánica, las piezas cambiadas también se tiñen. «Cerrar la comparación» lo quita.
+- **En el lienzo**, con «Colorear en el lienzo», el 3D y el esquema pintan lo mismo: las piezas y los cables añadidos en verde, los cambiados en ámbar y las piezas quitadas en rojo fantasma donde estaban. El **deslizador** «Versión ◀ ▶ Ahora» lleva las piezas movidas de su sitio de la versión al de ahora. En Mecánica, las piezas cambiadas también se tiñen. «Cerrar la comparación» lo quita.
 - **Ver** en un archivo de código lo enseña **lado a lado**: la versión a la izquierda (lo quitado en rojo) y ahora a la derecha (lo puesto en verde).
 - **Restaurar ▾** en una versión: **todo el proyecto** o **solo una sección** (el circuito con su 3D y esquema, la mecánica, la animación o el código). Antes guarda lo de ahora como versión («Antes de restaurar la mecánica de la v3») y después deja otra con lo restaurado: nunca se borra nada. En el montaje, Ctrl+Z lo deshace; el código vuelve con la versión «Antes de restaurar».
 - En la lista de cambios, **Restaurar** junto a una línea devuelve solo ese objeto, en un paso de deshacer:
@@ -41,10 +41,11 @@ En la sección **Historial**:
   - una **operación del CAD** (un redondeo, una cota de su boceto) vuelve sola, sin tocar las demás ni el material; si se había quitado, vuelve tras la que la precedía;
   - un cambio de la pieza del CAD que no es de una operación (el material, sus variables, el orden) dice **«Restaurar la pieza entera…»** y lo pregunta antes.
 
-Las versiones son archivos `.unicomp` en `.unicomp-historial/` dentro de la carpeta, con su índice `versiones.json`. Guardar el proyecto no las toca y el `.gitignore` que escribe Unicomp las deja fuera de Git.
+Las versiones son archivos `.unicomp` en `.unicomp-historial/` dentro de la carpeta, con su índice `versiones.json`. Guardar el proyecto no las toca y el `.gitignore` que escribe Unicomp (también el de un proyecto de una versión anterior) las deja fuera de Git, igual que el candado; los comentarios sí van a Git, porque son del grupo.
 
 ## Lo que todavía no hay
 
-- Chinchetas en el margen del código, en el árbol de operaciones y en el panel de animación (los comentarios de esas anclas están en el panel y en «Ir»).
+- Chinchetas en el margen del código y en el panel de animación (los comentarios de esas anclas están en el panel y en «Ir»).
+- Un cable quitado no se pinta en fantasma; sale en la lista.
 - Las piezas mecánicas **quitadas** no se pintan en rojo fantasma (la escena de Mecánica solo tiene las mallas de lo de ahora); salen en la lista.
 - Ramas, unir versiones de dos personas y Git (E3), tareas y partes (E4) y trabajar a la vez por la sala (E5).
