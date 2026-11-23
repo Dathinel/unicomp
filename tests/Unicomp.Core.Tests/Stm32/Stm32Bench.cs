@@ -45,7 +45,8 @@ internal static class Stm32Bench
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        var args = new List<string> { "compile", "--jobs", "2", "--fqbn", fqbn, "--output-dir", Path.Combine(root, "out") };
+        psi.Environment["ARDUINO_BUILD_CACHE_PATH"] = Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "stm32", "cache");
+        var args = new List<string> { "compile", "--jobs", "2", "--fqbn", fqbn, "--build-path", Path.Combine(root, "build"), "--output-dir", Path.Combine(root, "out") };
         if (debug) args.Add("--optimize-for-debug");
         args.Add(sketch);
         foreach (string a in args) psi.ArgumentList.Add(a);

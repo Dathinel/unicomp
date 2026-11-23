@@ -125,7 +125,7 @@ public sealed class Stm32RevisionTests
                     byte[] hello = new byte[45];
                     hello[0] = (byte)'H';
                     BinaryPrimitives.WriteInt32LittleEndian(hello.AsSpan(1), 40);
-                    BinaryPrimitives.WriteInt32LittleEndian(hello.AsSpan(5), invalid == 2 ? 1 : 2);
+                    BinaryPrimitives.WriteInt32LittleEndian(hello.AsSpan(5), invalid == 2 ? RenodeMcu.BridgeVersion - 1 : RenodeMcu.BridgeVersion);
                     BinaryPrimitives.WriteInt32LittleEndian(hello.AsSpan(9), invalid == 1 ? 4 : 1);
                     if (invalid != 0) Convert.FromHexString(p.StartInfo.ArgumentList[^1].Split('"')[1]).CopyTo(hello, 13);
                     stranger.GetStream().Write(hello);

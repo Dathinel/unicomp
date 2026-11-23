@@ -26,6 +26,7 @@ Igual que un ESP32 o un Uno (guía [micros.md](micros.md)): «Programa…» o «
 - `analogRead(ATEMP)` funciona en ambas placas. En la Nucleo, a 12 bits y VDDA=3,3 V, devuelve **943** para el sensor fijo a 25 °C (0,76 V); la cuenta no es una temperatura en grados. El puente admite el canal 16 usado por el HAL del F401 con el sensor habilitado, además del 18 indicado en RM0368. La discrepancia y las fuentes están en «Revisión F11b» del diseño.
 - `analogWrite` y **Servo.h** van con los temporizadores (TIM1–TIM4; en la Nucleo también TIM5 y TIM9–TIM11): el MNA ve el PWM o los pulsos.
 - `attachInterrupt` (EXTI) funciona en cualquier pin, como en la placa.
+- **OneWire y DallasTemperature:** el DS18B20 se puede leer por GPIO. Conecta VDD a 3V3, GND a GND y DQ a PB12, con una resistencia de 4,7 kΩ entre DQ y 3V3. El ejemplo `f11_onewire_ds18b20` comprueba la primera presencia, descubre el sensor y escribe su temperatura por Serial; con la magnitud T predeterminada devuelve `25.0000` °C.
 
 ## Ejemplos
 
@@ -38,6 +39,7 @@ En `guias\firmware`:
 | `f11_wire_aht20` | Blue Pill | humedad y temperatura del AHT20 por `Wire` (PB7/PB6) |
 | `f11_servo` | Blue Pill | barrido de un servo en PA8 con `Servo.h` (544–2400 µs cada 20 ms) |
 | `f11_interrupcion` | Blue Pill | un pulsador en PA0 con `attachInterrupt` cuenta las pulsaciones y cambia el LED |
+| `f11_onewire_ds18b20` | Blue Pill | DS18B20 en PB12 con OneWire/DallasTemperature: presencia, descubrimiento y temperatura |
 
 ## Qué emula
 
@@ -45,7 +47,9 @@ En `guias\firmware`:
 - **GPIO** con sus modos, pull-ups y pull-downs, drenador abierto y funciones alternativas; **EXTI** con el AFIO (F1) o el SYSCFG (F4); **USART** (las tres del monitor); **temporizadores** con su PWM; **DMA**.
 - **I²C v1** (los dos del F103, los tres del F401) y **SPI v1** en maestro, y el **ADC** con conversiones por software: estos los escribe Unicomp (en el puente de Renode, `native\renode\unicomp_puente.cs`) para que hablen con los dispositivos y las tensiones del montaje. También el RCC del F103 (Renode no lo trae para esa familia).
 
-No emula: el USB de la Blue Pill ni el USB OTG del F401 (Serial va por la USART), el CAN, el RTC, el perro guardián, el DMA del ADC ni varios canales del ADC en secuencia, SPI e I²C como esclavos ni el 1-Wire por software. OneWire y DallasTemperature necesitan una respuesta sincronizada con las lecturas GPIO dentro de la corrida; reducir solo el cuanto de Renode no conecta ese camino. El sensor de temperatura del chip se fija a 25 °C; las referencias internas son 1,20 V (F103) y 1,21 V (F401).
+El **1-Wire por software** atiende cada bajada y liberación del maestro durante la corrida. Las lecturas GPIO ven la presencia y los bits del dispositivo según el tiempo virtual de ese acceso, sin esperar al final del paso ni reducir el cuanto. Admite la conmutación entre salida baja y entrada usada por OneWire y la liberación mediante salida alta, incluido drenador abierto. Esta vía se activa solo en los pines conectados a dispositivos 1-Wire del montaje. Las respuestas se resuelven al leer IDR; no generan interrupciones EXTI ni pulsos eléctricos del sensor en el MNA. La vía de llamadas representa una línea con pull-up ideal: la validación usa alimentación externa y resistencia de 4,7 kΩ; no modela el tiempo de subida RC ni acredita alimentación parásita.
+
+No emula: el USB de la Blue Pill ni el USB OTG del F401 (Serial va por la USART), el CAN, el RTC, el perro guardián, el DMA del ADC ni varios canales del ADC en secuencia, ni SPI e I²C como esclavos. El sensor de temperatura del chip se fija a 25 °C; las referencias internas son 1,20 V (F103) y 1,21 V (F401).
 
 El puente autentica cada arranque con un secreto nuevo y comprueba la versión y la familia. Si un cliente ajeno ocupa la conexión o el saludo no termina dentro del plazo, la placa informa del fallo y se termina Renode. El límite predeterminado de arranque es 90 s; la espera de terminación del proceso tiene un límite adicional de 5 s.
 
@@ -53,7 +57,7 @@ Los resets RCC, los remapeos de TIM1–TIM4, el período del PWM centrado, los n
 
 ## Velocidad y coste
 
-Renode tarda unos segundos en arrancar (compila el puente al cargarlo) y ocupa del orden de 370 MB de memoria por micro. Un STM32 que no duerme (`delay()` de Arduino espera en un bucle) corre a unas 40 millones de instrucciones por segundo: la Blue Pill va a ×0,4–0,6 del tiempo real. Cifras en «Resultado de F11» de `docs/diseno-micros-fisica.md`.
+Renode tarda unos segundos en arrancar (compila el puente al cargarlo) y ocupa del orden de 370 MB de memoria por micro. Un STM32 que no duerme (`delay()` de Arduino espera en un bucle) corre a unas 40 millones de instrucciones por segundo: la Blue Pill va a ×0,4–0,6 del tiempo real. El sondeo frecuente de DallasTemperature añade muchas llamadas síncronas y puede ir bastante más despacio. Cifras en «Resultado de F11» de `docs/diseno-micros-fisica.md`.
 
 ## Depurar
 

@@ -1,7 +1,7 @@
 // El puente de Unicomp dentro de Renode (ronda F11, diseno-micros-fisica.md §2.1 y «Resultado de F11»). Renode lo compila al
 // cargarlo («include @unicomp_puente.cs»). Lleva el micro en paso cerrado con el mundo por un socket TCP a 127.0.0.1: Unicomp manda
 // las entradas con su sello y el instante hasta el que corre; aquí se corre con RunFor y se devuelven las fotos de los puertos y de
-// los temporizadores, la UART y las llamadas síncronas (I²C, SPI y ADC), que Unicomp atiende en el acto. Lo eléctrico (qué modo
+// los temporizadores, la UART y las llamadas síncronas (I²C, SPI, 1-Wire y ADC), que Unicomp atiende en el acto. Lo eléctrico (qué modo
 // tiene cada pin, qué PWM sale) lo decodifica Unicomp; aquí solo se leen registros. También van aquí los modelos que Renode no trae
 // para estas placas: el RCC del F1, el ADC (F1 y F4), el I²C v1 y el SPI v1 por llamadas.
 // Licencia: GPLv3 como el resto de Unicomp; corre dentro de Renode (MIT) como un script del usuario.
@@ -24,11 +24,11 @@ namespace Antmicro.Renode.Peripherals.Unicomp
     /// <summary>El puente: un receptor de los pines de los puertos (número = puerto·16 + pin) y el socket con Unicomp.</summary>
     public sealed class Puente : IDoubleWordPeripheral, IKnownSize, IGPIOReceiver
     {
-        public const int Version = 2;
+        public const int Version = 3;
         public static Puente Instancia;
 
         // Mensajes (u8 tipo, u32 largo, carga). Hacia Unicomp: H hola, G foto de un puerto, T foto de un temporizador, U byte de UART,
-        // C llamada, D corrida hecha, B parado por el depurador, K sigue, N aviso. Desde Unicomp: P pin, S UART, E reinicio, R correr, A respuesta, Q salir.
+        // C llamada, D corrida hecha, B parado por el depurador, K sigue, N aviso. Desde Unicomp: P pin, S UART, E reinicio, W máscara 1-Wire, R correr, A respuesta, Q salir.
         private readonly IMachine _machine;
         private readonly object _escritura = new object();
         private TcpClient _cliente;
@@ -53,7 +53,13 @@ namespace Antmicro.Renode.Peripherals.Unicomp
         public long Size => 4;
         public uint ReadDoubleWord(long offset) => Version;
         public void WriteDoubleWord(long offset, uint value) { }
-        public void Reset() { }
+        public void Reset()
+        {
+            _oneWireLow = 0;
+            Array.Clear(_oneWireSince, 0, _oneWireSince.Length);
+            Array.Clear(_oneWireStart, 0, _oneWireStart.Length);
+            Array.Clear(_oneWireEnd, 0, _oneWireEnd.Length);
+        }
 
         private ulong Ahora => _machine.ElapsedVirtualTime.TimeElapsed.TotalNanoseconds;
 
@@ -85,6 +91,7 @@ namespace Antmicro.Renode.Peripherals.Unicomp
             }
             _cpu = _machine.SystemBus.GetCPUs().First();
             ReinicioDePuertos();
+            InstalarOneWire();
             _cliente = new TcpClient();
             _cliente.NoDelay = true;
             _cliente.Connect("127.0.0.1", puerto);
@@ -228,6 +235,97 @@ namespace Antmicro.Renode.Peripherals.Unicomp
             Enviar(tipo, carga);
         }
 
+        // ---------------------------------------------------------------- 1-Wire por software
+
+        private ulong _oneWireMask, _oneWireLow;
+        private readonly ulong[] _oneWireSince = new ulong[64];
+        private readonly ulong[] _oneWireStart = new ulong[64];
+        private readonly ulong[] _oneWireEnd = new ulong[64];
+
+        private void InstalarOneWire()
+        {
+            for (int i = 0; i < _entradas.Count; i++)
+            {
+                var peripheral = _entradas[i] as IBusPeripheral;
+                if (peripheral == null) continue;
+                int port = i;
+                _machine.SystemBus.SetHookBeforePeripheralWrite<uint>(peripheral,
+                    (value, offset) => EscribirOneWire(port, value, offset), null);
+                _machine.SystemBus.SetHookAfterPeripheralRead<uint>(peripheral,
+                    (value, offset) => LeerOneWire(port, value, offset), null);
+            }
+        }
+
+        private void MascaraOneWire(ulong mask)
+        {
+            ulong changed = _oneWireMask ^ mask;
+            _oneWireMask = mask;
+            _oneWireLow &= ~changed;
+            for (int g = 0; g < 64; g++)
+                if ((changed & (1UL << g)) != 0)
+                    _oneWireSince[g] = _oneWireStart[g] = _oneWireEnd[g] = 0;
+        }
+
+        private uint EscribirOneWire(int port, uint value, long offset)
+        {
+            uint mask = (uint)(_oneWireMask >> (16 * port)) & 0xFFFF;
+            if (mask == 0) return value;
+            // El hook es anterior a la escritura: aplicar a la foto únicamente el registro que está por cambiar.
+            // No se inyecta la respuesta con OnGPIO: el F1 copiaría esa entrada al latch ODR del maestro.
+            bool config = _serie == 1 ? offset == 0 || offset == 4 : offset == 0;
+            long odrOffset = _serie == 1 ? 0x0C : 0x14;
+            long bsrrOffset = _serie == 1 ? 0x10 : 0x18;
+            bool brr = _serie == 1 && offset == 0x14;
+            if (!config && offset != odrOffset && offset != bsrrOffset && !brr) return value;
+            var regs = LeerPuerto(port);
+            int odrIndex = _serie == 1 ? 3 : 4;
+            if (config) regs[offset == 0 ? 0 : 1] = value;
+            else if (offset == odrOffset) regs[odrIndex] = value;
+            else if (brr) regs[odrIndex] &= ~value;
+            else regs[odrIndex] = (regs[odrIndex] & ~(value >> 16)) | (value & 0xFFFF);
+
+            ulong now = Ahora;
+            for (int pin = 0; pin < 16; pin++)
+            {
+                if ((mask & (1u << pin)) == 0) continue;
+                int g = port * 16 + pin;
+                uint mode = _serie == 1 ? (regs[pin / 8] >> (4 * (pin % 8))) & 15 : (regs[0] >> (2 * pin)) & 3;
+                bool output = _serie == 1 ? (mode & 3) != 0 && (mode & 8) == 0 : mode == 1;
+                bool low = output && (regs[odrIndex] & (1u << pin)) == 0;
+                ulong bit = 1UL << g;
+                if (low == ((_oneWireLow & bit) != 0)) continue;
+                _oneWireLow ^= bit;
+                uint response;
+                if (low)
+                {
+                    _oneWireSince[g] = now;
+                    response = Llamar(3, (uint)g, 0);
+                }
+                else response = Llamar(3, (uint)g | 1u << 8, (uint)Math.Min(now - _oneWireSince[g], uint.MaxValue));
+                if ((response & 1) == 0) continue;
+                _oneWireStart[g] = now + ((response >> 8) & 0xFFF) * 1000UL;
+                _oneWireEnd[g] = _oneWireStart[g] + ((response >> 20) & 0xFFF) * 1000UL;
+            }
+            return value;
+        }
+
+        private uint LeerOneWire(int port, uint value, long offset)
+        {
+            if (offset != (_serie == 1 ? 8 : 0x10)) return value;
+            uint mask = (uint)(_oneWireMask >> (16 * port)) & 0xFFFF;
+            if (mask == 0) return value;
+            ulong now = Ahora;
+            for (int pin = 0; pin < 16; pin++)
+            {
+                uint bit = 1u << pin;
+                if ((mask & bit) == 0) continue;
+                int g = port * 16 + pin;
+                bool low = (_oneWireLow & (1UL << g)) != 0 || (now >= _oneWireStart[g] && now < _oneWireEnd[g]);
+                value = low ? value & ~bit : value | bit;
+            }
+            return value;
+        }
+
         // ---------------------------------------------------------------- corridas
 
         private ulong _niveles, _paradaBaja, _paradaSube;
@@ -259,6 +357,12 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                     var m = Recibir(out tipo);
                     switch ((char)tipo)
                     {
+                        case 'W':
+                        {
+                            ulong t = BitConverter.ToUInt64(m, 0), mask = BitConverter.ToUInt64(m, 8);
+                            _pendientes.Add(Tuple.Create(t, (Action)(() => MascaraOneWire(mask))));
+                            break;
+                        }
                         case 'P':
                         {
                             ulong t = BitConverter.ToUInt64(m, 0);

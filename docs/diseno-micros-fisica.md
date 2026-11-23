@@ -2636,13 +2636,13 @@ Las decisiones del diseño se tomaron sin preguntar; las desviaciones van abajo 
 
 - **Renode en lugar de su consola de control:** el diseño pedía la consola por puerto; se usó un puente en C# que Renode compila, porque una orden por paso (`RunFor` y leer los registros por la consola) costaba más que la emulación. La consola sigue disponible para quien la quiera (`-P`).
 - **Renode copia en ODR el nivel que llega a una entrada (F1)** y deja CRL/CRH a 0 al reiniciar: el puente pone 0x44444444 al arrancar y tras RESET, y `Stm32Pins` no cambia el pull de una entrada cuando ODR coincide con IDR (shortcut: pasar de pull-down a pull-up con la entrada ya alta no se ve).
-- **No emulado** (lo dice la guía): el USB de la Blue Pill y el OTG del F401 (Serial va por la USART), CAN, RTC, perro guardián, el DMA y la secuencia de varios canales del ADC, SPI e I²C esclavos y el 1-Wire por software (véase el análisis de sincronización de F11b). F11b conecta I2C3 al montaje y permite `analogRead(ATEMP)` en la Nucleo mediante el alias del HAL descrito abajo. Los relojes de los temporizadores se dan por los del núcleo de Arduino (shortcut en `Stm32Pins.TimerClockHz`).
+- **No emulado** (lo dice la guía): el USB de la Blue Pill y el OTG del F401 (Serial va por la USART), CAN, RTC, perro guardián, el DMA y la secuencia de varios canales del ADC, SPI e I²C esclavos. El 1-Wire por software queda cubierto por el cierre descrito al final de F11b. F11b conecta I2C3 al montaje y permite `analogRead(ATEMP)` en la Nucleo mediante el alias del HAL descrito abajo. Los relojes de los temporizadores se dan por los del núcleo de Arduino (shortcut en `Stm32Pins.TimerClockHz`).
 - **Velocidad por debajo del tiempo real** (×0,4–0,55): es la de Renode con un CPU que nunca duerme; no se puede arreglar desde Unicomp sin tocar Renode.
 - **Renode no se empaqueta todavía:** está en `.entorno\renode`; si se empaqueta, su `licenses\` y la fuente de tlib (LGPL-2.1) van en la misma release (`docs\legal.md`).
 
 **Cierre de F11 (23-nov):** `dotnet build Unicomp.slnx -warnaserror -m:2` sin advertencias. Suite completa tras los arreglos de la revisión (251f31b): **Core 3156 superadas y 1 omitida** a propósito; **App 582 superadas y 1 omitida** (la placa real de MicroPython). `build\app.ps1 -Autoprueba` en verde (544 s; el tope sube a 1500 s), con «stm32: Blue Pill compilada y cargada con Ctrl+R en 39.5 s (Renode arrancó en 6.5 s, 369 MB); PA0 = 1.650 V → 511 en 160 líneas por Serial; AHT20 por Wire «62.50 31.25»; LED de PB12 cambió 5 veces cada 0,5 s y el de PC13 se pinta en el 3D; 215.9 M instrucciones, ×0.60 del tiempo real con el MNA; Nucleo F401RE: AnalogReadSerial cargado en 37.2 s, A0 = 1.055 V → 327 en 15 líneas por el ST-LINK, ×0.14 del tiempo real» (los 1,5 s de la Nucleo llevan dentro el arranque de Renode) y «stm32-depurador: F5 con arm-none-eabi-gdb contra el gdbstub de Renode, parado en loop (autoprueba_stm32.ino:13) a los 6.7 s con lecturas = 0; mundo quieto en t = 0.040137 s; 1 paso(s) hasta la línea 14 con lecturas = 1». La primera autoprueba falló en la línea `micro` (la estación): la primera versión de la huella sin pines hacia arriba cambiaba la de los headers machos; arreglado con `footprintSkip` y la biblioteca exportada de nuevo (las huellas de las 244 piezas de antes, iguales a las de `main`).
 
-**Pendiente de F11 tras F11b** (con su razón): la velocidad por debajo del tiempo real (es la de Renode con un CPU que no duerme); el 1-Wire por software (faltan las llamadas y las respuestas GPIO sincronizadas, explicado abajo); USB, CAN, RTC y perro guardián (no los trae ni el modelo de Renode de estas placas ni el puente); empaquetar Renode (decisión de Daniel, pregunta 2 del §10). ATEMP e I2C3 de la Nucleo quedan cubiertos por pruebas ejecutadas en F11b: cuenta 943 a 12 bits y ACK del AHT20 por PC9/PA8, respectivamente.
+**Pendiente de F11 tras F11b y el cierre de 1-Wire** (con su razón): la velocidad por debajo del tiempo real (es la de Renode con un CPU que no duerme); USB, CAN, RTC y perro guardián (no los trae ni el modelo de Renode de estas placas ni el puente); empaquetar Renode (decisión de Daniel, pregunta 2 del §10). ATEMP e I2C3 de la Nucleo quedan cubiertos por pruebas ejecutadas en F11b: cuenta 943 a 12 bits y ACK del AHT20 por PC9/PA8, respectivamente.
 
 ### Revisión F11b (23-nov, `codex/ucf11b`)
 
@@ -2669,7 +2669,52 @@ La extensión de ruta I²C usa el bit 31 de `b` como presencia, SDA+1 en 8–15 
 
 **ATEMP en la Nucleo:** la nota anterior «el núcleo no llega a convertir» era incorrecta. La traza de `analogRead(ATEMP)` del núcleo 3.1.0 escribe `SQR3=0x10`, `ADC_CCR=0x810000` y `ADC_CR2=0x40000401`: canal 16, TSVREFE y SWSTART. El [HAL oficial de ST, `stm32f4xx_hal_adc_ex.h`](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/master/Inc/stm32f4xx_hal_adc_ex.h) define `ADC_CHANNEL_TEMPSENSOR=ADC_CHANNEL_16` para STM32F401xC/xE, frente al IN18 de la figura 38 de RM0368 §11.9. Se conserva el canal 18 y se admite el 16 como alias de compatibilidad **solo con TSVREFE habilitado**. Esto permite probar el programa sin modificarlo; no pretende resolver mediante simulación esa discrepancia documental ni sustituye una medición en placa física.
 
-**1-Wire por software:** reducir `QuantumSeconds` por sí solo no cierra este pendiente. `RunFor` divide las entradas conocidas, pero las salidas de una corrida siguen llegando al mundo al terminarla. Además, `PostBusPinsWide` del STM32 descarta la máscara 1-Wire mientras la frontera, al habilitar llamadas de bus, deja de reenviar los flancos eléctricos de esas redes. El próximo trabajo debe conectar los eventos de bajada/liberación a `CallOneWire`, conservar los tiempos de presencia y bits de respuesta dentro de Renode y hacer que las lecturas de GPIO los vean en el instante correcto (o introducir cortes de corrida en las salidas con holgura). Necesita pruebas con OneWire/DallasTemperature y el DS18B20, incluida la primera presencia; no se declara soportado por cambiar solo el cuanto.
+**Diagnóstico previo del 1-Wire por software:** reducir `QuantumSeconds` no resolvía el pendiente. `PostBusPinsWide` descartaba la máscara 1-Wire y la frontera dejaba de reenviar sus flancos eléctricos al activar las llamadas. Las salidas de cada corrida se entregaban al mundo al terminarla: faltaba un camino síncrono entre las escrituras del maestro y las lecturas GPIO siguientes.
+
+### Cierre del 1-Wire por software (23-nov, `codex/ucf11b`, base `caeed2a`)
+
+**Prueba primero:** los dos casos iniciales de `Stm32OneWireTests` fallaron con la implementación original: DallasTemperature escribió `presencia: 0`, `sensores: 0` y `-127.0000`; el programa de tiempos observó un único flanco a 0,13 µs y leyó dos ceros. Registro: `artifacts/f11/f11-onewire-antes.trx` (2 fallidos, 0 superados, 0 omitidos).
+
+**Implementación:** protocolo del puente 3, con un mensaje `W` de máscara de 64 GPIO y sello temporal; conserva la autenticación y rechaza versiones anteriores. Renode aplica la máscara en su instante dentro de la cola de entradas. Los hooks de escritura GPIO calculan la bajada/liberación desde CRL/CRH y ODR/BSRR/BRR en F1, y MODER y ODR/BSRR en F4. Cada cambio efectivo produce una llamada síncrona `CallOneWire`: evento 0 al bajar y evento 1 al liberar, con la duración del bajo en nanosegundos. `RenodeMcu.Await` sirve esa llamada durante `RunFor`, antes de que la CPU ejecute su próxima lectura.
+
+Renode guarda por pin el inicio y el fin de la respuesta: el bit 0 la habilita; los campos 8–19 y 20–31 expresan demora y duración en microsegundos. Cada lectura IDR resuelve el bajo del maestro y ese intervalo con el tiempo virtual del acceso. La liberación del maestro no elimina un cero todavía activo. No se usa `OnGPIO` para inyectar la respuesta, porque el F1 de Renode copiaría esa entrada en ODR. Los GPIO ajenos a la máscara conservan su lectura normal; desactivar un pin borra sus intervalos. No se redujo `QuantumSeconds` ni se esperó al fin de la corrida.
+
+**Prueba de aceptación:** Blue Pill, DS18B20 con VDD a 3V3, GND a GND, DQ a PB12 y pull-up de 4,7 kΩ a 3V3. El ejemplo `guias/firmware/f11_onewire_ds18b20/f11_onewire_ds18b20.ino` usa OneWire 2.3.8 y DallasTemperature 4.0.6 instaladas, con el núcleo STM32 3.1.0. La primera ejecución corregida ya produjo `presencia: 1`, `sensores: 1` y dos líneas `25.0000`, sin avisos del montaje. No fue necesario sustituir las bibliotecas por un bit-bang propio. Esa prueba, con el ELF ya compilado y el equipo cargado, tardó 76,6 s de pared para 2 s simulados, incluyendo arranque y MNA: el sondeo de conversión de DallasTemperature genera muchas llamadas síncronas; las cifras de velocidad de Blink no describen esta carga.
+
+**Cobertura temporal:** los programas de PC13 (GPIO 45, mitad alta de la máscara) leen IDR y usan DWT durante una sola corrida de 50 ms. Comprueban los límites de la presencia a 30/150 µs, la lectura de cero y uno, el fin del cero a 30 µs y que la respuesta no modifique ODR. Cubren Blue Pill, Nucleo y salida de drenador abierto. Otro caso desactiva la máscara a los 20 ms, conserva PC14 fuera del bus y comprueba que los flancos posteriores no generen llamadas. La primera instrumentación medía desde el retorno de `pinMode`; se corrigió para tomar como origen la escritura de liberación. La duración del bajo del maestro incluye el retorno de las funciones del HAL y se contrasta también con la diferencia exacta entre los sellos de las llamadas.
+
+**Tiempos observados en la validación final**, en µs respecto a la referencia DWT del sketch tomada después de escribir el GPIO (tolerancia de medida ±1 µs):
+
+| Caso | Baja de presencia | Fin de presencia | Fin del cero leído | Bits |
+|---|---:|---:|---:|---|
+| Blue Pill, salida/entrada | 30,12 | 150,12 | 29,00 | 0, 1 |
+| Blue Pill, drenador abierto | 30,12 | 150,12 | 29,12 | 0, 1 |
+| Nucleo F401RE, salida/entrada | 30,00 | 150,00 | 29,25 | 0, 1 |
+
+El intervalo del protocolo para el cero es de 30 µs desde la bajada; la lectura DWT posterior a la escritura aporta el desplazamiento de la medida. Las tres pruebas se ejecutaron con el cuanto predeterminado de 100 µs, dentro de una única corrida de 50 ms. La lectura con DallasTemperature volvió a dar dos líneas `25.0000` en el filtro final (114,7 s de pared para los 2 s simulados, bajo la carga concurrente de esa ejecución).
+
+**Alcance:** soporte de 1-Wire por software mediante lecturas GPIO, con pull-up ideal en la vía de llamadas. Las respuestas no disparan EXTI ni crean pulsos eléctricos del sensor en el MNA; no se modela la subida RC ni se acredita alimentación parásita. La validación usa alimentación externa y resistencia. USB, CAN, RTC, perro guardián, DMA/secuencia multicanal del ADC y SPI/I²C esclavos siguen fuera de este encargo.
+
+**Entorno de pruebas:** `DOTNET_PROCESSOR_COUNT=2`, `-m:2`, TEMP/TMP en `D:\tmp-integracion\codex-f11`, sin restaurar paquetes. `Stm32Bench` fija también `--build-path` y la caché de Arduino dentro de ese TEMP. La primera invocación se interrumpió al detectar que arduino-cli usaba su carpeta habitual para el build; esa interrupción no se contó como fallo funcional. Las pruebas rojas documentadas corresponden a la ejecución posterior con las rutas explícitas. No se modifica `build/probar.ps1`.
+
+**Validación de cierre:** build de `Unicomp.slnx` con SDK 10.0.401, `--no-restore -warnaserror -m:2 -p:UseSharedCompilation=false -nodeReuse:false`: **0 advertencias, 0 errores**, 4 min 26,56 s. Registro: `artifacts/f11/f11-onewire-build.log`.
+
+| Proyecto | Filtro | Superadas | Fallidas | Omitidas | Duración |
+|---|---|---:|---:|---:|---|
+| Core.Tests | `FullyQualifiedName~Stm32\|FullyQualifiedName~Cosim` | 145 | 0 | 0 | 12 min 40 s |
+| App.Tests | el mismo | 4 | 0 | 0 | 2 min 13 s |
+
+Son **149 casos distintos**. En Core, 48 coinciden con `Stm32` y 106 con `Cosim`; 9 pertenecen a ambos filtros y se ejecutaron una sola vez. Las cinco pruebas nuevas de `Stm32OneWireTests` están incluidas en esos 145. Registros: `artifacts/f11/f11-onewire-core-filtradas.trx` y `artifacts/f11/f11-onewire-app-filtradas.trx`.
+
+Comandos de comprobación, con el SDK local y las variables de entorno anteriores:
+
+```powershell
+& $dotnet build Unicomp.slnx --no-restore -warnaserror -m:2 -p:UseSharedCompilation=false -nodeReuse:false
+& $dotnet test tests/Unicomp.Core.Tests/Unicomp.Core.Tests.csproj --no-build --no-restore -m:2 --filter 'FullyQualifiedName~Stm32|FullyQualifiedName~Cosim'
+& $dotnet test tests/Unicomp.App.Tests/Unicomp.App.Tests.csproj --no-build --no-restore -m:2 --filter 'FullyQualifiedName~Stm32|FullyQualifiedName~Cosim'
+```
+
+No se ejecutaron la suite completa, la autoprueba ni una publicación Native AOT. `build/probar.ps1` conserva el mismo hash que en `caeed2a`. La rama y HEAD permanecen en `codex/ucf11b` / `caeed2a`, sin commit, push, merge, rebase ni cambio de rama. Comprobación final: **0 procesos de Renode vivos**; se retiraron los auxiliares de inspección y se conservaron los registros de pruebas y build. El cierre del 1-Wire queda listo para revisión de Claude; las limitaciones enumeradas arriba siguen vigentes.
 
 **Referencias:** [ST RM0008](https://www.st.com/resource/en/reference_manual/cd00171190.pdf), registros RCC_APB1RSTR/APB2RSTR, AFIO_MAPR y tablas de remapeo de TIM1–TIM4, TIMx_CR1.CMS y diagramas de PWM centrado, modos forzados OCxM, SPI_CR1.DFF/LSBFIRST y ADC_CR2.ADON; [ST RM0368](https://www.st.com/resource/en/reference_manual/rm0368-stm32f401xbc-and-stm32f401xde-advanced-armbased-32bit-mcus-stmicroelectronics.pdf), ADC y §11.9 (sensor de temperatura del F401 en ADC1_IN18). El F401 de estas placas se contrasta con RM0368, no con los registros de otra variante F4.
 

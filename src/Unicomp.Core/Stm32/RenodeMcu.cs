@@ -14,12 +14,14 @@ namespace Unicomp.Core.Stm32;
 /// Un STM32 emulado en Renode (F11), en su propio proceso, detrás de <see cref="IMcuEngine"/>. Renode carga el puente de Unicomp
 /// (<c>renode\unicomp_puente.cs</c>) y la placa (<c>blue_pill.repl</c>, <c>nucleo_f401re.repl</c>), y se conecta a este lado por TCP. En paso
 /// cerrado: el mundo deja las entradas con su sello, <see cref="Await"/> manda «corre hasta T» y atiende lo que llega mientras corre (las
-/// fotos de los puertos y los temporizadores, la UART, y las llamadas de I²C, SPI y ADC, que contesta en el acto). Lo eléctrico de los
+/// fotos de los puertos y los temporizadores, la UART, y las llamadas de I²C, SPI, 1-Wire y ADC, que contesta en el acto). Lo eléctrico de los
 /// pines lo decodifica <see cref="Stm32Pins"/>. Con <see cref="RenodeMcuOptions.Debug"/> abre el gdbstub de Renode en <see cref="GdbPort"/>;
 /// cuando gdb para la CPU, el puente lo dice y el mundo queda congelado.
 /// </summary>
 public sealed class RenodeMcu : IMcuEngine
 {
+    internal const int BridgeVersion = 3;
+
     private enum OutKind : byte { Pin, Pwm, Uart, Notice }
 
     private readonly record struct Out(ulong Ns, OutKind Kind, uint Raw, PwmDescriptor Pwm, uint Baud, string? Text);
@@ -220,7 +222,7 @@ public sealed class RenodeMcu : IMcuEngine
                 return Failed(McuFaultKind.StartFailed, "El saludo del puente de Renode no es válido");
             var body = new byte[40];
             ReadStartup(body);
-            if (BinaryPrimitives.ReadInt32LittleEndian(body) != 2
+            if (BinaryPrimitives.ReadInt32LittleEndian(body) != BridgeVersion
                 || BinaryPrimitives.ReadInt32LittleEndian(body.AsSpan(4)) != (_family == McuFamily.Stm32F1 ? 1 : 4)
                 || !CryptographicOperations.FixedTimeEquals(body.AsSpan(8), _session))
                 return Failed(McuFaultKind.StartFailed, "El puente de Renode no pudo autenticarse");
@@ -366,8 +368,14 @@ public sealed class RenodeMcu : IMcuEngine
 
     public bool PostBusPinsWide(ulong t, uint kind, UInt128 mask)
     {
-        // El 1-Wire por software no se atiende en el STM32 (ver «Resultado de F11»): solo los CS de SPI.
         if (kind == CosimRecords.BusSpiCs) _spiCs = mask;
+        else if (kind == CosimRecords.BusOneWire)
+        {
+            Span<byte> b = stackalloc byte[16];
+            BinaryPrimitives.WriteUInt64LittleEndian(b, t);
+            BinaryPrimitives.WriteUInt64LittleEndian(b[8..], (ulong)mask);
+            _inputs.Add(Message('W', b));
+        }
         return true;
     }
 
@@ -519,6 +527,8 @@ public sealed class RenodeMcu : IMcuEngine
         _calls++;
         switch (kind)
         {
+            case CosimRecords.CallOneWire:
+                return calls.OnCall(t, kind, a, b).Value;
             case CosimRecords.CallI2c:
             {
                 // La llamada lleva su ruta actual: las salidas eléctricas pueden seguir en la cola de la corrida.
