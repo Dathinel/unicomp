@@ -899,6 +899,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         sim.Simulator.Step(_world.StepNs * 1e-9);
         _world.NowNs = _world.StepNs;
         _cosimUntil = 0;
+        var targets = new List<(string Reference, CircuitMcuPort Port, II2cTarget Target)>();
         foreach (var c in _circuit.Components)
         {
             if (!emulated.Contains(c.Reference) || sim.Elements.GetValueOrDefault(c.Reference) is not McuPins) continue;
@@ -911,6 +912,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                     boardLed: board.Electrical.Mcu?.BuiltinLed);
                 _cosim.Attach(engine, port);
                 _ports.Add(port);
+                if (engine.I2cTarget is { } target) targets.Add((c.Reference, port, target));
             }
             catch (Exception e)
             {
@@ -919,6 +921,10 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 _cosim.Reject(c.Reference, e, engine);
             }
         }
+        // Los micros que hacen de esclavo I²C (TWAR) están en el bus de los demás: el maestro los encuentra por sus redes de SDA y SCL.
+        foreach (var port in _ports)
+            if (port.I2c is { } bus)
+                bus.Micros = () => targets.Where(t => t.Port != port).Select(t => (t.Reference, t.Port.NodeOf(t.Target.SdaGpio), t.Port.NodeOf(t.Target.SclGpio), t.Target));
     }
 
     /// <summary>

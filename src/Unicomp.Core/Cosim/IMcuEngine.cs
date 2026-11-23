@@ -160,6 +160,9 @@ public interface IMcuEngine : IDisposable
     /// <summary>Lo mismo con 128 bits (los pines de la Mega por encima de 63); el ESP32 se queda con los 64 de abajo.</summary>
     bool PostBusPinsWide(ulong t, uint kind, UInt128 mask) => PostBusPins(t, kind, (ulong)mask);
 
+    /// <summary>El micro como esclavo I²C de otro micro del montaje (la TWI del AVR); null si no lo hace.</summary>
+    II2cTarget? I2cTarget => null;
+
     /// <summary>Habla <c>NET_RX</c> y <c>NET_TX</c> (layout 1.3): el Wi-Fi del micro oye y habla por el concentrador de radio del montaje.</summary>
     bool SupportsNet => false;
 

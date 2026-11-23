@@ -127,6 +127,8 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
 
     public bool SupportsBusCalls => true;
 
+    public II2cTarget? I2cTarget => _chip.Twi;
+
     public bool PostBusPins(ulong t, uint kind, ulong mask) => PostBusPinsWide(t, kind, mask);
 
     public bool PostBusPinsWide(ulong t, uint kind, UInt128 mask)

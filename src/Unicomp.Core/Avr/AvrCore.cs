@@ -53,7 +53,25 @@ public abstract class AvrPeripheral(AvrCore core)
         if (Next != ulong.MaxValue) Next += by;
         Shift(by);
         Core.Reschedule();
+        // Lo que se escribió parado (gdb con el micro dormido) pasa ahora, con el reloj: sus efectos salen con la hora de verdad.
+        if (_later is { Count: > 0 } later)
+        {
+            _later = null;
+            foreach (var a in later) a();
+        }
     }
+
+    private List<Action>? _later;
+
+    /// <summary>Una escritura con efectos hacia fuera (una trama, una transacción de bus): parado, espera a que vuelva el reloj.</summary>
+    protected void WhenRunning(Action action)
+    {
+        if (Frozen) (_later ??= []).Add(action);
+        else action();
+    }
+
+    /// <summary>Un reset tira lo que esperaba al reloj.</summary>
+    public void DropPending() => _later = null;
 
     /// <summary>Lo que hay que poner al día justo antes de parar (la cuenta de un temporizador).</summary>
     protected virtual void BeforeFreeze()
@@ -266,7 +284,23 @@ public sealed partial class AvrCore
     private ulong _sleptAt, _slept;
 
     /// <summary>Ciclos con la CPU despierta (clkCPU): dormida no cuentan. La ventana de 4 ciclos de EEMPE va en estos.</summary>
-    public ulong AwakeCycles => _cycle - _slept - (_sleeping ? _cycle - _sleptAt : 0);
+    public ulong AwakeCycles
+    {
+        get
+        {
+            // Robusto ante un Cycle rebobinado (Compare lo hace dentro de Events): nunca por debajo de cero.
+            ulong at = _sleeping ? _sleptAt : _cycle;
+            return at > _slept ? at - _slept : 0;
+        }
+    }
+
+    /// <summary>Con RESET bajo la CPU no corre: el tiempo pasa sin contar como despierto.</summary>
+    public void Hold(ulong until)
+    {
+        if (until <= _cycle) return;
+        _slept += until - _cycle;
+        _cycle = until;
+    }
 
     /// <summary>Las interrupciones pendientes (un bit por vector).</summary>
     public ulong PendingIrqs => _irq;
@@ -338,6 +372,12 @@ public sealed partial class AvrCore
                 if (wake > _cycle) _cycle = wake;
                 if (_cycle >= _nextEvent) Events();
                 Wake();
+                continue;
+            }
+            // Una interrupción que llegó entre corridas (una entrada con su ciclo ya pasado) entra al empezar, no al final.
+            if (_irq != 0 && (_sreg & FlagI) != 0 && !_irqBlock)
+            {
+                Interrupt();
                 continue;
             }
             bool watch = _breaks is not null;

@@ -140,7 +140,7 @@ public sealed class AvrChip
         int[] p01 = [0, 1, 8, 64, 256, 1024, 0, 0];
         Timer0 = new AvrTimer(c, new("Timer0", false, p01, 0x44, 0x45, 0x46, 0x47, 0x48, 0x6E, 0x35, VT0CompA, VT0CompB, VT0Ovf, 6, 5), Ports, _host.Pwm, Note);
         Timer1 = new AvrTimer(c, new("Timer1", true, p01, 0x80, 0x81, 0x84, 0x88, 0x8A, 0x6F, 0x36, VT1CompA, VT1CompB, VT1Ovf, 9, 10, 0x86, 0x82, VT1Capt), Ports, _host.Pwm, Note);
-        Timer2 = new AvrTimer(c, new("Timer2", false, [0, 1, 8, 32, 64, 128, 256, 1024], 0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0x70, 0x37, VT2CompA, VT2CompB, VT2Ovf, 11, 3), Ports, _host.Pwm, Note);
+        Timer2 = new AvrTimer(c, new("Timer2", false, [0, 1, 8, 32, 64, 128, 256, 1024], 0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0x70, 0x37, VT2CompA, VT2CompB, VT2Ovf, 11, 3, Assr: 0xB6), Ports, _host.Pwm, Note);
         c.Attach(Timer0);
         c.Attach(Timer1);
         c.Attach(Timer2);
@@ -218,7 +218,7 @@ public sealed class AvrChip
         // Vectores del ATmega2560 (tabla 14-1): T2 13–15, T1 16–20, T0 21–23, T3 31–35, T4 41–45, T5 46–50; OCnA/B/C en sus pines.
         Timer0 = T(new("Timer0", false, p, 0x44, 0x45, 0x46, 0x47, 0x48, 0x6E, 0x35, 21, 22, 23, 13, 4));
         Timer1 = T(new("Timer1", true, p, 0x80, 0x81, 0x84, 0x88, 0x8A, 0x6F, 0x36, 17, 18, 20, 11, 12, 0x86, 0x82, 16, 0x8C, 19, 13));
-        Timer2 = T(new("Timer2", false, [0, 1, 8, 32, 64, 128, 256, 1024], 0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0x70, 0x37, 13, 14, 15, 10, 9));
+        Timer2 = T(new("Timer2", false, [0, 1, 8, 32, 64, 128, 256, 1024], 0xB0, 0xB1, 0xB2, 0xB3, 0xB4, 0x70, 0x37, 13, 14, 15, 10, 9, Assr: 0xB6));
         T(new("Timer3", true, p, 0x90, 0x91, 0x94, 0x98, 0x9A, 0x71, 0x38, 32, 33, 35, 5, 2, 0x96, 0x92, 31, 0x9C, 34, 3));
         T(new("Timer4", true, p, 0xA0, 0xA1, 0xA4, 0xA8, 0xAA, 0x72, 0x39, 42, 43, 45, 6, 7, 0xA6, 0xA2, 41, 0xAC, 44, 8));
         T(new("Timer5", true, p, 0x120, 0x121, 0x124, 0x128, 0x12A, 0x73, 0x3A, 47, 48, 50, 46, 45, 0x126, 0x122, 46, 0x12C, 49, 44));
@@ -277,7 +277,8 @@ public sealed class AvrChip
         var c = Core;
         // La hoja (External Interrupts): «recognition of falling or rising edge interrupts on INT0 or INT1 requires the presence of an
         // I/O clock» (328P; en el 2560 lo mismo para INT7:4, e INT3:0 se registran de forma asíncrona).
-        Ports.IoClock = () => !c.Sleeping || ((c.Data[0x53] >> 1) & 7) is 0 or 4 or 5;
+        // Con RESET bajo la lógica está retenida: tampoco se registra ningún flanco.
+        Ports.IoClock = () => !HeldInReset && (!c.Sleeping || ((c.Data[0x53] >> 1) & 7) is 0 or 4 or 5);
         c.SleepChanged = asleep =>
         {
             int sm = (c.Data[0x53] >> 1) & 7;
@@ -286,6 +287,8 @@ public sealed class AvrChip
                 if (!asleep) p.Thaw();
                 else if (!Runs(p, sm)) p.Freeze();
             }
+            // El detector de flanco de INT vuelve a muestrear con clkI/O: un flanco que pasó parado se ve ahora.
+            if (!asleep) Ports.IoClockResumed();
             if (asleep && sm is 4 or 5) Note($"SMCR: el modo de reposo SM = {sm} está reservado en la hoja; se trata como Idle");
             // «If the ADC is enabled, a conversion starts automatically when this mode is entered» (ADC Noise Reduction Mode); con una
             // fuente de despertar ya pendiente el SLEEP no llega a dormir y no entra en el modo.
@@ -298,16 +301,21 @@ public sealed class AvrChip
     /// despertar): todo. ADC Noise Reduction (1): clkI/O parado, sigue clkADC: el ADC. Power-down, Power-save, Standby y Extended Standby:
     /// nada con reloj de la tabla. Siempre: los puertos (INT y PCINT no tienen reloj) y la EEPROM, que se temporiza con su oscilador
     /// («When entering Power-down sleep mode while an EEPROM write operation is active, the EEPROM write operation will continue, and
-    /// will complete before the Write Access time has passed»). shortcut: el Timer2 asíncrono (ASSR, Power-save) y la TWI como esclava
-    /// no están emulados, así que paran con los demás.
+    /// will complete before the Write Access time has passed»), y el Timer2 asíncrono (AS2) donde corre clkASY: ADC Noise Reduction,
+    /// Power-save y Extended Standby. La TWI como esclava reconoce su dirección sin reloj (no pasa por aquí: el bus la llama).
     /// </summary>
-    private static bool Runs(AvrPeripheral p, int sm) => sm is 0 or 4 or 5 || p is AvrPorts or AvrEeprom || (sm == 1 && p is AvrAdc);
+    private static bool Runs(AvrPeripheral p, int sm) => sm is 0 or 4 or 5 || p is AvrPorts or AvrEeprom || (sm == 1 && p is AvrAdc)
+        || (sm is 1 or 3 or 7 && p is AvrTimer { Asynchronous: true });
 
     /// <summary>El reinicio (encendido o RESET): CPU, periféricos y pines como los deja la hoja; la SRAM conserva lo que tenía.</summary>
     public void Reset()
     {
         // Un reset dormido despierta los relojes: nada queda parado a medias.
-        foreach (var p in Core.Peripherals) p.Thaw();
+        foreach (var p in Core.Peripherals)
+        {
+            p.DropPending();
+            p.Thaw();
+        }
         Core.ResetCpu();
         Array.Clear(Core.Data, AvrCore.IoStart, Core.IoEnd - AvrCore.IoStart);
         Ports.Reset();
@@ -340,7 +348,7 @@ public sealed class AvrChip
     {
         if (HeldInReset)
         {
-            if (until > Core.Cycle) Core.Cycle = until;
+            Core.Hold(until);
             return;
         }
         Core.Run(until);
