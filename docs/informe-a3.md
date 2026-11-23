@@ -1,5 +1,7 @@
 # Informe de A3 — 23 de noviembre de 2026
 
+La corrección posterior de los ocho hallazgos de la revisión sobre `879672c`, sus pruebas y comandos actuales están en [informe-revision-a3.md](informe-revision-a3.md). Las cifras y comandos que siguen son el registro de la entrega anterior; en la corrección no se modifica `build/probar.ps1`.
+
 Worktree: `D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca3`. Rama: `codex/uca3`. Implementación preparada para la revisión y confirmación de Claude, sin commits, push, merge, rebase ni cambios de rama. El submódulo Rodaje sigue en `91096d7`, sin modificaciones; ya incluye el serializador y el esquema utilizados y no necesitó cambios de código.
 
 ## Entrega

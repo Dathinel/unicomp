@@ -880,6 +880,23 @@ Implementación en el worktree, pendiente de revisión y confirmación de Claude
 
 Las evidencias y los límites de la validación de esta entrega se registran en `docs/informe-a3.md`. No se ejecutan aquí la suite completa, la autoprueba ni pruebas con ventanas. A4 conserva la calidad final (sombras, acumulación, profundidad de campo y desenfoque); los canales de material y corte de sección que el lienzo aún no pinta tampoco se añaden en A3.
 
+Corrección de la revisión de A3 sobre `879672c` (23-nov, sin commit). Informe y registros de esta ronda en `docs/informe-revision-a3.md`:
+
+| Hallazgo | Corrección | Prueba de regresión |
+|---|---|---|
+| 1 · Alto · Datos dañados bloquean la cola | `InvalidDataException`, `JsonException` y `KernelException` quedan como fallo del trabajo; se continúa y no se reintenta automáticamente un fallo de datos | Trabajo dañado seguido de uno válido y nueva reanudación |
+| 2 · Alto · Publicación separada del estado | Área temporal exclusiva y diario durable con rutas y SHA-256; intención antes de mover, confirmación después, retirada del diario después de persistir `Completed` | Salida ya publicada y Rodaje antes del primer movimiento, entre medios y proyecto, después del proyecto y después de confirmar; no se invoca el exportador al recuperar |
+| 3 · Medio · Recursos D3D11 parciales | Limpieza al fallar el constructor, al subir un asset y al crear parcialmente sus búferes | Fallo inyectado en la tercera subida de un asset y en la segunda trayectoria; los punteros de los búferes anteriores quedan nulos |
+| 4 · Medio · Compresión en la interfaz | `UnicompFile.Prepare` captura el estado y `EnqueueAsync` comprime y persiste fuera del hilo llamador | Escritor bloqueado en otro hilo; la operación devuelve control y solo termina después de persistir |
+| 5 · Medio · Pausa y cierre bloqueantes | `CancelAsync`, cierre sin `Join`, liberación diferida del bloqueo de cola y token hasta la regeneración CAD | Callback de cancelación bloqueado, render que no coopera y cancelación de la espera del análisis |
+| 6 · Medio · Colisión de temporales | Área de vídeo reservada con creación exclusiva; PNG usa nombres aleatorios y `CreateNew`; los bloqueos no borran archivos preexistentes | Archivo ajeno `.tmp` y cancelación real MP4/GIF con un resultado en el antiguo nombre temporal |
+| 7 · Medio · Avisos variables según el análisis | Espera cancelable del análisis y copia fija de sus iconos estáticos; se añaden los avisos de cada cuadro grabado | Análisis retenido mediante una barrera, ausencia de consultas al análisis vivo e imágenes diferentes con/sin aviso grabado, repetibles en el mismo cuadro |
+| 8 · Medio · Historial e instantáneas sin retirada | Botón para retirar trabajos terminales y sus instantáneas; limpieza de instantáneas huérfanas al abrir | 1.000 trabajos completados, retirada, reapertura y admisión del siguiente trabajo |
+
+Los fallidos con un diario de publicación pendiente se conservan para poder reconciliarlo al reanudar. Retirar el historial no borra los resultados exportados. El cierre devuelve el control sin esperar una llamada nativa no cancelable; el bloqueo de la cola se mantiene hasta que terminan el trabajador y los callbacks.
+
+Validación final de la corrección: build con analizadores y `-warnaserror`, **0 advertencias y 0 errores**; **71 pruebas filtradas aprobadas** (44 App y 27 Core), sin fallos ni omisiones. Evidencias y límites en `docs/informe-revision-a3.md`.
+
 ## 11. Preguntas para Daniel
 
 Todo lo demás se decide con la opción recomendada de cada apartado (modelo de Blender, PNG y Media Foundation con «Editar en Rodaje», Render final por acumulación, panel común con chinchetas, carpeta y Git, sala entre pares con iroh y sin CRDT, alias sin correo, motor con API en C ya y apps nativas después). Queda una que depende de dinero y de hardware, no de un criterio:

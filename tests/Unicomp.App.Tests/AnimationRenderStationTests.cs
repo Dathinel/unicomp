@@ -12,8 +12,10 @@ namespace Unicomp.App.Tests;
 
 public class AnimationRenderStationTests
 {
-    [Fact]
-    public void Cancelling_video_preserves_the_previous_output_and_removes_temporaries()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cancelling_video_preserves_the_previous_output_and_removes_temporaries(bool gif)
     {
         string root = NoLooseColorsTest.RepositoryRoot();
         string library = Path.Combine(root, "dist", "biblioteca");
@@ -24,14 +26,18 @@ public class AnimationRenderStationTests
         Directory.CreateDirectory(folder);
         try
         {
-            string snapshot = Path.Combine(folder, "montaje.unicomp"), output = Path.Combine(folder, "video.mp4");
+            string snapshot = Path.Combine(folder, "montaje.unicomp"), output = Path.Combine(folder, gif ? "video.gif" : "video.mp4");
             using (var stream = File.Create(snapshot)) UnicompFile.Save(stream, session.Views.Assembly, null);
             File.WriteAllText(output, "anterior");
+            string previousTemporaryName = output + ".unicomp.tmp" + (gif ? ".gif" : ".mp4");
+            File.WriteAllText(previousTemporaryName, "otro resultado terminado");
             using var stop = new CancellationTokenSource();
             Assert.Throws<OperationCanceledException>(() => AnimationExporter.Export(new() { Snapshot = snapshot, Library = library,
-                Output = output, Format = AnimationExportFormat.Mp4, Width = 320, Height = 180 }, _ => stop.Cancel(), stop.Token));
+                Output = output, Format = gif ? AnimationExportFormat.Gif : AnimationExportFormat.Mp4, Width = 320, Height = 180 }, _ => stop.Cancel(), stop.Token));
             Assert.Equal("anterior", File.ReadAllText(output));
-            Assert.Equal(2, Directory.GetFiles(folder).Length);
+            Assert.Equal("otro resultado terminado", File.ReadAllText(previousTemporaryName));
+            Assert.Equal(3, Directory.GetFiles(folder).Length);
+            Assert.Empty(Directory.GetDirectories(folder));
         }
         finally { Directory.Delete(folder, recursive: true); }
     }

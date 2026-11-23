@@ -25,7 +25,7 @@ internal sealed partial class AnimationPngSequence : IDisposable
         _folder = Path.GetFullPath(folder);
         Directory.CreateDirectory(_folder);
         _journal = Path.Combine(_folder, ".unicomp-render.json");
-        _lock = new FileStream(Path.Combine(_folder, ".unicomp-render.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        _lock = new FileStream(Path.Combine(_folder, ".unicomp-render.lock"), FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
         try
         {
             string settings = string.Create(CultureInfo.InvariantCulture, $"1|{identity}|{plan.Width}|{plan.Height}|{plan.Start}|{plan.FrameCount}|{plan.Rate.Num}|{plan.Rate.Den}");
@@ -85,14 +85,15 @@ internal sealed partial class AnimationPngSequence : IDisposable
 
     internal static void AtomicWrite(string path, byte[] bytes)
     {
-        string temp = path + ".tmp";
+        string temp = path + "." + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture) + ".tmp";
+        bool owned = false;
         try
         {
-            using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None))
-            { stream.Write(bytes); stream.Flush(flushToDisk: true); }
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            { owned = true; stream.Write(bytes); stream.Flush(flushToDisk: true); }
             File.Move(temp, path, overwrite: true);
         }
-        finally { File.Delete(temp); }
+        finally { if (owned) File.Delete(temp); }
     }
 
     public static void Run(AnimationRenderPlan plan, string folder, string identity, Func<long, byte[]> render, CancellationToken cancellationToken)

@@ -96,7 +96,8 @@ internal sealed partial class AnimationRenderScene
         var values = _session.ValueLabels().ToDictionary(v => v.Reference, v => v.Text, StringComparer.Ordinal);
         var labels = _session.ReferenceLabels().Where(l => visible.ContainsKey(l.Reference)).Select(l => new OverlayLabel(values.TryGetValue(l.Reference, out var value) ? $"{l.Reference} · {value}" : l.Reference,
             Position(l.Reference, l.Position), 0.014f, LabelPriority.Reference, Vec3.UnitY, Reference: true)).ToList();
-        labels.AddRange(_session.WarningIcons().Where(w => visible.ContainsKey(w.Reference)).Select(w => new OverlayLabel("!", Position(w.Reference, w.Position), 0.012f, LabelPriority.Status, Vec3.UnitY)));
+        var warnings = _warningIcons.Concat(_session.WarningIcons(_session.Live.Replay?.Warnings ?? [])).DistinctBy(w => w.Reference);
+        labels.AddRange(warnings.Where(w => visible.ContainsKey(w.Reference)).Select(w => new OverlayLabel("!", Position(w.Reference, w.Position), 0.012f, LabelPriority.Status, Vec3.UnitY)));
         _renderer.DrawOverlays(labels);
     }
 

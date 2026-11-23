@@ -26,6 +26,7 @@ internal sealed record AnimationExportRequest
     public bool Trails { get; init; }
     public bool Transparent { get; init; } = true;
     public float[]? Camera { get; init; }
+    public string? PublicationJournal { get; init; }
 }
 
 internal sealed record AnimationExportProgress(long Frames, long Total, double Fps, TimeSpan Remaining, byte[] Thumbnail);
@@ -33,6 +34,73 @@ internal sealed record AnimationExportProgress(long Frames, long Total, double F
 internal static class AnimationExporter
 {
     public static void Export(AnimationExportRequest request, Action<AnimationExportProgress>? progress, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        string output = Path.GetFullPath(request.Output);
+        string parent = Path.GetDirectoryName(output)!;
+        Directory.CreateDirectory(parent);
+        string journal = request.PublicationJournal ?? output + ".unicomp-publication.json";
+        using var ownership = LockOutput(request);
+        if (!AnimationPublication.Recover(journal, request))
+        {
+            if (request.Format == AnimationExportFormat.Png)
+            {
+                ExportCore(request, progress, cancellationToken);
+                AnimationPublication.Prepare(journal, null);
+                AnimationPublication.Recover(journal, request);
+            }
+            else
+            {
+                string staging = Path.Combine(parent, ".unicomp-render-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+                using var reservation = new FileStream(staging + ".lock", FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+                if (Directory.Exists(staging)) throw new IOException("La carpeta temporal ya existe.");
+                Directory.CreateDirectory(staging);
+                try
+                {
+                    string stagedOutput = Path.Combine(staging, Path.GetFileName(output));
+                    if (request.Format == AnimationExportFormat.Rodaje && Directory.Exists(Path.Combine(parent, "video")))
+                        throw new InvalidOperationException("La carpeta ya contiene video/. Exporta el proyecto Rodaje a una carpeta nueva.");
+                    ExportCore(request with { Output = stagedOutput }, progress, cancellationToken);
+                    foreach (string file in Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories))
+                    {
+                        using var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+                        stream.Flush(flushToDisk: true);
+                    }
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var moves = new List<AnimationPublicationMove>();
+                    if (request.Format == AnimationExportFormat.Rodaje)
+                        moves.Add(AnimationPublication.Move(Path.Combine(staging, "video"), Path.Combine(parent, "video"), directory: true));
+                    moves.Add(AnimationPublication.Move(stagedOutput, output));
+                    AnimationPublication.Prepare(journal, staging, [.. moves]);
+                    AnimationPublication.Recover(journal, request);
+                }
+                finally
+                {
+                    // Desde la intención durable la recuperación es dueña de los archivos preparados.
+                    if (!File.Exists(journal) && Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                }
+            }
+        }
+        if (request.PublicationJournal is null) File.Delete(journal);
+    }
+
+    internal static bool Recover(AnimationExportRequest request)
+    {
+        if (request.PublicationJournal is not { } journal || !File.Exists(journal)) return false;
+        using var ownership = LockOutput(request);
+        return AnimationPublication.Recover(journal, request);
+    }
+
+    private static FileStream LockOutput(AnimationExportRequest request)
+    {
+        string output = Path.GetFullPath(request.Output);
+        string path = request.Format == AnimationExportFormat.Rodaje
+            ? Path.Combine(Path.GetDirectoryName(output)!, ".unicomp-video.lock") : output + ".unicomp.lock";
+        return new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+    }
+
+    private static void ExportCore(AnimationExportRequest request, Action<AnimationExportProgress>? progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
@@ -56,7 +124,7 @@ internal static class AnimationExporter
         Directory.CreateDirectory(request.Format == AnimationExportFormat.Png ? output : Path.GetDirectoryName(output)!);
         using var gpu = GpuDevice.Create();
         using var renderer = new SceneRenderer(gpu);
-        using var scene = new AnimationRenderScene(session, renderer, request);
+        using var scene = new AnimationRenderScene(session, renderer, request, cancellationToken: cancellationToken);
         var clock = Stopwatch.StartNew();
         long lastReport = -100, completed = 0;
         void Report(byte[] pixels)
@@ -91,37 +159,22 @@ internal static class AnimationExporter
         }
         if (request.Format == AnimationExportFormat.Rodaje)
         {
-            string parent = Path.GetDirectoryName(output)!;
-            string video = Path.Combine(parent, "video");
-            if (Directory.Exists(video)) throw new InvalidOperationException("La carpeta ya contiene video/. Exporta el proyecto Rodaje a una carpeta nueva.");
-            string staging = Path.Combine(parent, ".unicomp-render-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
-            Directory.CreateDirectory(Path.Combine(staging, "video"));
-            bool moved = false;
-            try
+            string video = Path.Combine(Path.GetDirectoryName(output)!, "video");
+            Directory.CreateDirectory(video);
+            int shot = 0;
+            foreach (var segment in plan.Shots)
             {
-                int shot = 0;
-                foreach (var segment in plan.Shots)
-                {
-                    string path = Path.Combine(staging, "video", "plano_" + (++shot).ToString("D2", CultureInfo.InvariantCulture) + ".mp4");
-                    using var writer = new AnimationMp4Writer(path, width, height, plan.Rate.Num, plan.Rate.Den);
-                    Render(segment.FirstFrame, segment.FrameCount, (_, pixels) => writer.WriteFrame(pixels));
-                    cancellationToken.ThrowIfCancellationRequested();
-                    writer.Complete();
-                }
-                var project = AnimationRodaje.Create(model, plan, Path.GetFileNameWithoutExtension(output));
-                string json = ProjectSerializer.Serialize(project);
-                _ = ProjectSerializer.Deserialize(json);
+                string path = Path.Combine(video, "plano_" + (++shot).ToString("D2", CultureInfo.InvariantCulture) + ".mp4");
+                using var writer = new AnimationMp4Writer(path, width, height, plan.Rate.Num, plan.Rate.Den);
+                Render(segment.FirstFrame, segment.FrameCount, (_, pixels) => writer.WriteFrame(pixels));
                 cancellationToken.ThrowIfCancellationRequested();
-                Directory.Move(Path.Combine(staging, "video"), video);
-                moved = true;
-                AnimationPngSequence.AtomicWrite(output, Encoding.UTF8.GetBytes(json));
-                moved = false;
+                writer.Complete();
             }
-            finally
-            {
-                if (moved) Directory.Move(video, Path.Combine(staging, "video"));
-                Directory.Delete(staging, recursive: true);
-            }
+            var project = AnimationRodaje.Create(model, plan, Path.GetFileNameWithoutExtension(output));
+            string json = ProjectSerializer.Serialize(project);
+            _ = ProjectSerializer.Deserialize(json);
+            cancellationToken.ThrowIfCancellationRequested();
+            AnimationPngSequence.AtomicWrite(output, Encoding.UTF8.GetBytes(json));
             return;
         }
         if (request.Format is AnimationExportFormat.ProRes or AnimationExportFormat.Av1)
@@ -139,27 +192,19 @@ internal static class AnimationExporter
             sink.Complete(cancellationToken);
             return;
         }
-        string temp = output + ".unicomp.tmp" + (request.Format == AnimationExportFormat.Gif ? ".gif" : ".mp4");
-        using var outputLock = new FileStream(output + ".unicomp.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
-        try
+        if (request.Format == AnimationExportFormat.Gif)
         {
-            if (request.Format == AnimationExportFormat.Gif)
-            {
-                using var stream = File.Create(temp);
-                using var gif = new AnimationGifWriter(stream, width, height);
-                Render(0, plan.FrameCount, (_, pixels) => gif.WriteFrame(pixels));
-            }
-            else
-            {
-                using var writer = new AnimationMp4Writer(temp, width, height, plan.Rate.Num, plan.Rate.Den, request.Format == AnimationExportFormat.Hevc);
-                Render(0, plan.FrameCount, (_, pixels) => writer.WriteFrame(pixels));
-                cancellationToken.ThrowIfCancellationRequested();
-                writer.Complete();
-            }
-            cancellationToken.ThrowIfCancellationRequested();
-            File.Move(temp, output, overwrite: true);
+            using var stream = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            using var gif = new AnimationGifWriter(stream, width, height);
+            Render(0, plan.FrameCount, (_, pixels) => gif.WriteFrame(pixels));
         }
-        finally { File.Delete(temp); }
+        else
+        {
+            using var writer = new AnimationMp4Writer(output, width, height, plan.Rate.Num, plan.Rate.Den, request.Format == AnimationExportFormat.Hevc);
+            Render(0, plan.FrameCount, (_, pixels) => writer.WriteFrame(pixels));
+            cancellationToken.ThrowIfCancellationRequested();
+            writer.Complete();
+        }
     }
 
     private static string Identity(AnimationExportRequest request, byte[] saved, ComponentCatalog catalog, EditorSession session)

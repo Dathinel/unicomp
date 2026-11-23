@@ -84,13 +84,14 @@ internal sealed partial class MainWindow
             if (await PickSaveAsync(formatChosen == AnimationExportFormat.Png ? "Nombre de la carpeta de cuadros PNG" : "Animación", extension, Suggested(session), _settings.Current.LastExportFolder) is not { } path) return;
             _settings.Current.LastExportFolder = Path.GetDirectoryName(path);
             if (formatChosen == AnimationExportFormat.Png) path = Path.Combine(Path.GetDirectoryName(path)!, Path.GetFileNameWithoutExtension(path));
-            using var snapshot = new MemoryStream();
-            UnicompFile.Save(snapshot, session.Views.Assembly, null);
+            var snapshot = UnicompFile.Prepare(session.Views.Assembly, null);
             int height = (int)((ComboBoxItem)resolution.SelectedItem).Tag;
             var view = ViewPoint.From(Canvas.Assembly.Camera);
-            RenderQueue.Enqueue(new AnimationExportRequest { Library = EditorServices.LibraryDirectory, Output = path, Format = formatChosen,
+            var queue = RenderQueue;
+            await queue.EnqueueAsync(new AnimationExportRequest { Library = EditorServices.LibraryDirectory, Output = path, Format = formatChosen,
                 Height = height, Width = height * 16 / 9, Transparent = transparent.IsChecked == true, Trails = trails.IsChecked == true,
-                Mechanics = Canvas.View == CanvasView.Mechanics, Camera = [view.Eye.X, view.Eye.Y, view.Eye.Z, view.Target.X, view.Target.Y, view.Target.Z, view.Fov] }, snapshot.ToArray());
+                Mechanics = Canvas.View == CanvasView.Mechanics, Camera = [view.Eye.X, view.Eye.Y, view.Eye.Z, view.Target.X, view.Target.Y, view.Target.Z, view.Fov] }, snapshot);
+            if (_closed) return;
             Refresh("Trabajo guardado en la cola de render.");
             if (result == ContentDialogResult.Primary) UiTask.Run(RunRenderQueueAsync());
         }
@@ -122,8 +123,10 @@ internal sealed partial class MainWindow
             resume.Click += (_, _) => UiTask.Run(RunRenderQueueAsync());
             var cancel = new Button { Content = "Pausar cola" };
             cancel.Click += (_, _) => queue.Cancel();
+            var remove = new Button { Content = "Retirar terminados y fallidos" };
+            remove.Click += (_, _) => UiTask.Run(Task.Run(queue.RemoveFinished));
             var panel = new StackPanel { Spacing = 12 };
-            panel.Children.Add(resume); panel.Children.Add(cancel); panel.Children.Add(progress); panel.Children.Add(thumbnail); panel.Children.Add(jobs);
+            panel.Children.Add(resume); panel.Children.Add(cancel); panel.Children.Add(remove); panel.Children.Add(progress); panel.Children.Add(thumbnail); panel.Children.Add(jobs);
             void Update()
             {
                 jobs.Children.Clear();

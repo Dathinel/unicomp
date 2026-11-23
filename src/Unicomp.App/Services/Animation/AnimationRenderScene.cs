@@ -27,10 +27,13 @@ internal sealed partial class AnimationRenderScene : IDisposable
     private readonly List<GpuMesh> _paths = [];
     private IReadOnlyDictionary<string, Rigid>? _frames;
     private readonly OrbitCamera _camera;
+    private readonly Func<TriangleMesh, GpuMesh> _upload;
+    private readonly WarningIcon[] _warningIcons;
 
-    private sealed record Asset(GlbModel Glb, GpuMesh Full, GpuMesh? Body, GpuMesh? Moving, Vec3 Pivot);
+    internal sealed record Asset(GlbModel Glb, GpuMesh Full, GpuMesh? Body, GpuMesh? Moving, Vec3 Pivot);
 
-    public AnimationRenderScene(EditorSession session, SceneRenderer renderer, AnimationExportRequest request)
+    public AnimationRenderScene(EditorSession session, SceneRenderer renderer, AnimationExportRequest request,
+        Func<TriangleMesh, GpuMesh>? upload = null, CancellationToken cancellationToken = default)
     {
         _session = session;
         _renderer = renderer;
@@ -38,37 +41,46 @@ internal sealed partial class AnimationRenderScene : IDisposable
         _mechanics = request.Mechanics;
         _trails = request.Trails;
         _camera = new OrbitCamera();
-        session.Animation.Open = true;
-        if (_mechanics)
+        _upload = upload ?? renderer.Upload;
+        session.Analysis.WaitAsync(cancellationToken).GetAwaiter().GetResult();
+        _warningIcons = session.WarningIcons().ToArray();
+        try
         {
-            var model = session.Views.Assembly.Mechanics;
-            foreach (var definition in model.PartDefinitions)
-                foreach (var part in session.Part.Instances(definition, model))
-                {
-                    var shown = session.Part.Shown(definition, part);
-                    if (shown.Mesh is null || !shown.Fresh)
-                    {
-                        session.Part.Regenerate(definition, part);
-                        shown = session.Part.Shown(definition, part);
-                    }
-                    if (shown.Mesh is null) throw new InvalidDataException($"No se pudo preparar la pieza {part.Name} para renderizar.");
-                    model.ModeledMeshes[part.Id] = PartMesh.FromSolidMesh(shown.Mesh);
-                }
-            var materials = MechanicsLibraryJson.ReadMaterials(File.ReadAllText(Path.Combine(_library, "materiales.json")));
-            var commercials = MechanicsLibraryJson.ReadCommercials(File.ReadAllText(Path.Combine(_library, "comerciales.json")));
-            _parts = new MechanicsPanel(model, materials, commercials).Scene();
-            if (_parts.Count > 0) _camera.Frame(MechanicsPanel.Bounds(_parts));
-        }
-        else _camera.Frame(session.SceneBounds());
-        if (request.Camera is { Length: 7 } c)
-            new ViewPoint(new Vec3(c[0], c[1], c[2]), new Vec3(c[3], c[4], c[5]), c[6]).ApplyTo(_camera);
-        if (_trails && session.Views.Assembly.Animation is { } animation)
-            foreach (var trail in AnimationTrails.Build(animation, id =>
-                session.Views.Assembly.Mechanics.Parts.Find(p => p.Id == id)?.Pose.Position.ToNumerics() / 1000 ?? Vec3.Zero))
+            session.Animation.Open = true;
+            if (_mechanics)
             {
-                var points = trail.Points.Select(p => new Core.Geometry.Vector3(p.X, p.Y, p.Z)).ToArray();
-                _paths.Add(renderer.Upload(TubeMesh.Build(new WireRoute(WireShape.Straight, points), 0.0002f, new Vector4(0.65f, 0.65f, 0.65f, 1))));
+                var model = session.Views.Assembly.Mechanics;
+                foreach (var definition in model.PartDefinitions)
+                    foreach (var part in session.Part.Instances(definition, model))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var shown = session.Part.Shown(definition, part);
+                        if (shown.Mesh is null || !shown.Fresh)
+                        {
+                            session.Part.Regenerate(definition, part, cancellationToken);
+                            shown = session.Part.Shown(definition, part);
+                        }
+                        if (shown.Mesh is null) throw new InvalidDataException($"No se pudo preparar la pieza {part.Name} para renderizar.");
+                        model.ModeledMeshes[part.Id] = PartMesh.FromSolidMesh(shown.Mesh);
+                    }
+                var materials = MechanicsLibraryJson.ReadMaterials(File.ReadAllText(Path.Combine(_library, "materiales.json")));
+                var commercials = MechanicsLibraryJson.ReadCommercials(File.ReadAllText(Path.Combine(_library, "comerciales.json")));
+                _parts = new MechanicsPanel(model, materials, commercials).Scene();
+                if (_parts.Count > 0) _camera.Frame(MechanicsPanel.Bounds(_parts));
             }
+            else _camera.Frame(session.SceneBounds());
+            if (request.Camera is { Length: 7 } c)
+                new ViewPoint(new Vec3(c[0], c[1], c[2]), new Vec3(c[3], c[4], c[5]), c[6]).ApplyTo(_camera);
+            if (_trails && session.Views.Assembly.Animation is { } animation)
+                foreach (var trail in AnimationTrails.Build(animation, id =>
+                    session.Views.Assembly.Mechanics.Parts.Find(p => p.Id == id)?.Pose.Position.ToNumerics() / 1000 ?? Vec3.Zero))
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var points = trail.Points.Select(p => new Core.Geometry.Vector3(p.X, p.Y, p.Z)).ToArray();
+                    _paths.Add(_upload(TubeMesh.Build(new WireRoute(WireShape.Straight, points), 0.0002f, new Vector4(0.65f, 0.65f, 0.65f, 1))));
+                }
+        }
+        catch { Dispose(); throw; }
     }
 
     public OrbitCamera Prepare(long ticks)
@@ -174,23 +186,27 @@ internal sealed partial class AnimationRenderScene : IDisposable
         DrawLabels(instances);
     }
 
-    private Asset Get(string id)
+    internal Asset Get(string id)
     {
         if (_assets.TryGetValue(id, out var cached)) return cached;
         var definition = _session.Views.Catalog.Get(id);
         var glb = GlbReader.Read(Path.Combine(_library, definition.File ?? throw new InvalidDataException($"{id} no tiene modelo 3D.")));
-        var full = _renderer.Upload(TriangleMesh.FromGlb(glb));
-        var names = DeviceScene.MovingNodes(glb);
-        var moving = names.Count > 0 ? TriangleMesh.FromGlb(glb, names.Contains) : null;
-        GpuMesh? body = null, rotor = null;
-        Vec3 pivot = Vec3.Zero;
-        if (moving is { Positions.Count: > 0 })
+        GpuMesh? full = null, body = null, rotor = null;
+        try
         {
-            body = _renderer.Upload(TriangleMesh.FromGlb(glb, n => !names.Contains(n)));
-            rotor = _renderer.Upload(moving);
-            pivot = definition.Anchors?.FirstOrDefault(a => a.Name == "eje") is { } axis ? axis.Position.ToNumerics() : (moving.Min + moving.Max) / 2;
+            full = _upload(TriangleMesh.FromGlb(glb));
+            var names = DeviceScene.MovingNodes(glb);
+            var moving = names.Count > 0 ? TriangleMesh.FromGlb(glb, names.Contains) : null;
+            Vec3 pivot = Vec3.Zero;
+            if (moving is { Positions.Count: > 0 })
+            {
+                body = _upload(TriangleMesh.FromGlb(glb, n => !names.Contains(n)));
+                rotor = _upload(moving);
+                pivot = definition.Anchors?.FirstOrDefault(a => a.Name == "eje") is { } axis ? axis.Position.ToNumerics() : (moving.Min + moving.Max) / 2;
+            }
+            return _assets[id] = new Asset(glb, full, body, rotor, pivot);
         }
-        return _assets[id] = new Asset(glb, full, body, rotor, pivot);
+        catch { full?.Dispose(); body?.Dispose(); rotor?.Dispose(); throw; }
     }
 
     private static Vector4 WireColor(string name)
