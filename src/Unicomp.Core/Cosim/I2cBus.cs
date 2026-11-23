@@ -51,8 +51,8 @@ public interface II2cTarget
 /// </summary>
 public sealed class I2cBus
 {
-    /// <summary>Señales de la matriz GPIO del ESP32 (gpio_sig_map.h): SCL y SDA de I2CEXT0 e I2CEXT1.</summary>
-    public static readonly (int Scl, int Sda)[] Signals = [(29, 30), (95, 96)];
+    /// <summary>I2CEXT0/1 del ESP32 (gpio_sig_map.h); 253/254 reservadas por la frontera para el tercer bus de otras familias.</summary>
+    public static readonly (int Scl, int Sda)[] Signals = [(29, 30), (95, 96), (253, 254)];
 
     /// <summary>Los pines de <c>Wire</c> por omisión en el ESP32 (SDA 21, SCL 22), mientras el firmware no diga otros.</summary>
     public const int DefaultSda = 21, DefaultScl = 22;
@@ -160,7 +160,7 @@ public sealed class I2cBus
                 foreach (var s in _slaves) s.StopCondition();
                 _slaves.Clear();
                 _startTime = t;
-                _failed = !Check(bus, address, read, out _target);
+                _failed = !Check(bus, address, read, b, out _target);
                 if (_slaves.Count > 0)
                 {
                     _pending.Append(string.Create(CultureInfo.InvariantCulture, $"{(read ? "R" : "W")} 0x{address:X2}"));
@@ -194,7 +194,7 @@ public sealed class I2cBus
             case 6:
                 if (_slaves.Count > 0)
                 {
-                    int mv = _slaves[0].Read(masterAck: b == 0, force: !MasterWaits);
+                    int mv = _slaves[0].Read(masterAck: (b & 255) == 0, force: !MasterWaits);
                     if (mv < 0) return StretchRead;
                     _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {mv:X2}"));
                     return (uint)mv;
@@ -250,11 +250,17 @@ public sealed class I2cBus
         if (device.Device.Fault is { } fault) Fail($"fallo {device.Device.Component} {device.Name}", fault);
     }
 
-    /// <summary>Las redes de SDA y SCL de ese bus: los pines con esas señales en su último PIN_STATE, o 21/22 en el bus 0.</summary>
-    private (int Sda, int Scl, int SdaGpio, int SclGpio)? BusNodes(int bus)
+    /// <summary>Las redes de SDA y SCL: ruta explícita, señales del último PIN_STATE o 21/22 solo en el ESP32.</summary>
+    private (int Sda, int Scl, int SdaGpio, int SclGpio)? BusNodes(int bus, uint route)
     {
-        if (bus is < 0 or > 1) return null;
+        if (bus < 0 || bus >= Signals.Length) return null;
         int sda = -1, scl = -1;
+        if ((route & CosimRecords.I2cExplicitPins) != 0)
+        {
+            sda = _pins.IndexOf((int)((route >> 8) & 255) - 1);
+            scl = _pins.IndexOf((int)((route >> 16) & 255) - 1);
+            return sda < 0 || scl < 0 ? null : (_pins.Nodes[3 + sda], _pins.Nodes[3 + scl], _pins.Gpios[sda], _pins.Gpios[scl]);
+        }
         for (int i = 0; i < _pins.Gpios.Count; i++)
         {
             var s = _pins.State(i);
@@ -262,15 +268,15 @@ public sealed class I2cBus
             if (s.Signal == Signals[bus].Sda) sda = i;
             if (s.Signal == Signals[bus].Scl) scl = i;
         }
-        if (bus == 0 && sda < 0 && scl < 0) (sda, scl) = (_pins.IndexOf(DefaultSda), _pins.IndexOf(DefaultScl));
+        if (_pins.Family == McuFamily.Esp32 && bus == 0 && sda < 0 && scl < 0) (sda, scl) = (_pins.IndexOf(DefaultSda), _pins.IndexOf(DefaultScl));
         if (sda < 0 || scl < 0) return null;
         return (_pins.Nodes[3 + sda], _pins.Nodes[3 + scl], _pins.Gpios[sda], _pins.Gpios[scl]);
     }
 
-    private bool Check(int bus, int address, bool read, out Attached? device)
+    private bool Check(int bus, int address, bool read, uint route, out Attached? device)
     {
         device = null;
-        if (BusNodes(bus) is not { } lines)
+        if (BusNodes(bus, route) is not { } lines)
             return Fail($"pines {bus}", $"El bus I²C {bus} de {_micro} no tiene sus pines SDA y SCL en ningún GPIO");
         var (sda, scl, sdaGpio, sclGpio) = lines;
         int gnd = _pins.Nodes[0];

@@ -4,6 +4,14 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### F11b: revisión del puente STM32 con Renode (23-nov, `codex/ucf11b`)
+
+- El puente exige un secreto aleatorio por sesión, versión y familia correctas; el plazo de arranque incluye el saludo y los fallos terminan el proceso Renode.
+- Corregidos los diez hallazgos de la revisión: recepción UART con separación temporal y cola de entradas futuras, ruta I²C vigente desde la primera transacción, resets RCC del F103, remapeos de TIM1–TIM4, PWM centrado y salidas forzadas, orden de bytes SPI de 16 bits con LSBFIRST y conversión ADC por segunda escritura de ADON.
+- I2C3 de la Nucleo llega al circuito por una tercera pareja de señales. `analogRead(ATEMP)` devuelve 943 a 12 bits con VDDA=3,3 V (modelo fijo a 25 °C): alias de compatibilidad para el canal 16 del HAL del F401, habilitado por TSVREFE, conservando el 18 de RM0368.
+- Cada hallazgo se reprodujo antes de arreglarlo: 12 casos fallidos en `Stm32RevisionTests`, sin omisiones. Se añaden controles del saludo incompleto, versión/familia/secreto, remapeos y las dos funciones de la Nucleo. El 1-Wire sigue pendiente: el diseño explica por qué reducir el cuanto no basta y qué falta conectar.
+- Validación: 46 casos del filtro STM32, 68 de cosimulación compartida y una regresión UART adicional, todos superados y sin omisiones; builds con `-warnaserror`, 0 advertencias y 0 errores. La prueba adicional vio fallar la entrega en bloque (`offonb` frente a `offon`) y pasó al restaurar la separación por byte. Suite completa y autoprueba reservadas a la integración de Claude.
+
 ### E1 y E2: comentarios, historial, comparar y restaurar (22-nov, `ronda/e1`)
 
 - **Panel Equipo** (pestaña del panel derecho, Ctrl+Mayús+K): comentarios sobre lo elegido (pieza, pin, cable, pieza mecánica, operación del CAD) o, según la pestaña, sobre la línea del código, el paso de la guía, el punto que mira el 3D o la animación; anclados por su identificador: siguen a la pieza al renombrarla y, si se borra, quedan «sin ancla» con lo último que se sabía. Hilos, `@Alias` con contador, resolver y reabrir, filtro «en esta vista», «Ir» (con la pestaña y la cámara de cuando se escribió). **Chinchetas** del color del autor en el 3D y en el esquema (capa Comentarios). Firmados con el alias de Preferencias › Equipo; se guardan en `equipo/comentarios.json`, fuera del montaje.

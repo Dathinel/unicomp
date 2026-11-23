@@ -130,30 +130,30 @@ afio: GPIOPort.STM32F1AFIO @ sysbus 0x40010000
     gpioPorts: [gpioPortA, gpioPortB, gpioPortC, gpioPortD, gpioPortE, gpioPortF, gpioPortG]
     [0-15] -> exti@[0-15]
 
-// Las salidas de los temporizadores a sus pines (función alternativa sin remapear, RM0008 §9.3.7).
+// RM0008 §9.3.7: destinos normales y remapeados; el AFIO de Renode selecciona la función activa de cada pin.
 timer1:
-    0 -> gpioPortA#08@01
-    1 -> gpioPortA#09@01
-    2 -> gpioPortA#10@01
-    3 -> gpioPortA#11@01
+    0 -> gpioPortA#08@01 | gpioPortE#09@01
+    1 -> gpioPortA#09@01 | gpioPortE#11@01
+    2 -> gpioPortA#10@01 | gpioPortE#13@01
+    3 -> gpioPortA#11@01 | gpioPortE#14@01
 
 timer2:
-    0 -> gpioPortA#00@02
-    1 -> gpioPortA#01@02
-    2 -> gpioPortA#02@02
-    3 -> gpioPortA#03@02
+    0 -> gpioPortA#00@02 | gpioPortA#15@02
+    1 -> gpioPortA#01@02 | gpioPortB#03@02
+    2 -> gpioPortA#02@02 | gpioPortB#10@02
+    3 -> gpioPortA#03@02 | gpioPortB#11@02
 
 timer3:
-    0 -> gpioPortA#06@03
-    1 -> gpioPortA#07@03
-    2 -> gpioPortB#00@03
-    3 -> gpioPortB#01@03
+    0 -> gpioPortA#06@03 | gpioPortB#04@03 | gpioPortC#06@03
+    1 -> gpioPortA#07@03 | gpioPortB#05@03 | gpioPortC#07@03
+    2 -> gpioPortB#00@03 | gpioPortC#08@03
+    3 -> gpioPortB#01@03 | gpioPortC#09@03
 
 timer4:
-    0 -> gpioPortB#06@04
-    1 -> gpioPortB#07@04
-    2 -> gpioPortB#08@04
-    3 -> gpioPortB#09@04
+    0 -> gpioPortB#06@04 | gpioPortD#12@04
+    1 -> gpioPortB#07@04 | gpioPortD#13@04
+    2 -> gpioPortB#08@04 | gpioPortD#14@04
+    3 -> gpioPortB#09@04 | gpioPortD#15@04
 
 // Bit-band de los periféricos y de la SRAM (el HAL del F1 enciende el PLL y el HSE por aquí).
 bitbandPeripherals: Miscellaneous.BitBanding @ sysbus <0x42000000, +0x2000000>

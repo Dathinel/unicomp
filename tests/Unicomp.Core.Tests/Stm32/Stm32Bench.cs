@@ -45,7 +45,7 @@ internal static class Stm32Bench
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        var args = new List<string> { "compile", "--fqbn", fqbn, "--output-dir", Path.Combine(root, "out") };
+        var args = new List<string> { "compile", "--jobs", "2", "--fqbn", fqbn, "--output-dir", Path.Combine(root, "out") };
         if (debug) args.Add("--optimize-for-debug");
         args.Add(sketch);
         foreach (string a in args) psi.ArgumentList.Add(a);

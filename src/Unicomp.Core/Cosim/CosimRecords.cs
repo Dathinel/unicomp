@@ -67,6 +67,12 @@ public static class CosimRecords
     /// <summary>Llamadas síncronas (§2.4.6): I²C, SPI (1.2) y 1-Wire (1.2).</summary>
     public const uint CallI2c = 1, CallSpi = 2, CallOneWire = 3;
 
+    /// <summary>
+    /// Ruta opcional del I²C en b: bit 31 presente, SDA+1 en bits 8–15, SCL+1 en 16–23; cero significa pin ausente.
+    /// El byte de datos sigue en 0–7. Se usa dentro del proceso (STM32); no cambia el layout de los módulos externos.
+    /// </summary>
+    public const uint I2cExplicitPins = 0x80000000;
+
     public static void WritePinMasks(Span<byte> payload, ulong fall, ulong rise)
     {
         BinaryPrimitives.WriteUInt64LittleEndian(payload, fall);

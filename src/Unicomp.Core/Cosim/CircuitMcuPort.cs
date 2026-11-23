@@ -244,6 +244,8 @@ public sealed class CircuitMcuPort : IMcuPort
         int i = pwm.Gpio >= 0 && pwm.Gpio < Pins ? _index[pwm.Gpio] : -1;
         if (i < 0) return;
         _pins.SetPwm(i, pwm.Active ? pwm.Duty : null);
+        if (!pwm.Active && _pins.State(i) is { Mode: PinMode.PeripheralOutput } state)
+            _pins.SetState(i, new PinState((state.Raw & ~(1u << 11)) | (pwm.IdleLevel ? 1u << 11 : 0)));
         _devices.DeliverPwm(_pins.Nodes[3 + i], worldNs * 1e-9, pwm);
     }
 

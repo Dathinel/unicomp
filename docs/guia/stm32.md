@@ -22,6 +22,8 @@ Igual que un ESP32 o un Uno (guía [micros.md](micros.md)): «Programa…» o «
 
 - **El monitor serie** tiene tres UART: en la Blue Pill, USART1 (Serial), USART2 y USART3; en la Nucleo, USART2 (Serial, el ST-LINK), USART1 y USART6.
 - **Wire** va por `PB7` (SDA) y `PB6` (SCL) en la Blue Pill y por `PB9`/`PB8` en la Nucleo; **SPI** por `PA5`/`PA6`/`PA7`; `analogRead(A0)` es `PA0`, a 10 bits por omisión con 3,3 V de referencia (`analogReadResolution(12)` da los 12 del ADC).
+- En la Nucleo también llega al montaje **I2C3**, por ejemplo con `TwoWire bus(PC9, PA8)` (SDA/SCL), alimentando el dispositivo y con sus pull-ups. Son tres buses distintos en la frontera.
+- `analogRead(ATEMP)` funciona en ambas placas. En la Nucleo, a 12 bits y VDDA=3,3 V, devuelve **943** para el sensor fijo a 25 °C (0,76 V); la cuenta no es una temperatura en grados. El puente admite el canal 16 usado por el HAL del F401 con el sensor habilitado, además del 18 indicado en RM0368. La discrepancia y las fuentes están en «Revisión F11b» del diseño.
 - `analogWrite` y **Servo.h** van con los temporizadores (TIM1–TIM4; en la Nucleo también TIM5 y TIM9–TIM11): el MNA ve el PWM o los pulsos.
 - `attachInterrupt` (EXTI) funciona en cualquier pin, como en la placa.
 
@@ -43,7 +45,11 @@ En `guias\firmware`:
 - **GPIO** con sus modos, pull-ups y pull-downs, drenador abierto y funciones alternativas; **EXTI** con el AFIO (F1) o el SYSCFG (F4); **USART** (las tres del monitor); **temporizadores** con su PWM; **DMA**.
 - **I²C v1** (los dos del F103, los tres del F401) y **SPI v1** en maestro, y el **ADC** con conversiones por software: estos los escribe Unicomp (en el puente de Renode, `native\renode\unicomp_puente.cs`) para que hablen con los dispositivos y las tensiones del montaje. También el RCC del F103 (Renode no lo trae para esa familia).
 
-No emula: el USB de la Blue Pill ni el USB OTG del F401 (Serial va por la USART), el CAN, el RTC, el perro guardián, el DMA del ADC ni varios canales del ADC en secuencia, SPI e I²C como esclavos, el I2C3 de la Nucleo contra el montaje (la frontera conoce dos buses I²C) ni el 1-Wire por software (OneWire y DallasTemperature necesitan tiempos de microsegundos que el paso cerrado con Renode no da). El sensor de temperatura del chip marca 25 °C y la referencia interna 1,2 V (con `analogRead(ATEMP)` en la Nucleo el núcleo no llega a convertir en la simulación: da 0).
+No emula: el USB de la Blue Pill ni el USB OTG del F401 (Serial va por la USART), el CAN, el RTC, el perro guardián, el DMA del ADC ni varios canales del ADC en secuencia, SPI e I²C como esclavos ni el 1-Wire por software. OneWire y DallasTemperature necesitan una respuesta sincronizada con las lecturas GPIO dentro de la corrida; reducir solo el cuanto de Renode no conecta ese camino. El sensor de temperatura del chip se fija a 25 °C; las referencias internas son 1,20 V (F103) y 1,21 V (F401).
+
+El puente autentica cada arranque con un secreto nuevo y comprueba la versión y la familia. Si un cliente ajeno ocupa la conexión o el saludo no termina dentro del plazo, la placa informa del fallo y se termina Renode. El límite predeterminado de arranque es 90 s; la espera de terminación del proceso tiene un límite adicional de 5 s.
+
+Los resets RCC, los remapeos de TIM1–TIM4, el período del PWM centrado, los niveles forzados, SPI de 16 bits con LSBFIRST y el inicio ADC por segunda escritura de ADON siguen los registros descritos en [ST RM0008](https://www.st.com/resource/en/reference_manual/cd00171190.pdf). Para el ADC de la Nucleo, véase [ST RM0368, capítulo 11](https://www.st.com/resource/en/reference_manual/rm0368-stm32f401xbc-and-stm32f401xde-advanced-armbased-32bit-mcus-stmicroelectronics.pdf) y la nota de compatibilidad anterior.
 
 ## Velocidad y coste
 
