@@ -36,6 +36,7 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - **Ejemplos** en `guias\firmware\f10_*` (cinco de Arduino-Pico y cuatro de MicroPython, dos con su guía de montaje), cada uno con su prueba.
 - Arreglo de F9: los alias por número de los pines de las placas AVR (`D13` → «13») salían como un carácter de control.
 - **Segunda tanda:** los 12 hallazgos de la revisión de Devin (ocho arreglados con su prueba vista fallar, cuatro y medio rechazados con la cita de ARMv6-M o de la hoja); el LED de las placas se enciende en el 3D (GP25 de la Pico, D13 del Uno, el Nano y la Mega, G2 del NodeMCU-32S); `rp2.PIO`, `StateMachine` y `asm_pio` se completan en MicroPython (stubs escritos a mano); en la Pico W, usar el Wi-Fi o el LED de la placa avisa en el editor.
+- **Cuarta tanda:** el CYW43439 de la Pico W (el LED de la placa por la radio, también en el 3D, y un Wi-Fi sin redes que no se cuelga), SPI e I²C en modo esclavo (entre micros o en la misma Pico, con SCL estirado), DORMANT, el sniffer del DMA, los formatos TI y Microwire, CTS/RTS, las alarmas del RTC y la caché de XIP con sus esperas.
 - Guía `docs/guia/rp2040.md`; cifras y pendientes en «Resultado de F10» de `docs/diseno-micros-fisica.md`; autoprueba con las líneas `rp2040` y `rp2040-depurador`.
 
 ### F9: placas Uno, Nano y Mega 2560 con un AVR emulado (22-nov, `ronda/f9`)

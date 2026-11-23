@@ -111,7 +111,8 @@ internal sealed partial class MainWindow
         var lines = live.Serial(pico).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (lines.Length < 20 || lines.Skip(1).SkipLast(1).Any(l => !int.TryParse(l, CultureInfo.InvariantCulture, out int v) || Math.Abs(v - expected) > 1))
             throw new InvalidDataException($"Autoprueba (RP2040): el USB no da {expected} ({a0:0.000} V): «{string.Join(" ", lines.Take(10))}»");
-        if (changes != 5 || first is not (>= 0.5 and < 0.53) || last is not (>= 2.5 and < 2.53))
+        // El primer flanco, tras el arranque (con las esperas de la caché de XIP, unos 25 ms más tarde que sin ellas); el periodo, exacto.
+        if (changes != 5 || first is not (>= 0.5 and < 0.6) || last - first is not (> 1.99 and < 2.01))
             throw new InvalidDataException($"Autoprueba (RP2040): el LED de GP15 cambió {changes} veces (primera a {first} s, última a {last} s).");
         string arduino = string.Create(CultureInfo.InvariantCulture,
             $"rp2040: Pico compilada y cargada con Ctrl+R en {toRunning:0.0} s; GP26 = {a0:0.000} V → {expected} en {lines.Length} líneas por el USB; LED de GP15 cambió {changes} veces cada 0,5 s; {rp.Counters.Instructions / 1e6:0.0} M instrucciones, ×{speed:0.00} del tiempo real con el MNA");

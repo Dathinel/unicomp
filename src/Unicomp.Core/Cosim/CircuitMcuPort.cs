@@ -103,7 +103,21 @@ public sealed class CircuitMcuPort : IMcuPort
 
     public ulong SpiCsMask => (ulong)SpiCsPins;
 
-    public UInt128 SpiCsPins { get; }
+    public UInt128 SpiCsPins { get; private set; }
+
+    /// <summary>
+    /// Los micros del montaje que pueden ser esclavos SPI (también este mismo, con otro de sus SPI): su puerto y su esclavo. El maestro los
+    /// encuentra por las redes de su CS, su SCK y su RX.
+    /// </summary>
+    public Func<IEnumerable<(CircuitMcuPort Port, ISpiTarget Target)>>? SpiMicros { get; set; }
+
+    /// <summary>Los pines de este micro en esa red avisan de sus flancos por llamadas (el CS de un micro esclavo). Antes de la primera corrida.</summary>
+    public void AddSpiCsNode(int node)
+    {
+        if (node <= 0) return;
+        for (int i = 0; i < _pins.Gpios.Count; i++)
+            if (_pins.Nodes[3 + i] == node && _pins.Gpios[i] < 128) SpiCsPins |= UInt128.One << _pins.Gpios[i];
+    }
 
     public void UseBusCalls()
     {
@@ -212,6 +226,8 @@ public sealed class CircuitMcuPort : IMcuPort
     public void ApplyPinState(ulong worldNs, PinState state)
     {
         if (_ledGpio >= 0 && state.Gpio == _ledGpio) BoardLedOn = state.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput && state.Level != _ledActiveLow;
+        // Lo que no es un pin del micro (el WL_GPIO0 de la radio de la Pico W) solo cuenta para el LED de la placa.
+        if (state.Gpio >= Pins) return;
         int g = state.Gpio, i = _index[g];
         if (i < 0) return;
         var before = _pins.State(i);
@@ -416,13 +432,25 @@ public sealed class CircuitMcuPort : IMcuPort
             return 0xFF;
         }
         int sck = (int)((b >> 8) & 0xFF) - 1, mosi = (int)((b >> 16) & 0xFF) - 1, miso = (int)((b >> 24) & 0xFF) - 1;
+        // El CSn del propio SPI del maestro (RP2040) viene en la llamada: está bajo durante la trama.
+        int hwCs = gpio - 1;
+        bool Selected(int node) => node > 0 && ((hwCs >= 0 && GpioNode(hwCs) == node)
+            || Enumerable.Range(0, Math.Min(Pins, 64)).Any(g => ((_spiLow >> g) & 1) != 0 && GpioNode(g) == node));
         // Un dispositivo que no tiene ese pin en su modelo no se puede comprobar: vale.
         bool Wired(Devices.DeviceEntry e, Devices.DevicePinRole role, int g) =>
             e.Model.Info.Pin(role) is null || (GpioNode(g) is var node and > 0 && e.Node(role) == node);
+        // Otro micro (o este, con su otro SPI) en modo esclavo con su CS bajo y SCK y RX en las redes del maestro.
+        foreach (var (port, target) in SpiMicros?.Invoke() ?? [])
+        {
+            if (!Selected(port.NodeOf(target.CsGpio))) continue;
+            if (port.NodeOf(target.SckGpio) != GpioNode(sck) || port.NodeOf(target.RxGpio) != GpioNode(mosi)) continue;
+            byte answer = target.Exchange((byte)b);
+            return GpioNode(miso) is var mn and > 0 && port.NodeOf(target.TxGpio) == mn ? answer : 0xFFu;
+        }
         foreach (var e in _devices.Entries)
         {
             int cs = e.Node(Devices.DevicePinRole.SpiCs);
-            if (cs <= 0 || !Enumerable.Range(0, Math.Min(Pins, 64)).Any(g => ((_spiLow >> g) & 1) != 0 && GpioNode(g) == cs)) continue;
+            if (!Selected(cs)) continue;
             if (!Wired(e, Devices.DevicePinRole.SpiSck, sck) || !Wired(e, Devices.DevicePinRole.SpiMosi, mosi)) continue;
             byte reply = Devices.DeviceBank.Spi(e, (byte)b, time);
             return Wired(e, Devices.DevicePinRole.SpiMiso, miso) ? reply : 0xFFu;
