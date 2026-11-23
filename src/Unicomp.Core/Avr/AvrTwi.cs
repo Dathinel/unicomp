@@ -252,9 +252,9 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
     private enum Slave { None, Receiver, General, Transmitter }
 
     private Slave _slave;
-    // El maestro sin espera puede entregar toda la transacción antes de que sus sellos lleguen al AVR.
-    private Slave _incomingSlave;
-    private readonly Queue<(ulong At, byte Status, int Data, bool AddressMatched)> _slaveEvents = new();
+    // Un único estado avanza al consumir los eventos; los sellos iguales conservan el orden del bus.
+    private readonly PriorityQueue<(byte Status, int Data, bool AddressMatched), (ulong At, ulong Order)> _slaveEvents = new();
+    private ulong _slaveEventOrder;
     private sealed class AddressProbe(ulong at, int address, bool read)
     {
         public ulong At { get; } = at;
@@ -275,8 +275,7 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
     // El firmware solo cancela estado ya ocurrido; las entradas futuras pertenecen al bus.
     private void DiscardElapsed()
     {
-        while (_slaveEvents.TryPeek(out var e) && e.At <= Core.Cycle) _slaveEvents.Dequeue();
-        if (_inputAt <= Core.Cycle) _incomingSlave = _slave;
+        while (_slaveEvents.TryPeek(out _, out var when) && when.At <= Core.Cycle) _slaveEvents.Dequeue();
         Present();
     }
 
@@ -293,7 +292,6 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
         bool matches = _probe is { Result: >= 0 } p && p.At == _inputAt && p.Address == address && p.Read == read
             ? p.Result == 0 : Answers(address, read);
         if (!matches) return false;
-        _incomingSlave = read ? Slave.Transmitter : address == 0 ? Slave.General : Slave.Receiver;
         Post(read ? (byte)0xA8 : address == 0 ? (byte)0x70 : (byte)0x60, address, addressMatched: _inputAt <= Core.Cycle);
         return true;
     }
@@ -304,38 +302,34 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
     public int Write(byte value, bool force = false)
     {
         if (Busy && !force) return -1;
-        Slave receiver = force ? _incomingSlave : _slave;
-        if (receiver is not (Slave.Receiver or Slave.General)) return 1;
+        if (_slave is not (Slave.Receiver or Slave.General) && !(force && _slaveEvents.Count > 0)) return 1;
         bool ack = (_twcr & 0x40) != 0;
-        bool general = receiver == Slave.General;
-        Post(general ? (ack ? (byte)0x90 : (byte)0x98) : ack ? (byte)0x80 : (byte)0x88, value);
-        if (!ack) _incomingSlave = Slave.None;
+        // Sin espera el ACK es provisional; Present valida la recepción y la llamada general en orden temporal.
+        Post(ack ? (byte)0x80 : (byte)0x88, value);
         return ack ? 0 : 1;
     }
 
     public int Read(bool masterAck, bool force = false)
     {
         if (Busy && !force) return -1;
-        if ((force ? _incomingSlave : _slave) != Slave.Transmitter) return 0xFF;
+        if (_slave != Slave.Transmitter && !(force && _slaveEvents.Count > 0)) return 0xFF;
         byte value = _twdr;
         // Hoja, «Slave Transmitter Mode»: 0xB8 con ACK; 0xC0 con el NACK del maestro (el último); 0xC8 si era el último (TWEA a 0) y
         // el maestro aún da ACK. Tras 0xC0 y 0xC8 la esclava ya no está direccionada.
         bool last = (_twcr & 0x40) == 0;
         Post(!masterAck ? (byte)0xC0 : last ? (byte)0xC8 : (byte)0xB8, -1);
-        if (!masterAck || last) _incomingSlave = Slave.None;
         return value;
     }
 
     public void StopCondition()
     {
         // Parada o reinicio estando direccionada como receptora: 0xA0. La transmisora ya dio su 0xC0/0xC8 con el último byte.
-        if (_incomingSlave is Slave.Receiver or Slave.General) Post(0xA0, -1);
-        _incomingSlave = Slave.None;
+        if (_slave != Slave.None || _slaveEvents.Count > 0) Post(0xA0, -1);
     }
 
     private void Post(byte status, int data, bool addressMatched = false)
     {
-        _slaveEvents.Enqueue((Math.Max(Core.Cycle, _inputAt), status, data, addressMatched));
+        _slaveEvents.Enqueue((status, data, addressMatched), (Math.Max(Core.Cycle, _inputAt), _slaveEventOrder++));
         if ((_twcr & 0x80) == 0) Present();
     }
 
@@ -349,19 +343,34 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
             if (p.At <= Core.Cycle) p.Result = Answers(p.Address, p.Read) ? 0 : 1;
             else _input.Schedule(p.At);
         }
-        if ((_twcr & 0x80) != 0 || !_slaveEvents.TryPeek(out var e)) return;
-        if (e.At > Core.Cycle) { _input.Schedule(Math.Min(e.At, _input.Next)); return; }
-        _slaveEvents.Dequeue();
-        if (e.Status is 0x60 or 0x70 or 0xA8)
+        while ((_twcr & 0x80) == 0 && _slaveEvents.TryPeek(out var e, out var when))
         {
-            if ((_twcr & 4) == 0) return;
-            if (!e.AddressMatched && !Answers(e.Data, e.Status == 0xA8)) return;
-            _slave = e.Status == 0xA8 ? Slave.Transmitter : e.Status == 0x70 ? Slave.General : Slave.Receiver;
+            if (when.At > Core.Cycle) { _input.Schedule(Math.Min(when.At, _input.Next)); return; }
+            _slaveEvents.Dequeue();
+            byte status = e.Status;
+            if (status is 0x60 or 0x70 or 0xA8)
+            {
+                _slave = Slave.None;
+                if ((_twcr & 4) == 0 || (!e.AddressMatched && !Answers(e.Data, status == 0xA8))) continue;
+                _slave = status == 0xA8 ? Slave.Transmitter : status == 0x70 ? Slave.General : Slave.Receiver;
+            }
+            else if (status is 0x80 or 0x88)
+            {
+                if (_slave is not (Slave.Receiver or Slave.General)) continue;
+                if (_slave == Slave.General) status += 0x10;
+            }
+            else if (status == 0xA0)
+            {
+                bool receiver = _slave is Slave.Receiver or Slave.General;
+                _slave = Slave.None;
+                if (!receiver) continue;
+            }
+            else if (_slave != Slave.Transmitter) continue;
+            if (status is 0x88 or 0x98 or 0xC0 or 0xC8) _slave = Slave.None;
+            _twsr = (byte)(status | (_twsr & 3));
+            if (e.Data >= 0 && status is not (0x60 or 0x70 or 0xA8)) _twdr = (byte)e.Data;
+            _twcr |= 0x80;
+            Irq();
         }
-        else if (e.Status is 0x88 or 0x98 or 0xA0 or 0xC0 or 0xC8) _slave = Slave.None;
-        _twsr = (byte)(e.Status | (_twsr & 3));
-        if (e.Data >= 0 && e.Status is not (0x60 or 0x70 or 0xA8)) _twdr = (byte)e.Data;
-        _twcr |= 0x80;
-        Irq();
     }
 }

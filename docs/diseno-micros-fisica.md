@@ -2610,6 +2610,39 @@ git apply --directory=TestResults/correccion4/qemu-scl native/qemu-esp32/parches
 python native/qemu-esp32/pruebas/probar-scl.py TestResults/correccion4/qemu-scl "$env:UNICOMP_ENTORNO\msys64\ucrt64\bin\gcc.exe" TestResults/correccion4/nativo-despues
 ```
 
+### Corrección de la activación diferida del esclavo TWI (23-nov, revisión de `2aceb51`)
+
+Los dos hallazgos medios de `codex-ucrevf9m-20261123-173717` compartían la raíz: `_slave` describía lo que ya veía el AVR y `_incomingSlave` adelantaba la transacción recibida del maestro. RESET conservaba la dirección futura, pero podía borrar solo el segundo estado; rechazar esa dirección tampoco invalidaba los datos anticipados.
+
+**Arreglo:** se elimina `_incomingSlave`. Solo `_slave` determina si el AVR está direccionado; cambia cuando `Present` consume una dirección, un dato terminal o un STOP, o cuando el firmware reinicia/recupera el periférico. Los eventos se guardan en una `PriorityQueue` por ciclo y orden de llegada, estable para sellos iguales. RESET y TWEN descartan únicamente eventos ya transcurridos y conservan los futuros. La clasificación de un dato como recepción normal o llamada general se decide al consumirlo. Una dirección rechazada deja el estado sin direccionar; el consumidor descarta sus datos y STOP sin tocar TWDR ni generar TWINT y sigue programando la cola hasta la siguiente dirección. No se añade otro estado anticipado ni se cambia el bus o el módulo nativo.
+
+**Reproducción previa:** `AvrTwiDeferredTests` usa `I2cBus` con `MasterWaits=false` y `MasterCanWait=null`. Los cuatro casos iniciales fallaron contra la implementación original (`TestResults/correccion5/antes.trx`):
+
+- Dirección a 800 µs, RESET bajo de 400 a 500 µs y restauración de TWAR/TWCR: después de atender la dirección, el dato a 810 µs recibía NACK. Falla tanto con dirección 8 como con llamada general.
+- Dirección 8 a 800 µs, dato `0x42` a 810 µs y STOP a 830 µs; TWAR cambia a dirección 9 a 400 µs. Al llegar la nueva dirección a 900 µs aparecía el dato viejo; si la nueva dirección ya estaba encolada, no se generaba su interrupción.
+
+Los mismos cuatro casos pasan después del arreglo (`despues.trx`). Las comprobaciones finales exigen dato y STOP correctos tras RESET, ausencia de interrupciones y de datos residuales tras el rechazo, liberación de `Busy` y entrega de la transacción siguiente. Se añaden seis casos de cobertura: orden temporal frente al orden de inserción y estabilidad con sellos iguales en ATmega328P/ATmega2560, más fin de transmisión diferida con C0/C8 sin STOP espurio.
+
+**Validación final:** los builds de la solución con analizadores, `-warnaserror`, `--no-restore`, `-m:2`, `-nr:false` y `UseSharedCompilation=false` terminan con **0 advertencias y 0 errores** (`TestResults/correccion5/build.log`, 6 min 21,82 s; `build-final.log`, 2 min 2,98 s tras corregir la prueba del Mega). El filtro `Avr|Esp32|Estacion|QemuScl` de Core pasa **421/421**, cero fallos y cero omitidos (`core-final.trx`), incluidos los diez casos nuevos. La primera corrida del filtro queda en `core-vector-inicial.trx`: 419 superados y dos fallos de la comprobación nueva del Mega, que consultaba el vector del Uno; corregida para comprobar el vector 39.
+
+App termina en 29 min 22 s con **30/31 superados**, un fallo y cero omitidos (`app-final.trx`). Pasan los cuatro casos QEMU/SCL (ambos órdenes de micros y cuantos de 100 µs/1 ms), y F1.4 y el diagnóstico sin pull-ups con `modulo` y `modulo-scl` (otros cuatro casos). El único fallo es `Diez_corridas_con_tramos_distintos_dan_la_misma_traza`: después de cinco corridas idénticas, el siguiente ESP32 no arranca dentro de 30 s (`StartFailed`, el mismo tipo de timeout registrado en la tanda anterior). Su repetición aislada pasa **1/1** en 6 min 52 s (`app-determinismo.trx`): las diez corridas conservan la misma huella M2W, 454 llamadas, 256 conversiones ADC, 827 bytes de serie y 497142120 instrucciones. No se cambia el timeout ni se modifica esa prueba.
+
+**Resultado por caso único, tomando su última ejecución: 421 Core + 31 App = 452 superados, cero fallos pendientes y cero omitidos.** `validacion.json` conserva el cómputo y las corridas usadas. Se conserva el fallo inicial de App: el total por caso **no representa una única corrida conjunta de App completamente satisfactoria**. No se repiten los otros 30 casos que ya pasaron.
+
+Se mantienen las variables de entorno de la tanda anterior: `UNICOMP_ENTORNO` apunta al `.entorno` de este worktree, `DOTNET_PROCESSOR_COUNT=2`, TEMP/TMP en `D:\tmp-integracion\codex-f9`, `UNICOMP_MODULO_ESP32` en `qemu-esp32/modulo-scl` y `UNICOMP_ARDUINO_DATA=D:\Aplicaciones\datos-C\Local\Arduino15`. Órdenes finales, con las variables .NET definidas arriba y las pruebas en secuencia:
+
+```powershell
+& "$env:DOTNET_ROOT\dotnet.exe" build Unicomp.slnx --no-restore -m:2 -nr:false -warnaserror -p:UseSharedCompilation=false '-flp:logfile=TestResults/correccion5/build-final.log;verbosity=normal'
+$filter = 'FullyQualifiedName~Avr|FullyQualifiedName~Esp32|FullyQualifiedName~Estacion|FullyQualifiedName~QemuScl'
+& "$env:DOTNET_ROOT\dotnet.exe" test tests/Unicomp.Core.Tests --no-build --no-restore -m:2 -nr:false --filter $filter --logger 'trx;LogFileName=core-final.trx' --results-directory TestResults/correccion5
+& "$env:DOTNET_ROOT\dotnet.exe" test tests/Unicomp.App.Tests --no-build --no-restore -m:2 -nr:false --filter $filter --logger 'trx;LogFileName=app-final.trx' --results-directory TestResults/correccion5
+& "$env:DOTNET_ROOT\dotnet.exe" test tests/Unicomp.App.Tests --no-build --no-restore -m:2 -nr:false --filter 'FullyQualifiedName~Diez_corridas_con_tramos_distintos_dan_la_misma_traza' --logger 'trx;LogFileName=app-determinismo.trx' --results-directory TestResults/correccion5
+```
+
+**Alcance:** se conserva la limitación del maestro sin espera: devuelve ACK provisional y, en lectura, el TWDR disponible al hacer la llamada; el firmware recibe los eventos según el estado consumido en orden temporal. No se ejecuta la suite completa, la autoprueba gráfica ni publicación AOT. Sin descargas, cambios de rama ni commits; Claude revisa y confirma.
+
+**Cierre:** `git diff --check` pasa. La rama sigue en `codex/ucf9j`, HEAD `2aceb518d322d3defd71be109f20107eb6d9ce96`. Solo se modifican `AvrTwi.cs`, esta sección y el nuevo `AvrTwiDeferredTests.cs`, además de las evidencias ignoradas en `TestResults/correccion5`. Se conservan los directorios sin versionar que ya existían (`.entorno-parcial/` y `native/qemu-esp32/evidencia-f9/`). No quedan procesos propios de compilación, pruebas, QEMU ni Arduino en segundo plano. Sin push, merge ni rebase.
+
 ## Resultado de F10 (RP2040): hecha el 23-nov en `ronda/f10`
 
 Las decisiones del diseño se tomaron sin preguntar; las desviaciones van abajo con su motivo. **Sin rp2040js** (no estaba autorizado descargarlo): el oráculo es la hoja de datos del RP2040 (citada por sección en cada clase de `Unicomp.Core.Rp2040`) y lo que el programa dice que tiene que salir, como hizo F9 con simavr.
