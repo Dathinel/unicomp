@@ -55,6 +55,9 @@ public sealed class AvrChip
     private AvrChip(IAvrHost host, string name, AvrCore core)
     {
         (_host, Name, Core) = (host, name, core);
+        Spm = new AvrSpm(core, core.Vectors == 26 ? VSpmReady : 40);
+        core.SelfProgramming = Spm;
+        core.Attach(Spm);
         core.MapIo(0x54, _ => _resetFlags, (_, v) => _resetFlags &= v);
     }
 
@@ -63,6 +66,8 @@ public sealed class AvrChip
     public string Name { get; }
 
     public AvrCore Core { get; }
+
+    public AvrSpm Spm { get; }
 
     public AvrPorts Ports { get; private set; } = null!;
 
@@ -294,7 +299,11 @@ public sealed class AvrChip
                 else if (!Runs(p, sm)) p.Freeze();
             }
             // El detector de flanco de INT vuelve a muestrear con clkI/O: un flanco que pasó parado se ve ahora.
-            if (!asleep) Ports.IoClockResumed();
+            if (!asleep)
+            {
+                Ports.IoClockResumed();
+                Spm.CpuResumed();
+            }
             if (asleep && sm is 4 or 5) Note($"SMCR: el modo de reposo SM = {sm} está reservado en la hoja; se trata como Idle");
             // «If the ADC is enabled, a conversion starts automatically when this mode is entered» (ADC Noise Reduction Mode); con una
             // fuente de despertar ya pendiente el SLEEP no llega a dormir y no entra en el modo.
@@ -310,7 +319,7 @@ public sealed class AvrChip
     /// will complete before the Write Access time has passed»), y el Timer2 asíncrono (AS2) donde corre clkASY: ADC Noise Reduction,
     /// Power-save y Extended Standby. La cola de entrada de la TWI esclava también corre sin clkI/O: presenta la dirección en su sello.
     /// </summary>
-    private static bool Runs(AvrPeripheral p, int sm) => sm is 0 or 4 or 5 || p is AvrPorts or AvrEeprom or AvrTwi.SlaveInput || (sm == 1 && p is AvrAdc)
+    private static bool Runs(AvrPeripheral p, int sm) => sm is 0 or 4 or 5 || p is AvrPorts or AvrEeprom or AvrSpm or AvrTwi.SlaveInput || (sm == 1 && p is AvrAdc)
         || (sm is 1 or 3 or 7 && p is AvrTimer { Asynchronous: true });
 
     private byte _gtccr;
@@ -351,6 +360,7 @@ public sealed class AvrChip
         Twi.Reset();
         Spi.Reset();
         Eeprom.Reset(_host.Vcc >= 2.7);
+        Spm.Reset(_host.Vcc >= 2.7);
         Core.Reschedule();
     }
 
@@ -381,6 +391,12 @@ public sealed class AvrChip
             {
                 Core.Hold(Eeprom.Next);
                 Eeprom.OnEvent(Eeprom.Next);
+                Core.Reschedule();
+            }
+            if (Spm.Next <= until)
+            {
+                Core.Hold(Spm.Next);
+                Spm.OnEvent(Spm.Next);
                 Core.Reschedule();
             }
             Core.Hold(until);

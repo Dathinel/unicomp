@@ -468,6 +468,8 @@ public sealed class AvrTimer : AvrPeripheral
         Irqs();
         Next = ulong.MaxValue;
         Plan();
+        for (int k = 0; k < Channels; k++)
+            if (_pins.TimerModulated(Oc(k))) _pins.Refresh(Oc(k));
     }
 
     /// <summary>Carga los OCR del búfer (PWM): si cambia el ciclo de trabajo, sale el PWM nuevo.</summary>
@@ -514,8 +516,12 @@ public sealed class AvrTimer : AvrPeripheral
     /// <summary>Lo que sacan OCnA y OCnB con la configuración de ahora (descriptor de PWM o el nivel del registro OC).</summary>
     private void Output(int gpio, PinOverride? value, PwmDescriptor? pwm = null)
     {
-        if (_pins.SetTimerOutput(gpio, _s.Name, value, pwm, _pwm))
-            _notice("OCM de PB7: la modulación simultánea OC0A/OC1C no está emulada; se conserva OC0A");
+        int which = gpio == _s.OcA ? 0 : gpio == _s.OcB ? 1 : 2;
+        _pins.SetTimerOutput(gpio, _s.Name, value, pwm, _pwm, () =>
+        {
+            Sync();
+            return Pwm ? PwmLevel(which) : _oc[which];
+        });
     }
 
     private bool PwmLevel(int which)

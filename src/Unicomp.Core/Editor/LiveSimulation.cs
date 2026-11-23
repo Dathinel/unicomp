@@ -453,6 +453,8 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     private bool Replaying => !_running && Replay is not null;
     /// <summary>Paso del integrador en segundos (Preferencias › Simulación).</summary>
     public double Step { get; set; } = StepSeconds;
+    /// <summary>Cuanto fijo para ensayos reproducibles, aplicado al armar; null conserva la selección adaptativa.</summary>
+    public CosimQuantum? FixedMicroQuantum { get; set; }
     /// <summary>Segundos simulados por segundo real: 1 tiempo real, 0,1 lento, 0 lo más rápido posible.</summary>
     public double Speed { get; set; } = 1;
     /// <summary>El último tramo del hilo tardó más de 16 ms de reloj: la barra de estado lo dice en color de aviso.</summary>
@@ -891,7 +893,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     private void OpenMicros(CircuitSimulation sim, IReadOnlySet<string> emulated)
     {
         _world = new CosimWorldAdapter((ulong)Math.Round(Step * 1e9));
-        _cosim = new CosimCoordinator(_world);
+        _cosim = new CosimCoordinator(_world) { FixedQuantum = FixedMicroQuantum };
         _stepVolts = new StepRing(sim.Nodes.Count);
         _cosim.UartOutput += (reference, uart, bytes) => UartOutput?.Invoke(reference, uart, bytes);
         // El ESP32 lee sus pines de arranque (G0, G2, G4, G5, G12, G15) con la alimentación ya puesta: un paso del MNA antes de abrirlo.
@@ -913,8 +915,11 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 _cosim.Attach(engine, port);
                 _ports.Add(port);
                 if (engine.I2cTarget is { } target) targets.Add((c.Reference, port, target, port.Family.MinVdd));
-                // Un AVR maestro sabe esperar a un esclavo que estira SCL; el ESP32 de QEMU no.
-                if (port.I2c is { } own) own.MasterWaits = port.Family != McuFamily.Esp32;
+                if (port.I2c is { } own)
+                {
+                    own.MasterWaits = port.Family != McuFamily.Esp32;
+                    own.MasterCanWait = () => engine.SupportsI2cStretch;
+                }
             }
             catch (Exception e)
             {

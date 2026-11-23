@@ -60,6 +60,7 @@ static void (*u_register)(const UnicompHooks *);
 static void (*u_set_stop)(int64_t);
 static void (*u_cut)(void);
 static int64_t (*u_now)(void);
+static void (*u_i2c_stretch)(void);
 static int64_t (*u_idle)(void);
 static uint64_t (*u_instr)(void);
 static int (*u_pad_state)(int, uint32_t *);
@@ -575,7 +576,8 @@ static uint32_t call(uint32_t kind, uint32_t a, uint32_t b) {
 static int cb_i2c(const uint8_t id, const uint8_t addr, const uint16_t event) {
     unsigned ev = event & 0xFF, data = event >> 8;
     if (ev == 2) ev = 1;   // START_SEND_ASYNC
-    uint32_t v = call(CALL_I2C, (uint32_t)(id & 1) | (uint32_t)(addr & 0x7F) << 8 | ev << 16, ev == 5 ? data : 0);
+    uint32_t v = call(CALL_I2C, (uint32_t)(id & 1) | (uint32_t)(addr & 0x7F) << 8 | ev << 16, (ev == 5 || ev == 6) ? data : 0);
+    if (u_i2c_stretch && ((ev == 5 && v == 2) || (ev == 6 && v == 256))) return (int)v;
     if (ev == 6) return (int)(v & 0xFF);
     if (ev == 3 || ev == 4) return 0;
     return v ? 1 : 0;
@@ -807,8 +809,9 @@ static void send_open_result(void) {
     char out[600];
     snprintf(out, sizeof out,
              "{\"type\":\"result\",\"id\":%lld,\"value\":{\"layoutMinor\":%d,\"module\":\"%s\",\"qemu\":\"%s\",\"fork\":\"%s\","
-             "\"patches\":\"%s\",\"stopGranularityNs\":%lld,\"adcTable\":\"%s\"}}",
-             (long long)open_id, layout_minor, MODULE_VERSION, QEMU_VERSION, FORK_COMMIT, UNICOMP_PARCHES, (long long)gran, tbl_desc);
+             "\"patches\":\"%s\",\"stopGranularityNs\":%lld,\"adcTable\":\"%s\",\"i2cStretch\":%s}}",
+             (long long)open_id, layout_minor, MODULE_VERSION, QEMU_VERSION, FORK_COMMIT, UNICOMP_PARCHES, (long long)gran, tbl_desc,
+             u_i2c_stretch ? "true" : "false");
     send_json(out);
     InterlockedExchange(&open_answered, 1);
 }
@@ -1184,6 +1187,8 @@ static int load_qemu(const char *dir, char *why, size_t wn) {
         if (!(*slots[i] = sym(m, names[i]))) { snprintf(why, wn, "libqemu-xtensa.dll no tiene %s: no lleva los parches de Unicomp.", names[i]); return 0; }
     // La radio (parche 0010) es opcional: con una libqemu de antes el módulo habla el layout 1.2, sin NET_RX/NET_TX ni red del montaje, y todo lo demás funciona.
     *(void **)&u_net_rx = (void *)GetProcAddress(m, "qemu_unicomp_net_rx");
+    *(void **)&u_i2c_stretch = (void *)GetProcAddress(m, "qemu_unicomp_i2c_stretch");
+    if (u_i2c_stretch) u_i2c_stretch();
     if (!u_net_rx) {
         layout_minor = 2;
         fprintf(stderr, "unicomp-mcu-esp32: libqemu-xtensa.dll no lleva el parche 0010: sin radio (ESP-NOW ni red Wi-Fi del montaje); layout 1.2\n");

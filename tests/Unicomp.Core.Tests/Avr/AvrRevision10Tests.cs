@@ -394,14 +394,14 @@ public sealed class AvrRevision10Tests
         Assert.Equal(0, c.ReadIo(AvrTwi.Twcr) & 8); Assert.Equal(0x22, c.ReadIo(AvrTwi.Twdr));
     }
 
-    // 15: la autoprogramación no implementada debe parar con diagnóstico, nunca fingir éxito y colgar el bootloader.
+    // 15: SPM inicia ahora el borrado real desde la sección de arranque.
     [Fact]
-    public void SPM_detiene_con_diagnostico_explicito()
+    public void SPM_inicia_borrado_desde_boot()
     {
         var chip = Chip(mega: true); var c = chip.Core;
         byte[] program = new byte[0x3FE02]; program[^2] = 0xE8; program[^1] = 0x95;
         c.LoadProgram(program); c.Pc = 0x3FE00 / 2; c.WriteIo(0x57, 3);
-        var error = Assert.Throws<NotSupportedException>(c.Step);
-        Assert.Contains("SPM", error.Message, StringComparison.Ordinal);
+        c.Step();
+        Assert.Equal(0x43, c.ReadIo(0x57));
     }
 }

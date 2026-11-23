@@ -51,8 +51,9 @@ public sealed class AvrEeprom : AvrPeripheral
             // Los 4 ciclos son de la CPU: dormida no corren.
             _masterUntil = Core.AwakeCycles + 4;
         }
-        else if ((v & 0x02) != 0 && (_eecr & 0x04) != 0 && Core.AwakeCycles <= _masterUntil && !busy)
+        else if ((v & 0x02) != 0 && (_eecr & 0x04) != 0 && Core.AwakeCycles <= _masterUntil && !busy && Core.SelfProgramming is not { Busy: true })
         {
+            Core.SelfProgramming?.ClearBuffer();
             _eecr = (byte)((_eecr | 0x02) & ~0x04);
             _mode = (_eecr >> 4) & 3;
             (_writeAddress, _writeData) = (Address, _eedr);

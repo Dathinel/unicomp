@@ -234,7 +234,11 @@ public sealed class I2cBus
     /// esclavo toma el byte aunque no haya atendido el anterior y la lectura se lleva lo que haya en su TWDR (shortcut: el módulo no
     /// tiene cómo esperar a mitad de una llamada de I²C).
     /// </summary>
-    public bool MasterWaits { get; set; }
+    private bool _masterWaits;
+    public bool MasterWaits { get => _masterWaits || (MasterCanWait?.Invoke() ?? false); set => _masterWaits = value; }
+
+    /// <summary>Capacidad negociada después de abrir el proceso del micro.</summary>
+    public Func<bool>? MasterCanWait { get; set; }
 
     /// <summary>Lo que el bus devuelve a un maestro que sabe esperar cuando el esclavo estira SCL (escritura y lectura).</summary>
     public const uint StretchWrite = 2, StretchRead = 0x100;
