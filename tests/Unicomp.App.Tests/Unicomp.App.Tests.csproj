@@ -31,6 +31,7 @@
     <!-- Diálogos reales con un doble mínimo de WinUI: comprueba la exclusión sin abrir ventanas. -->
     <Compile Include="..\..\src\Unicomp.App\Shell\DialogGate.cs" Link="Shell\DialogGate.cs" />
     <Compile Include="..\..\src\Unicomp.App\Shell\ProjectMismatchDialog.cs" Link="Shell\ProjectMismatchDialog.cs" />
+    <Compile Include="..\..\src\Unicomp.App\Shell\MainWindow.NativeClose.cs" Link="Shell\MainWindow.NativeClose.cs" />
   </ItemGroup>
 
   <ItemGroup>

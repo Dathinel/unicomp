@@ -13,9 +13,6 @@ public sealed class CodeFile
     private List<CodeDiagnostic> _merged = [];
 
     private readonly Action<string, byte[]> _write;
-    private readonly object _writeGate = new();
-    private long _saveRequest;
-    private long _writtenRequest;
 
     public CodeFile(string path, CodeDocument document, int tabSize = 2, Action<string, byte[]>? write = null)
     {
@@ -64,32 +61,13 @@ public sealed class CodeFile
 
     public static CodeFile Load(string path, int tabSize = 2) => new(path, CodeDocument.FromBytes(File.ReadAllBytes(path)), tabSize);
 
-    /// <summary>Escribe el archivo (con su final de línea y codificación) y lo marca como guardado; primero a un temporal.</summary>
-    public void Save()
-    {
-        WriteSnapshot(Document.ToBytes(), ++_saveRequest);
-        Document.MarkSaved();
-    }
-
-    /// <summary>Toma el texto en la interfaz; escribe fuera de ella y no marca como guardadas las ediciones posteriores.</summary>
+    /// <summary>Dentro del turno de DocumentSession: toma el texto en la interfaz y escribe fuera de ella.</summary>
     public async Task SaveAsync()
     {
         byte[] bytes = Document.ToBytes();
-        int version = Document.Version;
-        long request = ++_saveRequest;
-        await Task.Run(() => WriteSnapshot(bytes, request));
-        if (Document.Version == version && request == _saveRequest) Document.MarkSaved();
-    }
-
-    private void WriteSnapshot(byte[] bytes, long request)
-    {
-        lock (_writeGate)
-        {
-            // Un guardado síncrono más reciente pudo adelantarse al trabajo que aún esperaba un hilo.
-            if (request < _writtenRequest) return;
-            _write(Path, bytes);
-            _writtenRequest = request;
-        }
+        int mark = Document.CaptureSaveMark();
+        await Task.Run(() => _write(Path, bytes));
+        Document.MarkSaved(mark);
     }
 
     private static void WriteBytes(string path, byte[] bytes)

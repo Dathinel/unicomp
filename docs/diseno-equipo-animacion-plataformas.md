@@ -922,6 +922,39 @@ En N10 se toma el texto en la interfaz y se escribe una copia en otro hilo. La f
 
 **Límites:** las pruebas usan el escritor y la coordinación de producción con E/S controlada y reloj inyectado; no se ha abierto WinUI ni se ha medido una carpeta de red real. No se ejecutan la suite completa, la autoprueba ni una publicación Native AOT. Revisión e integración corresponden a Claude; sin commits ni cambios de rama.
 
+#### Décima revisión ucreve1k (23-nov): N12–N14, cola común y marca del texto escrito
+
+Corrección en `codex/uce1i`, sobre `89397ed`, sin commits ni cambios de rama. Esta sección actualiza el resultado de E1 y E2 para los tres hallazgos medios del guardado asíncrono.
+
+**Decisión común.** Sí: se resuelven en el punto que ordena los guardados. `DocumentSession.SaveCodeAsync` usa el mismo `SerialWork` que Guardar, Guardar como, autoguardado, apertura y descarte. Se elimina la cola `_savingCode` de la vista. Cuando se guarda código junto al montaje, `CodeView.PrepareSave()` captura los archivos al pedirlo y devuelve el trabajo que se ejecuta dentro del turno del montaje; no vuelve a encolarse dentro de ese turno. Así se conserva la reserva inmediata del destino de Guardar como y no se introduce una espera circular.
+
+| Hallazgo | Corrección |
+|---|---|
+| N12 | `CodeFile.SaveAsync` captura los bytes y una marca de `CodeDocument` antes de escribir. Tras el éxito confirma esa marca, aunque el texto actual haya cambiado. Deshacer a A mientras se escribe B deja A modificado frente a B; rehacer a B lo deja limpio. Capturar separa la siguiente edición del grupo de deshacer guardado. Recargar obtiene una marca inicial nueva, sin reutilizar una que todavía pueda estar escribiéndose. Un fallo conserva la marca anterior. |
+| N13 | El guardado exclusivo de código mantiene `DocumentSession.Busy`. `OnClosing` consulta además el código sin guardar y cancela el evento nativo antes de continuar asíncronamente. El cierre drena y después comprueba los cambios: una escritura que termina tras un deshacer no permite cerrar con una marca obsoleta. Si entra más trabajo, vuelve a drenar con el presupuesto restante. Los intentos simultáneos comparten una sola confirmación. |
+| N14 | Se retiran `CodeFile.Save()`, `CodeView.SaveAll()`, `SaveFiles()` y `_writeGate`. Ctrl+S, los menús, la compilación, la depuración, MicroPython, la búsqueda en el proyecto y la preparación del historial esperan tareas. Los fallos llegan al consumidor y no permiten continuar como si el sketch estuviera guardado. |
+
+La preparación del historial espera el código y vuelve a comprobar la generación del documento. `SaveFilesAsync` comprueba que el montaje y el micro sigan siendo los mismos y que no queden ediciones nuevas antes de permitir quitar, incrustar, extraer, compilar o cargar el programa; si el texto cambió, avisa y la acción no continúa con una copia anterior. El código incrustado conserva el texto actual mediante `KeepEmbedded`: no se recarga desde el disco una copia anterior al texto que se editó durante la escritura. `CloseBudget.Pause()` excluye los diálogos que puedan aparecer después del drenaje, conservando el tiempo ya consumido; no concede otros veinte segundos.
+
+**Evidencia roja.** Antes de modificar producción se ejecutaron tres pruebas de `DocumentSessionReview12Tests`: **0 correctas, 3 fallidas**. N12 falló con disco «AB», editor «A» y `Modified == false`. Las otras dos eran comprobaciones del fuente: faltaba la consulta del código en el evento nativo y seguía existiendo la API síncrona. El registro es `.entorno/r12-rojo-ejecutado.log`. Un primer intento tenía llamadas de prueba a `Undo`/`Redo` sin su argumento `out`; se corrigió y no se cuenta como reproducción.
+
+**Cobertura final.** La prueba de cierre ya ejecuta el `OnClosing` real, separado en `MainWindow.NativeClose.cs` y enlazado en las pruebas con dobles mínimos de WinUI. Cancela con código sin guardar y con una escritura pendiente después de agotar un drenaje, incluso si deshacer hizo que el código pareciera limpio. Otra prueba intercala código, montaje y código y comprueba el orden «AB → montaje → A», la ocupación y el drenaje común. El segundo guardado no impide el aviso de vencimiento; un fallo tardío se observa y la cola continúa. `CodeFileTests` cubre escritura continuada, deshacer/rehacer, una rama distinta de edición, recarga, fallo y reintento. Se conserva la prueba de BOM y CRLF, ahora asíncrona y seleccionable por `CodeFile`.
+
+**Validación final ejecutada: 154/154, sin fallos ni omisiones.** Compilación de `Unicomp.slnx` con `-c Debug --nologo -warnaserror -m:2 -nodeReuse:false -p:UseSharedCompilation=false`: **0 advertencias y 0 errores**. Se usó `build\dotnet-local.cmd`, con `UNICOMP_ENTORNO` en `.entorno` de este worktree. Las pruebas se ejecutaron una a la vez con `test <proyecto> --no-build -c Debug --nologo --filter FullyQualifiedName~<filtro> -m:2 -nodeReuse:false`:
+
+| Proyecto | Filtro | Correctas | Fallidas | Omitidas |
+|---|---|---:|---:|---:|
+| App | `DocumentSession` | 42 | 0 | 0 |
+| App | `CodeFile` | 6 | 0 | 0 |
+| Core | `Collab` | 83 | 0 | 0 |
+| Core | `ProjectFolder` | 23 | 0 | 0 |
+
+Todas las ejecuciones usaron `DOTNET_PROCESSOR_COUNT=2` y `TEMP`/`TMP` en `D:\tmp-integracion\codex-e1`. Registros finales: `.entorno/r12-build-entrega.log`, `.entorno/r12-verde-DocumentSession.log`, `.entorno/r12-verde-CodeFile.log`, `.entorno/r12-verde-Collab.log` y `.entorno/r12-verde-ProjectFolder.log`. `git diff --check` limpio. Una compilación intermedia no incluyó los fuentes añadidos mientras estaba en marcha; se repitió con el conjunto completo y no se cuenta como validación final. No hubo cambios de código después del build final y de estos filtros: solo se completó este informe.
+
+**Archivos de esta tanda (21).** Core: `Code/CodeDocument.cs`. App: `Services/Documents/DocumentSession.cs` y `CloseBudget.cs`; `Shell/MainWindow.Actions.cs`, `MainWindow.Files.cs`, `MainWindow.Team.cs`, `MainWindow.xaml.cs` y el nuevo `MainWindow.NativeClose.cs`; `Views/Code/CodeView.cs`, `CodeView.Debug.cs`, `CodeView.Manager.cs`, `CodeView.MicroPython.cs`, `Logic/CodeFile.cs`; `Views/Team/TeamView.xaml.cs`. Pruebas de App: `Code/CodeLogicTests.cs`, el nuevo `Code/CodeFileTests.cs`, `Documents/DocumentSessionCloseTests.cs`, los nuevos `Documents/DocumentSessionReview12Tests.cs` y `Documents/NativeCloseDoubles.cs`, y `Unicomp.App.Tests.csproj`. Documentación: este archivo. Los registros de ejecución están en `.entorno/`, excluido de Git.
+
+**Alcance de la comprobación.** No se abre la aplicación ni otra interfaz. El evento nativo se ejecuta con dobles; no se pulsa físicamente X o Alt+F4 ni se mide una carpeta de red real. No se ejecutan la suite completa, la autoprueba ni la publicación Native AOT. La revisión e integración quedan a cargo de Claude.
+
 No entró (pendiente honesto):
 
 - **Dos equipos por OneDrive** escribiendo el mismo segundo: el cerrojo de archivo ordena a dos instancias en el mismo equipo o red local; en una carpeta sincronizada entre equipos solo lo evita el candado (que avisa) y, si aun así chocan, el servicio crea su copia en conflicto (unirla es E3).

@@ -30,6 +30,19 @@ internal sealed partial class MainWindow
 
     private bool HasChanges => _document?.HasChanges == true;
 
+    private async Task SaveCodeAsync()
+    {
+        var views = Session?.Views;
+        var outcome = await DocumentSavePipeline.RunAsync(async () =>
+        {
+            await Canvas.Code.SaveAllAsync();
+            return SaveOutcome.Saved;
+        }, null, NotifyStillSaving, NotifySaveFailed);
+        if (outcome is not SaveOutcome.Saved || !ReferenceEquals(views, Session?.Views)) return;
+        if (HasChanges) await SaveAsync(saveAs: false);
+        else Refresh(Canvas.Code.HasUnsaved ? "Quedan cambios de código sin guardar." : "Archivos del sketch guardados.");
+    }
+
     /// <summary>
     /// Con cambios sin guardar pregunta Guardar / No guardar / Cancelar; <c>true</c> si se puede seguir (guardado de verdad, o
     /// descartado: entonces la copia de autoguardado también se va, porque la persona ya decidió).
@@ -63,6 +76,7 @@ internal sealed partial class MainWindow
             CloseButtonText = "Cancelar",
             DefaultButton = ContentDialogButton.Primary,
         };
+        closing?.Pause();
         switch (await DialogGate.ShowAsync(dialog))
         {
             case ContentDialogResult.Primary:
@@ -206,6 +220,7 @@ internal sealed partial class MainWindow
         {
             if (saveAs || path is null)
             {
+                closing?.Pause();
                 path = FileDialogs.Save(_hwnd, "Montaje de Unicomp", path is null ? "montaje" : Path.GetFileNameWithoutExtension(path), UnicompFile.Extension, _settings.Current.LastSaveFolder,
                     ("Montaje de Unicomp (.unicomp)", "*" + UnicompFile.Extension), ("Proyecto en carpeta, para Git u OneDrive (.unicompdir)", "*" + UnicompFolder.Extension));
                 if (path is null)
@@ -219,7 +234,7 @@ internal sealed partial class MainWindow
             // El candado se mira en el turno de la cola, fuera de la interfaz y justo antes de escribir.
             var outcome = await DocumentSavePipeline.RunAsync(
                 () => document.SaveAsync(path, views, CaptureThumbnailAsync,
-                    allowedAsync: () => CanSaveAsync(path), prepare: Canvas.Code.SaveAllAsync),
+                    allowedAsync: () => CanSaveAsync(path), prepare: Canvas.Code.PrepareSave()),
                 closing, NotifyStillSaving, NotifySaveFailed);
             if (outcome is null) return false;
 

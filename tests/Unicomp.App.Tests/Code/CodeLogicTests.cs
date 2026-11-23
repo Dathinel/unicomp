@@ -85,7 +85,7 @@ public sealed class CodeLogicTests : IDisposable
     }
 
     [Fact]
-    public void Guardar_respeta_el_final_de_linea_y_la_marca()
+    public async Task CodeFile_guardar_respeta_el_final_de_linea_y_la_marca()
     {
         string path = Path.Combine(_folder, "b.ino");
         byte[] original = [0xEF, 0xBB, 0xBF, .. "a\r\nb\r\n"u8];
@@ -94,7 +94,7 @@ public sealed class CodeLogicTests : IDisposable
         f.Editing.SetCaret(f.Document.Length);
         f.Editing.Type("c");
         Assert.True(f.Document.Modified);
-        f.Save();
+        await f.SaveAsync();
         Assert.False(f.Document.Modified);
         Assert.Equal([0xEF, 0xBB, 0xBF, .. "a\r\nb\r\nc"u8], File.ReadAllBytes(path));
     }

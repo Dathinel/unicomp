@@ -178,47 +178,42 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
 
     private EditorSession? Session => _services?.Session;
 
-    // args.Cancel se decide dentro del evento; la pregunta por los cambios va después, y Close() con _allowClose no vuelve a preguntar.
-    private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
-    {
-        // Con algo en la cola de guardar o en la del equipo, se cierra cuando se vacía (si no, la carpeta podía quedar a medias).
-        bool busy = _document?.Busy == true || Team.Busy;
-        if (_allowClose || !HasChanges && !busy)
-        {
-            return;
-        }
-
-        args.Cancel = true;
-        UiTask.Run(ConfirmCloseAsync());
-    }
-
     /// <summary>Lo que se espera al cerrar a que acaben el guardado y lo del equipo; si se pasa, se avisa y la ventana sigue abierta.</summary>
     private static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(20);
 
     /// <summary>La X, Alt+F4 y Archivo › Salir: pregunta por los cambios sin guardar y cierra (Window.Close() no pasa por AppWindow.Closing).</summary>
     private async Task ConfirmCloseAsync()
     {
+        if (_confirmingClose || DialogGate.IsOpen) return;
+        _confirmingClose = true;
         var closing = new CloseBudget(CloseWait);
-        if (DialogGate.IsOpen || !await AskSaveChangesAsync(closing))
+        try
         {
-            return;
-        }
-
-        if (_document?.Busy == true || Team.Busy || Canvas.Code.SavingCode)
-        {
-            Hint("Terminando de guardar antes de cerrar…");
-            var drained = await Task.WhenAll(_document?.DrainAsync(closing.Remaining) ?? Task.FromResult(true),
-                Team.DrainAsync(closing.Remaining), Canvas.Code.DrainSavesAsync(closing.Remaining));
-            if (drained.Any(done => !done))
+            do
             {
-                NotifyStillSaving();
-                return;
+                if (_document?.Busy == true || Team.Busy)
+                {
+                    Hint("Terminando de guardar antes de cerrar…");
+                    var drained = await Task.WhenAll(_document?.DrainAsync(closing.Remaining) ?? Task.FromResult(true),
+                        Team.DrainAsync(closing.Remaining));
+                    if (drained.Any(done => !done))
+                    {
+                        NotifyStillSaving();
+                        return;
+                    }
+                }
+                // Terminar una escritura puede cambiar la marca guardada tras un deshacer: se comprueba después de drenar.
+                if (DialogGate.IsOpen || !await AskSaveChangesAsync(closing)) return;
             }
-        }
+            while (_document?.Busy == true || Team.Busy);
 
-        _allowClose = true;
-        Close();
+            _allowClose = true;
+            Close();
+        }
+        finally { _confirmingClose = false; }
     }
+
+    private bool _confirmingClose;
 
     private void NotifyStillSaving() => Notify(NotificationSeverity.Warning, "Aún se está guardando",
         "El guardado (o un comentario o una versión) sigue esperando a otra instancia en la carpeta compartida. La ventana no se cierra para no dejar la carpeta a medias: vuelve a cerrar en un momento.");
@@ -260,6 +255,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
             var catalog = WithComponentPackages(StartupWarmup.TakeCatalog() ?? CatalogJson.ReadFile(path));
             _services = new EditorServices(new EditorSession(catalog), _settings, this, new Views.Canvas.Thumbnails(Canvas.Assembly, ThumbnailCache.DefaultFolder));
             _document = new DocumentSession(_services.Session, _autosave);
+            Canvas.Code.SaveSession = _document;
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
         {

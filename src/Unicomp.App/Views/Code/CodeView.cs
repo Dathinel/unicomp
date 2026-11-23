@@ -254,7 +254,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
                 if (_micros.TryGetValue(m.Reference, out var state) && state.Firmware != m.Firmware)
                 {
                     // Cambió el programa del micro (deshacer, «Programa…» en el banco): se vuelve a abrir.
-                    SaveFiles(state);
+                    UiRun(SaveFilesAsync(state));
                     _micros.Remove(m.Reference);
                 }
             }
@@ -499,8 +499,8 @@ internal sealed partial class CodeView : UserControl, IEditorView
         Item("Programa nuevo dentro del montaje", () => NewEmbedded(c.Reference));
         Item("Abrir carpeta de sketch…", () => LinkFolder(c.Reference));
         menu.Items.Add(new MenuFlyoutSeparator());
-        Item("Meter el sketch en el montaje", () => EmbedCurrent(c), c.Folder is not null && !embedded);
-        Item("Guardar el sketch en una carpeta…", () => ExtractCurrent(c), embedded);
+        Item("Meter el sketch en el montaje", () => UiRun(EmbedCurrentAsync(c)), c.Folder is not null && !embedded);
+        Item("Guardar el sketch en una carpeta…", () => UiRun(ExtractCurrentAsync(c)), embedded);
         Item("Abrir la carpeta en el Explorador", () => { if (c.Folder is { } f) _ = Launcher.LaunchFolderPathAsync(f); }, c.Folder is not null);
         var warnings = new MenuFlyoutSubItem { Text = "Avisos del compilador" };
         string[] levels = ["Ninguno", "Por defecto", "Más", "Todos"];
@@ -517,30 +517,33 @@ internal sealed partial class CodeView : UserControl, IEditorView
         AddManagerItems(menu, c);
         AddMicroPythonItems(menu, c);
         menu.Items.Add(new MenuFlyoutSeparator());
-        Item("Guardar todo", () => SaveAll(), c.Files.Any(f => f.Document.Modified));
-        Item("Quitar el programa del micro", () =>
-        {
-            SaveFiles(c);
-            s.Session.SetFirmware(c.Reference, null);
-            Refresh();
-        }, c.Firmware is not null);
+        Item("Guardar todo", () => UiRun(SaveAllAsync()), c.Files.Any(f => f.Document.Modified));
+        Item("Quitar el programa del micro", () => UiRun(RemoveProgramAsync(c)), c.Firmware is not null);
         menu.ShowAt(_projectButton);
     }
 
-    private void EmbedCurrent(MicroState c)
+    private async Task RemoveProgramAsync(MicroState c)
+    {
+        if (_services is not { } s) return;
+        if (!await SaveFilesAsync(c)) return;
+        s.Session.SetFirmware(c.Reference, null);
+        Refresh();
+    }
+
+    private async Task EmbedCurrentAsync(MicroState c)
     {
         if (_services is not { } s || c.Folder is null) return;
-        SaveFiles(c);
+        if (!await SaveFilesAsync(c)) return;
         string firmware = CodeProject.Embed(s.Session.Code, c.Reference, c.Folder);
         s.Session.SetFirmware(c.Reference, firmware);
         s.Shell.Refresh($"El sketch de {c.Reference} va ahora dentro del montaje; la carpeta «{c.Folder}» queda como estaba.");
         Refresh();
     }
 
-    private void ExtractCurrent(MicroState c)
+    private async Task ExtractCurrentAsync(MicroState c)
     {
         if (_services is not { } s || c.Firmware is null) return;
-        SaveFiles(c);
+        if (!await SaveFilesAsync(c)) return;
         string name = c.Firmware.TrimEnd('/')[(c.Firmware.TrimEnd('/').LastIndexOf('/') + 1)..];
         if (FileDialogs.Save(WindowHandle, "Carpeta del sketch (se crea una con este nombre)", name, ".ino", s.Settings.Current.LastExportFolder, ("Sketch de Arduino", "*.ino")) is not { } path) return;
         try
@@ -645,60 +648,38 @@ internal sealed partial class CodeView : UserControl, IEditorView
         ShowFile(c.Files.Count - 1);
     }
 
-    /// <summary>Guarda los archivos cambiados del micro que se ve (Ctrl+S en la pestaña).</summary>
-    public int SaveAll()
+    public Services.Documents.DocumentSession? SaveSession { get; set; }
+
+    /// <summary>Todos los consumidores de código guardan en la cola del documento, sin esperas síncronas.</summary>
+    public Task SaveAllAsync() => SaveSession?.SaveCodeAsync(PrepareSave()) ?? Task.CompletedTask;
+
+    /// <summary>Captura los archivos al pedir el guardado; el montaje ejecuta esta preparación dentro de su propio turno.</summary>
+    public Func<Task> PrepareSave() => PrepareSave(_micros.Values.SelectMany(state => state.Files).ToArray());
+
+    private Func<Task> PrepareSave(CodeFile[] files) => async () =>
     {
-        int saved = 0;
-        foreach (var state in _micros.Values) saved += SaveFiles(state);
-        RebuildTabs();
-        return saved;
-    }
-
-    private readonly Services.Documents.SerialWork _savingCode = new();
-
-    public bool SavingCode => _savingCode.Busy;
-
-    public Task<bool> DrainSavesAsync(TimeSpan maximum) => _savingCode.DrainAsync(maximum);
-
-    /// <summary>Guardado para Shell: la E/S no retiene la interfaz y sus fallos llegan a quien espera el cierre.</summary>
-    public Task SaveAllAsync()
-    {
-        // Conserva los archivos del documento que pidió guardar, aunque entretanto se abra otro montaje.
-        var files = _micros.Values.SelectMany(state => state.Files).ToArray();
-        return _savingCode.Enqueue(async () =>
+        foreach (var file in files.Where(f => f.Document.Modified))
         {
-            foreach (var file in files.Where(f => f.Document.Modified))
-            {
-                await file.SaveAsync();
-                SavedInLanguage(file);
-            }
-            // El código incrustado ya está en memoria por KeepEmbedded; no se relee el disco en la interfaz.
-            RebuildTabs();
-        });
-    }
+            await file.SaveAsync();
+            SavedInLanguage(file);
+        }
+        // KeepEmbedded ya conserva el texto actual: releer el disco aquí perdería ediciones hechas durante la escritura.
+        RebuildTabs();
+    };
 
     /// <summary>Hay archivos de código sin guardar (en un sketch enlazado: los de dentro van ya con el montaje).</summary>
     public bool HasUnsaved => _micros.Values.Any(m => m.Files.Any(f => f.Document.Modified));
 
-    private int SaveFiles(MicroState state)
+    private async Task<bool> SaveFilesAsync(MicroState state)
     {
-        int saved = 0;
-        foreach (var f in state.Files.Where(f => f.Document.Modified))
-        {
-            try
-            {
-                f.Save();
-                SavedInLanguage(f);
-                saved++;
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-            {
-                _services?.Shell.Hint($"No se pudo guardar «{f.Name}»: {e.Message}");
-            }
-        }
-
-        if (state.Firmware is { } fw && CodeWorkspace.IsEmbedded(fw) && state.Folder is { } folder) _services?.Session.Code.Capture(folder, fw);
-        return saved;
+        if (SaveSession is not { } session || _services is not { } services) return false;
+        var views = services.Session.Views;
+        await session.SaveCodeAsync(PrepareSave(state.Files.ToArray()));
+        if (!ReferenceEquals(views, services.Session.Views) ||
+            !_micros.TryGetValue(state.Reference, out var current) || !ReferenceEquals(current, state)) return false;
+        if (!state.Files.Any(file => file.Document.Modified)) return true;
+        services.Shell.Hint("El código cambió durante el guardado. Vuelve a intentarlo.");
+        return false;
     }
 
     /// <summary>Abre un archivo del proyecto en una posición (un problema de otro archivo, ir a la definición).</summary>
@@ -779,13 +760,12 @@ internal sealed partial class CodeView : UserControl, IEditorView
             return false;
         }
 
-        SaveFiles(c);
-        RebuildTabs();
         string fqbn = MicroBench.Fqbn(micro, s.Session.Views.Catalog.Get(micro.DefinitionId));
         SetBusy(true, $"Compilando {Path.GetFileName(c.Folder)} para {fqbn}…");
         FirmwareBuild build;
         try
         {
+            if (!await SaveFilesAsync(c)) return false;
             build = await cliTool.VerifyAsync(c.Folder, fqbn, progress, progress.Cancellation);
         }
         finally
@@ -956,7 +936,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
         findRow.Children.Add(_findCount);
         findRow.Children.Add(B("↑", "Anterior (Mayús+F3)", () => FindNext(true)));
         findRow.Children.Add(B("↓", "Siguiente (F3)", () => FindNext(false)));
-        findRow.Children.Add(B("En el proyecto", "Buscar en todos los archivos del sketch", FindInProject));
+        findRow.Children.Add(B("En el proyecto", "Buscar en todos los archivos del sketch", () => UiRun(FindInProjectAsync())));
         findRow.Children.Add(B("✕", "Cerrar (Esc)", CloseFind));
         _replaceRow.Children.Add(_replaceBox);
         _replaceRow.Children.Add(B("Reemplazar", "Reemplazar esta y buscar la siguiente (Intro)", ReplaceOne));
@@ -1067,10 +1047,10 @@ internal sealed partial class CodeView : UserControl, IEditorView
         UpdateSearch();
     }
 
-    private void FindInProject()
+    private async Task FindInProjectAsync()
     {
         if (_current is not { Folder: { } folder } c || Query() is not { } q || q.Error() is not null) return;
-        SaveFiles(c);
+        if (!await SaveFilesAsync(c)) return;
         _projectResults.Clear();
         foreach (var (file, line, column, preview) in TextSearch.FindInFiles(SketchFiles.Sources(folder), q))
             _projectResults.Add((file, line, column, preview));

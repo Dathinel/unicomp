@@ -23,6 +23,21 @@ public sealed class DocumentSessionCloseTests
     }
 
     [Fact]
+    public void N13_el_dialogo_tras_drenar_no_consume_ni_renueva_el_presupuesto()
+    {
+        var clock = new ManualClock();
+        var budget = new CloseBudget(TimeSpan.FromSeconds(20), clock);
+        budget.Start();
+        clock.Advance(TimeSpan.FromSeconds(7));
+        budget.Pause();
+        clock.Advance(TimeSpan.FromMinutes(3));
+        budget.Start();
+        Assert.Equal(TimeSpan.FromSeconds(13), budget.Remaining);
+        clock.Advance(TimeSpan.FromSeconds(12));
+        Assert.Equal(TimeSpan.FromSeconds(1), budget.Remaining);
+    }
+
+    [Fact]
     public async Task N8_un_guardado_que_falla_tras_el_tope_sigue_avisando()
     {
         var saving = new TaskCompletionSource<SaveOutcome>();

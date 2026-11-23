@@ -57,7 +57,7 @@ internal sealed partial class MainWindow
             ? new CommentCamera(new Core.Geometry.Vector3(Canvas.Assembly.Camera.Target.X, Canvas.Assembly.Camera.Target.Y, Canvas.Assembly.Camera.Target.Z),
                 Canvas.Assembly.Camera.Yaw, Canvas.Assembly.Camera.Pitch, Canvas.Assembly.Camera.Distance)
             : null;
-        Team.FlushCode = () => Canvas.Code.SaveAll();
+        Team.FlushCodeAsync = Canvas.Code.SaveAllAsync;
         Team.DocumentGeneration = () => _document?.Generation ?? 0;
         Team.CodeReplaced = Canvas.Code.Reopen;
         Team.DiffShown += overlay =>

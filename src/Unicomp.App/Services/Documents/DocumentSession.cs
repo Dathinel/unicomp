@@ -17,7 +17,7 @@ public enum SaveOutcome
 
 /// <summary>
 /// El documento abierto, sin WinUI (diseno.md §3.8): ruta, versión guardada, versión de la última copia de autoguardado
-/// y la copia apartada mientras se ofrece recuperarla. Guardar, Guardar como, el autoguardado y «No guardar» pasan por una sola
+/// y la copia apartada mientras se ofrece recuperarla. Guardar código, Guardar, Guardar como, el autoguardado y «No guardar» pasan por una sola
 /// cola (<see cref="SerialWork"/>), en orden; cerrar espera a que se vacíe (<see cref="DrainAsync"/>). Cada turno comprueba que el
 /// montaje sigue siendo el que se pidió guardar; los diálogos (elegir ruta, preguntar por los cambios) siguen en Shell.
 /// </summary>
@@ -45,11 +45,14 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     // Los programas de dentro del montaje (F2.4) cuentan como cambio visual: no rearman nada, pero hay que guardarlos.
     private (int Electrical, int Visual) Version => (editor.Views.ElectricalVersion, editor.Views.VisualVersion + editor.Code.Version);
 
-    /// <summary>Hay un guardado, una copia o un descarte en la cola o escribiéndose.</summary>
+    /// <summary>Hay un guardado de código o montaje, una copia o un descarte en la cola o escribiéndose.</summary>
     public bool Busy => _queue.Busy;
 
     /// <summary>Espera a que la cola se vacíe (cerrar la ventana); false si pasa <paramref name="max"/>.</summary>
     public Task<bool> DrainAsync(TimeSpan max) => _queue.DrainAsync(max);
+
+    /// <summary>El código usa la misma cola que el montaje; Busy y el cierre incluyen también un guardado solo de sketch.</summary>
+    public Task SaveCodeAsync(Func<Task> save) => _queue.Enqueue(save);
 
     /// <summary>Nuevo o Cerrar: montaje vacío sobre esa protoboard y sin ruta; quien llama ya preguntó por los cambios.</summary>
     public void Replace(BreadboardKind board)
