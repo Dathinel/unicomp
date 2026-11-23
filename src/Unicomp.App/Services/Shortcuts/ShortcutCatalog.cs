@@ -271,6 +271,12 @@ public static class ShortcutCatalog
         A("anim.scaleDouble", "Escalar las claves ×2 en el tiempo"),
         A("anim.scaleHalf", "Escalar las claves ×0,5 en el tiempo"),
         A("anim.loop", "Reproducir en bucle"),
+        // Animaciones generadas (A2, §4): claves normales que se retocan después; cada una, un paso de deshacer.
+        A("anim.generateGuide", "Generar el montaje paso a paso desde la guía"),
+        A("anim.generateExplode", "Generar el explosionado desde el CAD"),
+        A("anim.generateAssemble", "Generar el ensamblado desde el CAD"),
+        A("anim.generateTurntable", "Generar el giro alrededor"),
+        A("anim.recordTake", "Grabar o parar la toma de la simulación", "Mayús+R"),
 
         A("guide.open", "Abrir guía…"),
         A("guide.next", "Paso siguiente", "Ctrl+→"),

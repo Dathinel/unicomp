@@ -32,6 +32,28 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
     /// <summary>El Job Object de los micros: gdb va dentro, así muere con Unicomp.</summary>
     public McuJobObject Job => _job;
 
+    private readonly ConcurrentDictionary<string, Core.Avr.AvrMcu> _avr = new(StringComparer.Ordinal);
+
+    /// <summary>La imagen cargada para ese micro es un HEX de AVR (empieza por «:»), no la imagen de 4 MiB del ESP32.</summary>
+    public bool IsAvr(string reference)
+    {
+        // La imagen de la caché (la copia del micro la tiene abierta QEMU sin compartir); un HEX empieza por «:».
+        string? image = _images.GetValueOrDefault(reference) ?? _firmware.GetValueOrDefault(reference)?.Flash;
+        if (image is null || !File.Exists(image)) return false;
+        try
+        {
+            using var f = new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return f.ReadByte() == ':';
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>El último AVR abierto para ese micro (su gdbstub, sus contadores); null si no hay.</summary>
+    public Core.Avr.AvrMcu? Avr(string reference) => _avr.GetValueOrDefault(reference);
+
     /// <summary>El último proceso abierto para ese micro (para «Cerrarlo» cuando no responde); null si no hay.</summary>
     public ModuleMcu? Micro(string reference) => _open.GetValueOrDefault(reference);
 
@@ -108,13 +130,21 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
     {
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(catalog);
-        return circuit.Components.Where(c => _firmware.ContainsKey(c.Reference) && Matches(c) && catalog.Find(c.DefinitionId) is { } d && Esp32Pins.IsEsp32(d))
+        return circuit.Components.Where(c => _firmware.ContainsKey(c.Reference) && Matches(c) && catalog.Find(c.DefinitionId) is { } d && McuFamily.Of(d) is not null)
             .Select(c => c.Reference).ToHashSet(StringComparer.Ordinal);
     }
 
     public IMcuEngine Open(string reference, ComponentDefinition board)
     {
         var options = _firmware[reference];
+        // El AVR (F9) es un núcleo propio en este proceso: lee el HEX y corre en el hilo de la simulación, sin módulo ni Job Object.
+        if (McuFamily.IsAvr(board))
+        {
+            var avr = new Core.Avr.AvrMcu(reference, new Core.Avr.AvrMcuOptions(options.Flash) { Chip = McuFamily.AvrChip(board), Debug = reference == DebugReference });
+            if (_avr.TryGetValue(reference, out var old)) old.Dispose();
+            _avr[reference] = avr;
+            return avr;
+        }
         // Una MAC por micro (el último byte, del número de la referencia), como el eFuse de placas distintas.
         int n = int.TryParse(new string([.. reference.Where(char.IsAsciiDigit)]), NumberStyles.None, CultureInfo.InvariantCulture, out int k) ? k : 1;
         if (options.Mac == "24:0A:C4:00:00:01") options = options with { Mac = $"24:0A:C4:00:00:{n & 0xFF:X2}" };
@@ -138,6 +168,7 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
     public void Dispose()
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var avr in _avr.Values) avr.Dispose();
         foreach (var micro in _open.Values) micro.Dispose();
         foreach (var micro in _open.Values)
         {

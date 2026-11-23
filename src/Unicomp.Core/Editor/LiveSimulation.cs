@@ -376,6 +376,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     /// </summary>
     public IReadOnlyList<(string Component, string Device, Devices.DeviceVisual Visual)> DeviceVisuals()
     {
+        if (!_running && ReplayVisuals is { } replayed) return replayed;
         if (!Monitor.TryEnter(_gate)) return _visuals;
         try
         {
@@ -428,7 +429,18 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     public bool Running => _running;
     /// <summary>Detenida por corto (D-013): no avanza ni arranca hasta una edición o Reintentar (<see cref="Reset"/>).</summary>
     public ShortCircuit? Fault => _short;
-    public SimulationSnapshot? Snapshot => _snapshot;
+    public SimulationSnapshot? Snapshot => !_running && Replay is { } replay ? replay : _snapshot;
+
+    /// <summary>
+    /// El estado de una toma grabada que se está reproduciendo (A2, <see cref="Animation.SimulationTake"/>): con la simulación parada, las
+    /// vistas (LED, puntos de corriente, esquema, inspector) pintan esto en vez de la última instantánea; correr la simulación manda sobre él.
+    /// </summary>
+    public SimulationSnapshot? Replay { get; set; }
+
+    /// <summary>Lo que pintaban los dispositivos en el instante de la toma (servos, pantallas): con la simulación parada, <see cref="DeviceVisuals"/> lo devuelve.</summary>
+    public IReadOnlyList<(string Component, string Device, Devices.DeviceVisual Visual)>? ReplayVisuals { get; set; }
+
+    private bool Replaying => !_running && Replay is not null;
     /// <summary>Paso del integrador en segundos (Preferencias › Simulación).</summary>
     public double Step { get; set; } = StepSeconds;
     /// <summary>Segundos simulados por segundo real: 1 tiempo real, 0,1 lento, 0 lo más rápido posible.</summary>
@@ -471,7 +483,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     {
         // Sin el candado (la interfaz lo pide en cada refresco): la instantánea es inmutable y del circuito solo se lee qué pieza
         // es cada referencia, que en caliente no cambia (Touch sustituye la instancia, con la misma pieza).
-        if (_snapshot is not { } snap || snap.Voltage(pin) is not double v) return null;
+        if (Snapshot is not { } snap || snap.Voltage(pin) is not double v) return null;
         if (Volatile.Read(ref _circuit).Components.Find(c => c.Reference == pin.Component) is not { } c || catalog.Find(c.DefinitionId) is not { } def) return null;
         double ground = def.Pins.FirstOrDefault(p => p.Role == PinRole.Ground) is { } g ? snap.Voltage(new PinRef(pin.Component, g.Name)) ?? 0 : 0;
         return McuAdc.Read(def, pin.Pin, v - ground);
@@ -509,6 +521,9 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         ArgumentNullException.ThrowIfNull(circuit);
         var copy = circuit.Copy();
         // Los índices de sonda apuntan al circuito viejo: soltarlos evita grabar (o lanzar por) el nodo equivocado; la vista los repone al notar el cambio de versión.
+        // Otro circuito: la toma que se estaba enseñando ya no es de él (la ventana la vuelve a poner si encaja).
+        Replay = null;
+        ReplayVisuals = null;
         lock (_gate) { Failure = null; _circuit = copy; _sim = null; _short = null; _snapshot = null; Array.Clear(_scopeNodes); Scope.Clear(); _meter = null; Meter.Clear(); CloseMicros(); _physics?.Restart(); }
     }
 
@@ -718,9 +733,10 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 if (e.Nodes[0] == a && e.Nodes[1] == b) { amps = e.Current; branches++; }
                 else if (e.Nodes[0] == b && e.Nodes[1] == a) { amps = -e.Current; branches++; }
             }
-            double? volts = _snapshot is { } s ? s.Voltage(a) - s.Voltage(b) : null;
+            double? volts = Snapshot is { } s ? s.Voltage(a) - s.Voltage(b) : null;
             double? ohms = _running ? null : sim.Simulator.MeasureResistance(a, b);
-            return new Measurement(volts, branches == 1 ? amps : null, ohms, branches > 1);
+            // Reproduciendo una toma, la corriente de la pieza entre las puntas sería la de la simulación parada, no la grabada.
+            return new Measurement(volts, branches == 1 && !Replaying ? amps : null, ohms, branches > 1);
         }
     }
 
@@ -746,11 +762,12 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             var sim = Ensure();
             if (_meter != (a, b)) { _meter = (a, b); Meter.Clear(); }
             // Con el micro parado por el depurador, la ventana acaba en el instante de la parada.
-            var window = ScopeTrace.Measure(Meter.Snapshot([0], _snapshot?.Halt?.SamplesAhead ?? 0)[0], Step);
+            // Reproduciendo una toma, el multímetro lee lo grabado en el instante (la ventana es de la simulación parada).
+            var window = Replaying ? null : ScopeTrace.Measure(Meter.Snapshot([0], _snapshot?.Halt?.SamplesAhead ?? 0)[0], Step);
             switch (mode)
             {
                 case MeterFunction.VoltsDc:
-                    return MeterReading.Of(mode, window?.Vmean ?? (_snapshot is { } s ? s.Voltage(a) - s.Voltage(b) : null), "V");
+                    return MeterReading.Of(mode, window?.Vmean ?? (Snapshot is { } s ? s.Voltage(a) - s.Voltage(b) : null), "V");
                 case MeterFunction.VoltsAc:
                     return MeterReading.Of(mode, window?.VrmsAc, "V");
                 case MeterFunction.Frequency:
@@ -771,14 +788,14 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     }
 
     /// <summary>Amperímetro en serie con un pin: la corriente que entra al componente por él.</summary>
-    public MeterReading ReadAmps(PinRef pin) => MeterReading.Of(MeterFunction.Amps, _snapshot?.PinCurrent(pin), "A");
+    public MeterReading ReadAmps(PinRef pin) => MeterReading.Of(MeterFunction.Amps, Snapshot?.PinCurrent(pin), "A");
 
     /// <summary>Amperímetro en serie con un cable lógico del circuito: la corriente que lo recorre de A a B.</summary>
     public MeterReading ReadAmps(string wireId)
     {
         lock (_gate)
         {
-            double? amps = _snapshot is { } s && BranchCurrents.Wires(_circuit, catalog, s.PinCurrents).TryGetValue(wireId, out double i) ? i : null;
+            double? amps = Snapshot is { } s && BranchCurrents.Wires(_circuit, catalog, s.PinCurrents).TryGetValue(wireId, out double i) ? i : null;
             return MeterReading.Of(MeterFunction.Amps, amps, "A");
         }
     }
@@ -878,8 +895,9 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             IMcuEngine? engine = null;
             try
             {
-                engine = Micros!.Open(c.Reference, catalog.Get(c.DefinitionId));
-                var port = new CircuitMcuPort(sim, c.Reference, new I2cBus(sim, _circuit, catalog, c.Reference), mac: engine.Mac);
+                var board = catalog.Get(c.DefinitionId);
+                engine = Micros!.Open(c.Reference, board);
+                var port = new CircuitMcuPort(sim, c.Reference, new I2cBus(sim, _circuit, catalog, c.Reference), mac: engine.Mac, family: McuFamily.Of(board));
                 _cosim.Attach(engine, port);
                 _ports.Add(port);
             }

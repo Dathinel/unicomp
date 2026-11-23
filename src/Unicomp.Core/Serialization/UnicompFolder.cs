@@ -262,7 +262,7 @@ public static partial class UnicompFolder
         IsGenerated(name) || name.StartsWith(CacheFolder, StringComparison.Ordinal)
         || OwnedFolders.Any(f => name.StartsWith(f, StringComparison.OrdinalIgnoreCase));
 
-    private static readonly string[] OwnedFolders = [UnicompFile.MeshFolder, CadFolder, Code.CodeWorkspace.Folder];
+    private static readonly string[] OwnedFolders = [UnicompFile.MeshFolder, CadFolder, Code.CodeWorkspace.Folder, UnicompFile.AnimFolder];
 
     /// <summary>Una entrada del zip que no puede salir de la carpeta ni esconderse en ella.</summary>
     private static void CheckEntryName(string name)

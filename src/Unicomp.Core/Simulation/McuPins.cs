@@ -28,6 +28,7 @@ public sealed class McuPins : Element
     public const double EnPullOhms = 10_000;
 
     private readonly int[] _gpios;
+    private readonly Cosim.McuFamily _family;
     private readonly double _inputOhms;
     private readonly PinState[] _states;
     private readonly double?[] _duty;
@@ -35,19 +36,23 @@ public sealed class McuPins : Element
     private readonly bool[] _driving;
     private readonly double[] _amps;
 
-    public McuPins(int gnd, int vdd, int en, int[] pins, int[] gpios, double inputOhms = 1e10) : base([gnd, vdd, en, .. pins])
+    public McuPins(int gnd, int vdd, int en, int[] pins, int[] gpios, double inputOhms = 1e10, Cosim.McuFamily? family = null) : base([gnd, vdd, en, .. pins])
     {
+        _family = family ?? Cosim.McuFamily.Esp32;
         ArgumentNullException.ThrowIfNull(pins);
         ArgumentNullException.ThrowIfNull(gpios);
         if (pins.Length != gpios.Length) throw new ArgumentException("Un GPIO por pin.", nameof(gpios));
         _gpios = gpios;
         _inputOhms = inputOhms;
-        _states = [.. gpios.Select(PinState.Reset)];
+        _states = [.. gpios.Select(_family.ResetState)];
         _duty = new double?[pins.Length];
         _drivers = [.. pins.Select(p => new Driver(p, gnd))];
         _driving = new bool[pins.Length];
         _amps = new double[Nodes.Length];
     }
+
+    /// <summary>La familia del micro (nombres de pines, estado de arranque).</summary>
+    public Cosim.McuFamily Family => _family;
 
     /// <summary>GPIO de cada pin, en el orden de los nodos a partir del cuarto.</summary>
     public IReadOnlyList<int> Gpios => _gpios;
@@ -75,7 +80,7 @@ public sealed class McuPins : Element
     /// <summary>Todos los pines a su estado de reinicio: entrada sin pulls, como un micro sin firmware o que se cerró.</summary>
     public void ResetAll()
     {
-        for (int i = 0; i < _states.Length; i++) (_states[i], _duty[i]) = (PinState.Reset(_gpios[i]), null);
+        for (int i = 0; i < _states.Length; i++) (_states[i], _duty[i]) = (_family.ResetState(_gpios[i]), null);
         Invalidate();
     }
 
@@ -88,14 +93,14 @@ public sealed class McuPins : Element
             int node = Nodes[3 + i];
             var st = _states[i];
             s.Conductance(node, gnd, 1 / _inputOhms);
-            if (!CosimLayout.IsInputOnly(_gpios[i]))
+            if (!_family.InputOnly(_gpios[i]))
             {
                 if (st.PullUp) s.Conductance(node, vdd, 1 / PullOhms);
                 if (st.PullDown) s.Conductance(node, gnd, 1 / PullOhms);
             }
             var d = _drivers[i];
             _driving[i] = true;
-            bool output = (st.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput) && !CosimLayout.IsInputOnly(_gpios[i]);
+            bool output = (st.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput) && !_family.InputOnly(_gpios[i]);
             if (!output)
             {
                 d.StampOff(s);
@@ -143,7 +148,7 @@ public sealed class McuPins : Element
             _amps[k] += leak;
             _amps[0] -= leak;
             var st = _states[i];
-            if (!CosimLayout.IsInputOnly(_gpios[i]))
+            if (!_family.InputOnly(_gpios[i]))
             {
                 if (st.PullUp) { double a = (v - vd) / PullOhms; _amps[k] += a; _amps[1] -= a; }
                 if (st.PullDown) { double a = (v - v0) / PullOhms; _amps[k] += a; _amps[0] -= a; }

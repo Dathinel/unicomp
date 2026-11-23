@@ -54,12 +54,17 @@ public static partial class BoardLint
                         if (call.Name == "dacWrite" && w.Dac is null) list.Add(Diag(DiagnosticSeverity.Error, $"G{g} no tiene DAC: dacWrite solo vale en G25 y G26"));
                         if (call.Name is "ledcAttach" && call.Args.Count >= 3) Ledc(card, call.Args[1], call.Args[2], constants, list, Diag);
                         break;
-                    case "analogRead" or "analogReadMilliVolts" or "adcAttachPin" when pin is { } g:
-                        if (Info(card, g, list, Diag) is null) break;
-                        var unit = card.AdcUnit(g);
-                        if (unit is null) list.Add(Diag(DiagnosticSeverity.Error, $"G{g} no tiene ADC: {call.Name} siempre da 0 (con ADC: {card.FreeAdcPins()} y los de ADC2)"));
+                    case "analogRead" or "analogReadMilliVolts" or "adcAttachPin" when pin is { } g0:
+                        // En el AVR analogRead(0) es el canal 0, es decir A0 (14 en el 328P, 54 en la Mega).
+                        bool mega = card.Engine?.Machine == "atmega2560";
+                        int ch = card.IsAvr && g0 < (mega ? 16 : 8) ? g0 + (mega ? 54 : 14) : g0;
+                        if (Info(card, ch, list, Diag) is null) break;
+                        var unit = card.AdcUnit(ch);
+                        if (unit is null) list.Add(Diag(DiagnosticSeverity.Error, card.IsAvr
+                            ? $"{card.PinOf(ch)} no tiene ADC: {call.Name} solo lee A0–A{card.Adc?.Units.Sum(u => u.Pins.Count) - 1}"
+                            : $"G{ch} no tiene ADC: {call.Name} siempre da 0 (con ADC: {card.FreeAdcPins()} y los de ADC2)"));
                         else if (unit.Conflict == "wifi" && wifi)
-                            list.Add(Diag(DiagnosticSeverity.Warning, $"{unit.Id} no lee con Wi-Fi encendido: {call.Name}(G{g}) falla mientras la radio está activa; use {card.FreeAdcPins()}"));
+                            list.Add(Diag(DiagnosticSeverity.Warning, $"{unit.Id} no lee con Wi-Fi encendido: {call.Name}(G{ch}) falla mientras la radio está activa; use {card.FreeAdcPins()}"));
                         break;
                     case "touchRead" when pin is { } g:
                         if (Info(card, g, list, Diag) is { Touch: null }) list.Add(Diag(DiagnosticSeverity.Error, $"G{g} no es táctil: touchRead no lee nada ahí"));
@@ -107,8 +112,11 @@ public static partial class BoardLint
     private static void Uart0(int gpio, McuPin info, bool serial, List<CodeDiagnostic> list, Func<DiagnosticSeverity, string, CodeDiagnostic> diag)
     {
         if (info.Uart is { } u && serial)
-            list.Add(diag(DiagnosticSeverity.Warning, $"G{gpio} es {u}, la UART0 del puente USB: el sketch usa Serial, así que usar G{gpio} choca con el monitor serie"));
+            list.Add(diag(DiagnosticSeverity.Warning, $"{Label(gpio, info)} es {u}, la UART0 del puente USB: el sketch usa Serial, así que usar {Label(gpio, info)} choca con el monitor serie"));
     }
+
+    /// <summary>«G1» en el ESP32; en el AVR, el pin de la placa («D1»), que es lo que lleva la tarjeta de UART.</summary>
+    private static string Label(int gpio, McuPin info) => info.Uart is "TXD" or "RXD" ? $"D{gpio}" : $"G{gpio}";
 
     private static void Ledc(McuCard card, string freqText, string bitsText, IReadOnlyDictionary<string, int> constants, List<CodeDiagnostic> list,
         Func<DiagnosticSeverity, string, CodeDiagnostic> diag)

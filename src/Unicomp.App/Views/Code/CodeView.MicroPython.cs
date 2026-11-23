@@ -253,20 +253,20 @@ internal sealed partial class CodeView
     }
 
     /// <summary>F5: el archivo abierto va al micro por el REPL en crudo y corre sin guardarse en su flash; su salida sale en el monitor.</summary>
-    private async Task RunOpenFileAsync()
+    private async Task<bool> RunOpenFileAsync()
     {
-        if (_services is not { } s || _current is not { } c || _editor.File is not { } file) return;
+        if (_services is not { } s || _current is not { } c || _editor.File is not { } file) return false;
         if (!IsPython(c))
         {
             s.Shell.Hint("Ejecutar el archivo abierto es de MicroPython: este micro tiene un sketch de Arduino.");
-            return;
+            return false;
         }
 
         var live = s.Session.Live;
         if (!live.Running || !live.Serial(c.Reference).Contains(">>> ", StringComparison.Ordinal))
         {
             s.Shell.Hint($"{c.Reference} no está en su REPL: «Cargar MicroPython» (Ctrl+R) lo arranca.");
-            return;
+            return false;
         }
 
         string code = file.Document.Text;
@@ -279,7 +279,7 @@ internal sealed partial class CodeView
         catch (ReplException e)
         {
             s.Shell.Hint($"No se pudo ejecutar {file.Name}: {e.Message}");
-            return;
+            return false;
         }
         finally
         {
@@ -288,6 +288,7 @@ internal sealed partial class CodeView
 
         ShowBottomPanel(2);
         s.Shell.Refresh($"{file.Name} corre en {c.Reference} sin guardarse en su flash; Ctrl+C en el monitor lo interrumpe.");
+        return true;
     }
 
     // ---- Archivos del micro ----

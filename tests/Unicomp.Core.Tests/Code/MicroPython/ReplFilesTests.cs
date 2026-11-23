@@ -40,6 +40,19 @@ public class ReplFilesTests
         Assert.Throws<ReplException>(() => Files(Holding(read)).Get("/hola.txt"));
     }
 
+    // Revisión de R4, N1: lo que imprime de fondo el micro durante el stat no puede dar una FormatException que cierre la App.
+    [Fact]
+    public void El_tamaño_con_ruido_de_fondo_se_lee_y_sin_tamaño_es_un_error_del_REPL()
+    {
+        static FakeReplDevice Stat(string stat) => new(code =>
+            code.Contains("os.stat", StringComparison.Ordinal) ? (stat, "")
+            : code.Contains("hexlify", StringComparison.Ordinal) ? (":68656c6c6f\r\n=5\r\n", "")
+            : ("", ""));
+        Assert.Equal("hello"u8.ToArray(), Files(Stat("temp: 23\r\n5\r\n")).Get("/hola.txt"));
+        Assert.Throws<ReplException>(() => Files(Stat("temp: 23\r\n")).Get("/hola.txt"));
+        Assert.Throws<ReplException>(() => Files(Stat("99999999999999999999999\r\n")).Get("/hola.txt"));
+    }
+
     [Fact]
     public void Subir_escribe_en_un_temporal_crea_las_carpetas_y_renombra_al_final()
     {

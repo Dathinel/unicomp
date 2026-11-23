@@ -2221,3 +2221,100 @@ Cada hallazgo se probó antes de tocar nada. Los de QEMU se arreglaron con una s
 | 11 | Aserción de reintentos a la mitad | **La causa del informe no:** el emisor imprime `EMISOR_FIN` a los 500 ms, pero la prueba sigue 12 s después; los 4 mensajes completan **128 = 4 × 32** transmisiones | La aserción es ahora la igualdad con 128 |
 
 **Sin cambios de comportamiento nuevos más allá de lo anterior.** Lo de la retrollamada de «fallo» tras agotar los reintentos (§ «Resultado de F8») sigue sin hacer.
+
+## Resultado de F9 (AVR): hecha el 22-nov en `ronda/f9`
+
+Las decisiones del diseño se tomaron sin preguntar; las desviaciones van abajo con su motivo.
+
+**Hecho:**
+
+- **Núcleo ATmega328P propio en C#** (`Unicomp.Core.Avr`): la CPU AVRe+ con todas las instrucciones del 328P, decodificadas una vez a una tabla, sus ciclos del manual, las banderas, la pila (el retorno con el byte alto en la dirección baja, como lo lee gdb) y las interrupciones (4 ciclos de entrada, la de vector más bajo primero, una instrucción tras SEI y RETI). Los periféricos van por **eventos en el ciclo exacto** (un evento por desborde, comparación, fin de conversión o de trama; entre eventos, lo que se lee se calcula al vuelo): temporizadores 0/1/2 en todos sus modos WGM con el preescalador común, doble búfer de OCR, OCnx por comparación y el PWM como descriptor (`PwmDescriptor`); ADC (13/25 ciclos de su reloj, AVcc y 1,1 V); USART con FIFO de 2 y DOR; TWI maestro con los estados de TWSR; SPI maestro; INT0/INT1 y PCINT0–2; EEPROM (3,4 y 1,8 ms); SLEEP; el pin RESET y el detector de caída a 2,7 V. `IntelHex` lee lo que deja arduino-cli.
+- **`AvrMcu : IMcuEngine`** en el propio proceso: la corrida es síncrona en `Await` y el mundo es el mismo de F1 (`CosimCoordinator`, `CircuitMcuPort`, `McuPins`). Tiempos del micro en ns = ciclos·62,5 (granularidad 1 ns). Las llamadas de I²C, SPI y 1-Wire son las del layout 1.2 del ESP32, así que `I2cBus`, el SPI con su comprobación de cableado y el 1-Wire de F4 valen sin cambios.
+- **La frontera por familia** (`McuFamily`): nombres de pines (D0–D13 = 0–13, A0–A7 = 14–21), 5V y RESET, filas de la pista analógica (los 8 canales y AVcc en la fila 8), puente USB en D1/D0, tensión mínima y caída, estado de arranque de los pines. `CircuitMcuPort`, `McuPins`, `CircuitAnalysis` e `I2cBus` la usan en lugar de dar el ESP32 por hecho. El AVR usa las señales U0TXD/U0RXD e I2CEXT0 del ESP32 para que la frontera reconozca su UART y su I²C.
+- **gdbstub** (`AvrGdbStub`): protocolo remoto de gdb por TCP con el mapa de `avr-gdb` (r0–r31, SREG, SP, PC en bytes; flash en 0, SRAM en 0x800000, EEPROM en 0x810000), puntos de parada, paso, Ctrl+C y puntos de parada por flanco de pin; el mundo se congela con el micro como en F3.
+- **Placas Uno R3 y Nano** (`Placa_Uno_R3`, `Placa_Nano`): `build\modelar-placas-avr.py` las modela con los helpers de la biblioteca (medidas de los planos de referencia: cabeceras a 0,1 in y el salto de 0,16 in del Uno; dos filas de 15 a 0,6 in del Nano, que entra en la protoboard), `exportar-biblioteca.py` las exporta (limpias de marcas: «Arduino» no sale en el catálogo y el FQBN lo pone `ArduinoCli.Fqbn`) y su tarjeta (motor `avr`, ADC de 10 bits, UART, pines con sus nombres de Arduino) va en `electrico.json`. Para las pruebas, `tests\Unicomp.Core.Tests\Datos\catalogo-f9.json`.
+- **App:** «Compilar y cargar» con el FQBN de la placa, la imagen es el HEX en la caché de siempre, el anfitrión de micros abre el AVR en el proceso, el banco y la pestaña Código lo cuentan como micro, los avisos del código entienden sus pines (`analogRead(0)` es A0). Línea **`avr`** de la autoprueba. Guía `docs\guia\avr.md`.
+
+**Criterio de terminado** (sin simavr en el equipo: el oráculo son los valores calculados de los registros y los tiempos, escritos en cada aserción):
+
+| Ejemplo | Cómo se mide | Resultado |
+|---|---|---|
+| `Blink` | flancos de D13 en el chip y la corriente del LED en el MNA | flancos cada 16 000 172 ciclos (1000,011 ms; delay(1000) con micros() de 4 µs da 1000,000–1000,020); en el montaje, el LED a 0,002/1,002/2,002/3,002 s |
+| `AnalogReadSerial` | divisor 10 k/4,7 k en A0 | 1,5986 V de 5,000 V → ⌊1,5986·1024/5⌋ = 327 en las 58 líneas de 0,3 s (9615 baudios: UBRR = 207 con U2X) |
+| `Servo/Sweep` | flancos de D9 | un pulso cada 20,000 ms ± 10 µs; ancho = map(ángulo, 0, 180, 544, 2400) µs −3/+8 µs (el tic de 0,5 µs y la ISR del Timer0 que retrasa la del Timer1: el temblor de Servo.h también en la placa); el ángulo sube y baja un grado cada 15 ms |
+| `Wire` con el AHT20 | el AHT20 de descriptor (F4) en A4/A5 y uno de mentira por las llamadas | secuencia `W38 BE 08 00 P W38 AC 33 00 P R38 r×7 P`, 80,0–80,5 ms entre orden y lectura; en el montaje, HR = 62,5 % y T = 31,25 °C puestas → «62.50 31.25» |
+| Ejemplo de Daniel (§5.4) con un Uno | `guias\servo-boton.unicomp` con U1 cambiado por la placa Uno (servo en D9, botón en D2 por INT0, LED en D13) y la física de Jolt | LED 325,2 ms después de empezar la rampa (0,25–0,45 como con el ESP32) y la paleta a 60,9° (55–62) |
+
+**Velocidad** (equipo de desarrollo cargado con otra ronda y Rodaje, pruebas en Release): bucle de 3 instrucciones a 150–240 M instrucciones/s; **Blink solo en el chip a ×7,0 del tiempo real (86 M instrucciones/s)**; Blink en el montaje con el MNA, ×1,6 (3,3 s en 2,0 s, con `Advance` de 2 ms); en Debug, ×0,7–1,4. La compilación por niveles del JIT dejaba el despacho en código instrumentado a la mitad (×3,2): `Execute` va con `AggressiveOptimization` (en la app AOT no hay niveles). El §1.1 estimaba 6–20×: se cumple por abajo. **En la app publicada (AOT), la línea `avr` de la autoprueba corre el Uno con su montaje a ×7,53 del tiempo real** (37 M instrucciones en 3 s simulados).
+
+**Pruebas nuevas** (todas fallaban o no compilaban antes): `AvrCpuTests` (9: banderas, ciclos de llamadas, saltos de dos palabras, LD/ST, MUL, interrupciones tras SEI, puntos de parada, HEX, ns↔ciclos), `AvrPeripheralTests` (9: Timer1 CTC, PWM de los tres temporizadores, ADC, USART con y sin FIFO llena, TWI con NACK, SPI con CS, INT0 y PCINT, EEPROM), `AvrSketchTests` (3), `AvrCosimTests` (7, con los avisos del código del Uno), `AvrServoBotonTests` (1), `AvrGdbStubTests` (1) en Core; `AvrMicroTests` (2) en la App. Las de arduino-cli se omiten sin él (`AvrFact`).
+
+**Desviaciones y pendientes:**
+
+- **Sin simavr:** no estaba instalado y no se descargó; las trazas se comparan con los valores calculados de la hoja. Contrastar con simavr queda pendiente (instalarlo con permiso).
+- ~~**Sin ATmega2560 ni placa Mega**~~ **Hecho en la segunda tanda** (ver «F9, segunda tanda» abajo).
+- ~~**Depurador sin avr-gdb**~~ **Hecho en la segunda tanda**: Depurar un Uno con avr-gdb desde el botón Depurar.
+- ~~**Placas fuera de la biblioteca de Daniel**~~ **Hecho en la segunda tanda**: los `.blend` están en `Modelado 3D\componentes` y la exportación completa los saca.
+- **No emulado** (avisa si se usa): perro guardián, CLKPR, captura de entrada, comparador analógico, TWI y SPI esclavos; tampoco el sincronizador de 1,5 ciclos de PINx, el bloqueo de comparación tras escribir TCNT, el sensor de temperatura del ADC ni la EEPROM entre rearmados.
+- **La placa se da por alimentada por USB:** VIN es una entrada de señal, no de alimentación (si no, sin nada en VIN el 5V quedaba a 0 V).
+- ~~**Falta un conversor de nivel**~~ **Hecho en la segunda tanda**: el conversor BSS138 de 4 canales; el AHT20+BMP280 de 3,3 V con el Uno a 5 V lee sin avisos.
+
+### Revisión de F9 (22-nov, revisión de lectura independiente, 13 hallazgos)
+
+La Cuadrilla estaba sin cuota (ChatGPT hasta las 13:48, Devin hasta las 14:28, Gemini hasta las 18:29): la revisión la hizo un agente de Claude aparte, sin ver estas notas. No encontró fallos en la CPU (decodificación, banderas y ciclos repasados a mano contra el manual). Cada hallazgo se comprobó leyendo el código; las pruebas están en `AvrRevisionTests` (se escribieron con el arreglo ya hecho: no se vieron fallar antes).
+
+| # | Hallazgo | Gravedad | Qué se hizo |
+|---|---|---|---|
+| 1 | La corrida 1 daba D6–D11 altos (la regla de la flash del ESP32, G6–G11) y D8 a GND se leía 1 | alta | `IMcuPort.InitialLevel`: solo el ESP32 sube la flash; prueba en el montaje |
+| 2 | Un paquete mal formado al gdbstub lanzaba en su hilo y cerraba la app | media | respuesta `E01`; prueba |
+| 3 | Si gdb mandaba «c» antes de que el coordinador mirase `Halted`, el micro salía por «datos inválidos» | media | `Halted` sigue verdadero hasta la siguiente `Await`; prueba |
+| 4 | Con el depurador, RESET bajo no paraba la CPU | media | `AvrMcu` no pasa por el gdbstub con RESET bajo; prueba |
+| 5 | Apagar TXEN con un byte en el búfer dejaba UDRE a 0 | media-baja | UDRE vuelve a 1 (*shortcut*: lo pendiente se corta en el acto); prueba |
+| 6 | gdb leía y escribía la E/S en `Data`, donde los periféricos no guardan su estado | media | por `ReadIo`/`WriteIo` salvo UDR0, SPDR y SPSR (con efectos al leerse); prueba |
+| 7 | Fase correcta con TOP = OCRnA: al cargar un TOP nuevo no da la vuelta | baja | **pendiente** |
+| 8 | SLEEP ignoraba el modo: en Power-down despertaba el Timer0 | baja | máscara de despertar por modo (tabla 9-1); *shortcut*: los temporizadores siguen contando dormidos y sin los 4 ciclos de despertar; prueba |
+| 9 | Empezar una trama borraba TXC | baja | ya no; prueba |
+| 10 | TCCR1B perdía ICNC1 e ICES1 | baja | se guardan; prueba |
+| 11 | Un HEX con un registro de dirección corto lanzaba `IndexOutOfRange` en el constructor | baja | `FormatException` y el micro en rojo; prueba |
+| 12 | Un salto fuera de la flash iba a 0 en lugar de dar la vuelta | baja | el PC se enmascara a 14 bits; prueba |
+| 13 | `ReachedNs` podía pasarse hasta 62 ns del objetivo (dudoso) | baja | se da el objetivo pedido |
+
+Una segunda pasada de otro modelo queda pendiente (la Cuadrilla sin cuota).
+
+**Suite y autoprueba (22-nov):** suite completa antes de los arreglos de la revisión: Core 2919 superadas y 1 omitida a propósito; App 560 de 568, con 7 fallos: `CodeLogicTests.Solo_el_ESP32_clasico…` (decía que el Uno no se carga: actualizada) y 6 de `EstacionFirmwareTests` por la imagen de la caché borrada a mitad de la corrida («Could not find file …estacion_meteo-….bin»), que pasan las 17 de esas clases corriendo solas. Tras los arreglos: las 117 de `Avr` y `Cosim` en verde. `buildpp.ps1 -Autoprueba` en verde, con las líneas `micro`, `depurador`, `micropython` y la nueva `avr`: «Uno compilado y cargado con Ctrl+R en 2.5 s; A0 = 1.599 V → 327 en 30 líneas; LED de D13 cambió 5 veces cada 0,5 s; ×7.53 del tiempo real con el MNA».
+
+### F9, segunda tanda (22-nov): segunda revisión, Mega 2560, depurar con avr-gdb, conversor de nivel
+
+**Segunda revisión de lectura (Devin, 1 media y 13 bajas).** Cada hallazgo se comprobó; los reales tienen su prueba en `AvrRevision2Tests`, que **se vio fallar** (11 de 11) antes del arreglo:
+
+| # | Hallazgo | ¿Real? | Qué se hizo |
+|---|---|---|---|
+| M1 | Con I = 0 una interrupción habilitada y pendiente no despertaba de SLEEP | sí | despierta y sigue tras SLEEP sin ir al vector (`Wake`) |
+| B1 | ADC Noise Reduction (SM = 1) despertaba con todo | sí | máscara de la tabla 10-1 (INT, PCINT, TWI, Timer2, ADC, EE_READY, SPM_READY, WDT) |
+| B2 | XCH, LAS, LAC y LAT decodifican como ilegales | **no** | son del núcleo XMEGA; el juego de instrucciones del ATmega328P (resumen de la hoja, §31) no las tiene |
+| B3 | Un segundo SEI no difería las interrupciones | sí | cada SEI deja pasar una instrucción |
+| B4 | El paso a paso dormido ignoraba el modo | sí | usa el mismo `Wake` |
+| B5 | El gdbstub no comprobaba la suma de los paquetes | sí | «-» y no se ejecuta |
+| B6 | Los puntos de parada por flanco no saltaban en entradas | sí | `AvrPorts.LevelChanged` (entradas y salidas) |
+| B7 | ICF1 en fase y frecuencia correctas en TOP y no en BOTTOM | **no** | la hoja (§16.9.5): «…the OCF1A or ICF1 Flag set when TCNT1 has reached TOP» |
+| B8 | TCNT escrito sobre TOP en doble pendiente daba cuentas negativas | sí | *shortcut*: se queda en TOP (el chip sigue hasta MAX) |
+| B9 | El SPI no toma MOSI y SCK; CPOL y CPHA no llegan al mundo | **a medias** | MOSI y SCK son «definidos por el usuario» en maestro (tabla 18-1): eso está bien; CPOL/CPHA no viajan en la llamada: simplificación declarada |
+| B10 | UMSEL (síncrona, SPI maestro) se comportaba como asíncrona sin avisar | sí | aviso |
+| B11 | La pila por debajo de 0x100 no tocaba la E/S | sí | `Push`/`Pop` pasan por la E/S |
+| B12 | Los reservados leían lo escrito; PRR no avisaba | sí | los reservados del 328P leen 0; PRR avisa |
+| B13 | TWSTA no se borraba tras el START | **no** | la hoja (§22.9.2): «TWSTA must be cleared by software» |
+| pendiente 7 | Fase correcta con TOP = OCRnA: al cargar un TOP nuevo no daba la vuelta | sí | en TOP siempre da la vuelta (`TurnAtTop`); con un TOP menor, *shortcut*: se queda en el nuevo TOP |
+
+**ATmega2560 y la placa Mega 2560** (`AvrChip.Atmega2560`, `McuFamily.Mega`, `Placa_Mega_2560`): 256 KiB de flash con PC de 17 bits (llamadas de 5 ciclos y retorno de 3 bytes), 8 KiB de SRAM, la E/S extendida hasta 0x1FF (puertos H, J, K y L, Timer5, USART3), seis temporizadores (los de 16 bits con la comparación C), cuatro USART, INT0–INT5 con EICRB, PCINT0 y PCINT2, el ADC de 16 canales con MUX5 y las referencias de 1,1 y 2,56 V. **La frontera pasa de 40 a 70 números de pin** (D0–D53 = 0–53, A0–A15 = 54–69): `McuFamily.PinCount`, `IMcuPort.PinCount` y `HasPin`, y `PinState` admite hasta 255. *Shortcut*: las máscaras de 1-Wire, CS de SPI y puntos de parada por pin son de 64 bits, así que A10–A15 no van por llamadas ni paran el depurador. Sin hacer: PCINT1 (PE0 y PJ0–PJ6), la UART3 en el monitor (la frontera lleva tres). Pruebas `AvrMegaTests`: Blink en D13 (PB7) a 1000,0–1000,02 ms, Serial1 por D18 a 9615 baudios con la señal de la UART1 de la frontera, un LED en A15 (pin 69) y Serial1 en el monitor del montaje (`LiveSimulation.Serial("U1", 1)`).
+
+**Depurar un Uno con avr-gdb** desde el botón Depurar: `AvrGdb` busca `avr-gdb.exe` (17.2, de la cadena avr-gcc 16.1.0 de ZakKemble, en `.entorno\avr-gcc` o `UNICOMP_AVR_GDB`; GPL-3, externa y no redistribuida: `legal.md`, `LICENCIAS.md`) y `McuDebugSession` lo lanza contra el gdbstub del micro AVR en lugar del gdb de Espressif. El gdbstub para el micro al conectar (como QEMU con `-S`) sin anunciarlo, y «?» espera a la parada. `AvrDepuradorTests` (sketch real, -Og): punto de parada condicional en una línea del `.ino`, el mundo quieto, la variable leída por `-data-evaluate-expression`, un paso por encima (con -Og la línea siguiente puede fundirse con la de después) y seguir; línea **`avr-depurador`** de la autoprueba por F5. El panel Periféricos y las tareas de FreeRTOS son del ESP32 y no se enseñan con un AVR; los puntos de parada por pin de la pestaña Código siguen limitados a los GPIO del ESP32.
+
+**Conversor de nivel lógico** (`Conversor_Nivel_BSS138_4ch`, comportamiento `level-shifter`): por canal un MOSFET N (umbral de 1,3 V), su diodo de cuerpo y los pull-ups de 10 kΩ a LV y a HV (nota AN10441 de NXP). `I2cBus` une las redes LVk y HVk de un conversor como una sola línea del bus. Con el AHT20+BMP280 de 3,3 V en el lado bajo y el Uno a 5 V en el alto, el ejemplo Wire lee «62.50 31.25» **sin ningún aviso**, con 3,3 V en el lado del módulo y 5 V en A4 (`Wire_lee_el_AHT20_de_3_3_V_por_el_conversor_de_nivel_sin_avisos`); el conversor pasa los ceros en los dos sentidos (`El_conversor_de_nivel_pasa_los_ceros_en_los_dos_sentidos`).
+
+**Biblioteca de Daniel:** `build\modelar-placas-avr.py --salida "D:\cosas uni\Modelado 3D"` dejó `Placa_Uno_R3`, `Placa_Nano`, `Placa_Mega_2560` (micros) y `Conversor_Nivel_BSS138_4ch` (modulos) en `componentes\` y los añadió a `INDICE.json` sin tocar lo demás (198 → 202 entradas; copia del índice anterior guardada antes de escribir); la exportación completa (`exportar-biblioteca.py --origen`) da 242 componentes y `revisar-biblioteca` limpio. Sin vistas renderizadas de las piezas nuevas (el script no las hace).
+
+**simavr:** sigue sin instalarse (fuera de esta tanda por decisión); el oráculo sigue siendo la hoja.
+
+**Cierre de la segunda tanda (22-nov):** `dotnet build Unicomp.slnx -warnaserror` sin advertencias; suite de Core 2965 superadas y 1 omitida a propósito; suite de la App 571 superadas y 1 omitida (la placa real de MicroPython). Para dejarla en verde hizo falta separar la caché de la imagen de la estación en las pruebas (`QemuBench.StationCache`): otra prueba que compilaba otra copia de `estacion_meteo` en la caché común borraba la imagen «vieja» a mitad de la suite (los 6–7 fallos de `EstacionFirmwareTests` que se veían desde el 20-nov). `build\app.ps1 -Autoprueba` en verde con todas sus líneas; las nuevas: «avr: Uno compilado y cargado con Ctrl+R en 4.8 s; A0 = 1.599 V → 327 en 30 líneas; LED de D13 cambió 5 veces cada 0,5 s; ×6.53 del tiempo real con el MNA» y «avr-depurador: F5 con avr-gdb, parado en loop (autoprueba_avr.ino:5) a los 0.2 s con lecturas = 2; mundo quieto en t = 0.200901 s; un paso a la línea 6 con lecturas = 3».
+
+**Pendiente de F9 tras la segunda tanda:** simavr como oráculo; PCINT1 y la UART3 en el monitor de la Mega; puntos de parada por pin y el panel Periféricos con un AVR; las máscaras de 64 bits (A10–A15 de la Mega fuera del 1-Wire y el SPI por llamadas); los relojes de los temporizadores siguen contando dormidos; vistas renderizadas de las piezas nuevas en la biblioteca; una tercera revisión de lectura de lo de esta tanda (Mega, depurar, conversor).

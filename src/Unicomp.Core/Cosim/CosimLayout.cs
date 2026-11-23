@@ -223,7 +223,8 @@ public readonly record struct PinState(uint Raw)
         int drive = 2, bool openDrain = false, int signal = SimpleGpio)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(gpio);
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(gpio, CosimLayout.Gpios);
+        // El número va en 8 bits: el ESP32 llega a 39 y el ATmega2560 (placa Mega) a 69.
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(gpio, 255);
         ArgumentOutOfRangeException.ThrowIfNegative(drive);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(drive, 3);
         ArgumentOutOfRangeException.ThrowIfNegative(signal);

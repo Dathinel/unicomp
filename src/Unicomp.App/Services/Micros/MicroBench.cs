@@ -39,18 +39,18 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
     /// <summary>Carpeta de las imágenes compiladas.</summary>
     public string BuildCache => Path.Combine(dataRoot, "arduino");
 
-    /// <summary>Los ESP32 del montaje, en su orden.</summary>
-    public static IReadOnlyList<ComponentInstance> Esp32s(Circuit circuit, ComponentCatalog catalog)
+    /// <summary>Los micros emulables del montaje (ESP32 y, desde F9, las placas con ATmega328P), en su orden.</summary>
+    public static IReadOnlyList<ComponentInstance> Micros(Circuit circuit, ComponentCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(catalog);
-        return [.. circuit.Components.Where(c => catalog.Find(c.DefinitionId) is { } d && Esp32Pins.IsEsp32(d))];
+        return [.. circuit.Components.Where(c => catalog.Find(c.DefinitionId) is { } d && McuFamily.Of(d) is not null)];
     }
 
     /// <summary>El micro del que habla la pestaña: el elegido si sigue en el montaje, si no el seleccionado o el primero.</summary>
     public static string? Target(Circuit circuit, ComponentCatalog catalog, string? chosen, string? selected)
     {
-        var micros = Esp32s(circuit, catalog);
+        var micros = Micros(circuit, catalog);
         foreach (string? r in new[] { chosen, selected })
             if (r is not null && micros.Any(m => m.Reference == r)) return r;
         return micros.Count > 0 ? micros[0].Reference : null;
@@ -82,7 +82,7 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
     {
         var stale = new List<ComponentInstance>();
         ArduinoCli? cli = null;
-        foreach (var c in Esp32s(circuit, catalog))
+        foreach (var c in Micros(circuit, catalog))
         {
             if (c.Firmware is not { } firmware || Folder(firmware) is not { } sketch || !Directory.Exists(sketch)) continue;
             if (MicroPythonProject.IsProject(sketch))
@@ -101,7 +101,7 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
 
     /// <summary>Micros cuyo programa apunta a una carpeta que ya no está.</summary>
     public IReadOnlyList<string> Missing(Circuit circuit, ComponentCatalog catalog) =>
-        [.. Esp32s(circuit, catalog).Where(c => c.Firmware is { } s && !Directory.Exists(Folder(s))).Select(c => c.Reference)];
+        [.. Micros(circuit, catalog).Where(c => c.Firmware is { } s && !Directory.Exists(Folder(s))).Select(c => c.Reference)];
 
     /// <summary>Compila el programa del micro (o lo toma de la caché) y lo deja cargado para el próximo rearmado.</summary>
     /// <param name="optimizeForDebug">Con -Og (el «Optimizar para depurar» del Arduino IDE): las variables locales se ven en el depurador.</param>
@@ -124,7 +124,9 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
         }
 
         if (!ArduinoCli.Emulable(fqbn))
-            return Done(new FirmwareBuild(false, null, $"{micro.Reference} se compila para «{fqbn}» y el micro emulado es un ESP32 clásico: elige su placa en la pestaña Código", "", TimeSpan.Zero, false));
+            return Done(new FirmwareBuild(false, null, $"{micro.Reference} se compila para «{fqbn}», que no se emula (ESP32 clásico, Uno o Nano): elige su placa en la pestaña Código", "", TimeSpan.Zero, false));
+        if (ArduinoCli.IsAvr(fqbn) != McuFamily.IsAvr(board))
+            return Done(new FirmwareBuild(false, null, $"{micro.Reference} es {board.Name} y su programa se compila para «{fqbn}»: elige la placa de la pieza en la pestaña Código", "", TimeSpan.Zero, false));
         // Una imagen ya compilada de ese sketch tal como está vale sin arduino-cli.
         var builder = CliTool() ?? new ArduinoCli("", BuildCache);
         if (optimizeForDebug) builder = builder.ForDebug();
