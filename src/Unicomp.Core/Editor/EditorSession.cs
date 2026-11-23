@@ -1273,8 +1273,12 @@ public sealed partial class EditorSession
     {
         CloseLiveInteraction(commit: true);
         _ = Views.Schematic;
-        Views.Assembly.GuidePath = GuidePath;
-        Views.Assembly.GuideStep = GuideStep;
+        // Sin la guía cargada (su archivo no estaba al abrir), se guarda la del montaje tal cual: no se pierde la guía ni las anclas de sus pasos.
+        if (Guide is not null)
+        {
+            Views.Assembly.GuidePath = GuidePath;
+            Views.Assembly.GuideStep = GuideStep;
+        }
         var extra = new Dictionary<string, byte[]>(Part.CacheEntries(), StringComparer.Ordinal);
         foreach (var (name, data) in Code.Entries) extra[name] = data;
         return UnicompFile.Prepare(Views.Assembly, thumbnailPng, extra);
