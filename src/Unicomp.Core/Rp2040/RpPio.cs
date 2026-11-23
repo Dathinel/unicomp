@@ -133,10 +133,10 @@ public sealed class RpPio : RpPeripheral
             case 0x128: return Intr();
             case 0x12C: return _inte[0];
             case 0x130: return _intf[0];
-            case 0x134: return (Intr() | _intf[0]) & _inte[0];
+            case 0x134: return (Intr() & _inte[0]) | _intf[0];
             case 0x138: return _inte[1];
             case 0x13C: return _intf[1];
-            case 0x140: return (Intr() | _intf[1]) & _inte[1];
+            case 0x140: return (Intr() & _inte[1]) | _intf[1];
             default: return 0;
         }
     }
@@ -218,8 +218,8 @@ public sealed class RpPio : RpPeripheral
     private void Irqs()
     {
         uint intr = Intr();
-        Chip.SetIrq(Rp2040Chip.IrqPio0 + 2 * _index, ((intr | _intf[0]) & _inte[0]) != 0);
-        Chip.SetIrq(Rp2040Chip.IrqPio0 + 2 * _index + 1, ((intr | _intf[1]) & _inte[1]) != 0);
+        Chip.SetIrq(Rp2040Chip.IrqPio0 + 2 * _index, ((intr & _inte[0]) | _intf[0]) != 0);
+        Chip.SetIrq(Rp2040Chip.IrqPio0 + 2 * _index + 1, ((intr & _inte[1]) | _intf[1]) != 0);
     }
 
     // ── Una máquina de estado ───────────────────────────────────────────────────────────────────────────────────────────
@@ -270,6 +270,7 @@ public sealed class RpPio : RpPeripheral
             _tx.Clear();
             _rx.Clear();
             (_x, _y, _isr, _osr, _isrCount, _osrCount, _delay, _exec, _enabled, _waitingFor, _skip) = (0, 0, 0, 0, 0, 32, 0, null, false, 0, null);
+            _pushPending = false;
             (ClkDiv, ExecCtrl, ShiftCtrl, PinCtrl, Pc) = (0x10000, 0x1F000, 0xC0000, 0x14000000, 0);
         }
 
@@ -345,7 +346,7 @@ public sealed class RpPio : RpPeripheral
         {
             Materialize();
             _batch = null;
-            (_isr, _isrCount, _osrCount, _delay, _waitingFor, _exec) = (0, 0, 32, 0, 0, null);
+            (_isr, _isrCount, _osrCount, _delay, _waitingFor, _exec, _pushPending) = (0, 0, 32, 0, 0, null, false);
             if (_enabled) Schedule(0);
         }
 
@@ -360,7 +361,7 @@ public sealed class RpPio : RpPeripheral
         /// <summary>Algo que esperaba la máquina parada pudo cambiar: mira en su próximo tic.</summary>
         public void Poke(int reason)
         {
-            if ((_waitingFor & reason) == 0 || !_enabled || _tick.Armed) return;
+            if ((_waitingFor & reason) == 0 || (!_enabled && _exec is null) || _tick.Armed) return;
             Schedule(0);
         }
 
@@ -414,7 +415,7 @@ public sealed class RpPio : RpPeripheral
             }
             else op = _pio._mem[Pc];
             _pio.Steps++;
-            int ticks = Execute(op, forced);
+            long ticks = Execute(op, forced);
             if (ticks < 0)
             {
                 if (forced) _exec = op;
@@ -549,6 +550,8 @@ public sealed class RpPio : RpPeripheral
         private int Stall(int reason)
         {
             // FDEBUG (§3.7): TXSTALL al pararse por la FIFO TX vacía, RXSTALL por la RX llena.
+            // El side-set sale al pararse, una vez (al repetir ya está puesto).
+            if (!_retrying) SideSet(_currentOp);
             if (reason == WakeTx) _pio._fdebug |= 1u << (24 + Number);
             else if (reason == WakeRx) _pio._fdebug |= 1u << Number;
             _waitingFor = reason;
@@ -559,16 +562,16 @@ public sealed class RpPio : RpPeripheral
         private ushort _currentOp;
         private ushort? _stalledOp;
 
-        private int Execute(ushort op, bool forced)
+        private long Execute(ushort op, bool forced)
         {
             _currentOp = op;
             bool retry = _stalledOp == op && _waitingFor != 0;
+            _retrying = retry;
             _waitingFor = 0;
             _stalledOp = null;
-            if (!retry) SideSet(op);
             int delay = Delay(op);
             int pcBefore = Pc;
-            bool jumped = false;
+            bool jumped = false, execNext = false;
             switch (op >> 13)
             {
                 case 0: // JMP
@@ -593,10 +596,11 @@ public sealed class RpPio : RpPeripheral
                         if (!forced && target == pcBefore && cond is 2 or 4 && after != 0)
                         {
                             ulong perLoop = 1 + (ulong)delay, loops = (ulong)after + 1;
+                            if (!retry) SideSet(op);
                             _skip = (_tickIndex, (uint)loops, cond == 2, perLoop);
                             if (cond == 2) _x = 0; else _y = 0;
                             Pc = target;
-                            return (int)Math.Min(int.MaxValue, perLoop * loops);
+                            return (long)(perLoop * loops);
                         }
                         Pc = target;
                         jumped = true;
@@ -642,6 +646,13 @@ public sealed class RpPio : RpPeripheral
                     int n = op & 0x1F;
                     if (n == 0) n = 32;
                     bool autopush = (ShiftCtrl & 1u << 16) != 0;
+                    if (retry && _pushPending)
+                    {
+                        if (_rx.Count >= RxDepth) return Stall(WakeRx);
+                        _pushPending = false;
+                        Push();
+                        break;
+                    }
                     if (autopush && _isrCount >= PushThreshold)
                     {
                         if (_rx.Count >= RxDepth) return Stall(WakeRx);
@@ -661,7 +672,16 @@ public sealed class RpPio : RpPeripheral
                     if ((ShiftCtrl & 1u << 18) != 0) _isr = n == 32 ? data : (_isr >> n) | (data << (32 - n));
                     else _isr = n == 32 ? data : (_isr << n) | data;
                     _isrCount = Math.Min(32, _isrCount + n);
-                    if (autopush && _isrCount >= PushThreshold && _rx.Count < RxDepth) Push();
+                    // Autopush con la RX llena: la instrucción espera sitio (§3.5.4.1), con el ISR ya desplazado.
+                    if (autopush && _isrCount >= PushThreshold)
+                    {
+                        if (_rx.Count >= RxDepth)
+                        {
+                            _pushPending = true;
+                            return Stall(WakeRx);
+                        }
+                        Push();
+                    }
                     break;
                 }
                 case 3: // OUT
@@ -694,7 +714,7 @@ public sealed class RpPio : RpPeripheral
                         case 4: _pio.WriteOe(Number, (int)(PinCtrl & 0x1F), (int)(PinCtrl >> 20 & 0x3F), data); break;
                         case 5: Pc = (int)(data & 31); jumped = true; break;
                         case 6: _isr = data; _isrCount = n; break;
-                        case 7: _exec = (ushort)data; break;
+                        case 7: _exec = (ushort)data; execNext = true; break;
                     }
                     if (autopull && _osrCount >= PullThreshold && _tx.Count > 0) Pull();
                     break;
@@ -716,7 +736,8 @@ public sealed class RpPio : RpPeripheral
                     }
                     else
                     {
-                        if (ifFlag && _osrCount < PullThreshold) break;
+                        bool autopull = (ShiftCtrl & 1u << 17) != 0;
+                        if ((ifFlag || autopull) && _osrCount < PullThreshold) break;
                         if (_tx.Count == 0)
                         {
                             if (block) return Stall(WakeTx);
@@ -750,7 +771,7 @@ public sealed class RpPio : RpPeripheral
                         case 0: _pio.WriteOut(Number, (int)(PinCtrl & 0x1F), (int)(PinCtrl >> 20 & 0x3F), src); break;
                         case 1: _x = src; break;
                         case 2: _y = src; break;
-                        case 4: _exec = (ushort)src; break;
+                        case 4: _exec = (ushort)src; execNext = true; break;
                         case 5: Pc = (int)(src & 31); jumped = true; break;
                         case 6: (_isr, _isrCount) = (src, 0); break;
                         case 7: (_osr, _osrCount) = (src, 0); break;
@@ -792,11 +813,16 @@ public sealed class RpPio : RpPeripheral
                     break;
                 }
             }
+            // El side-set, después: en el mismo pin gana a lo que escribió la instrucción (§3.5.6).
+            if (!retry) SideSet(op);
             // Una instrucción forzada no avanza el PC (salvo que salte).
             if (!jumped && !forced) Advance();
             _delay = 0;
-            return 1 + delay;
+            // MOV EXEC y OUT EXEC no esperan su retardo: la instrucción inyectada va en el ciclo siguiente (§3.4.5.2).
+            return 1 + (execNext ? 0 : delay);
         }
+
+        private bool _retrying, _pushPending;
 
         private int IrqIndex(int index) => (index & 0x10) != 0 ? (index & 4) | ((index + Number) & 3) : index & 7;
 

@@ -73,7 +73,7 @@ public sealed class RpPwm : RpPeripheral
     {
         ulong pos = Position(s);
         if ((s.Csr & 2) == 0) return (uint)pos;
-        return pos <= s.Top ? (uint)pos : (uint)(Period(s) - pos);
+        return pos <= s.Top ? (uint)pos : (uint)(Period(s) - 1 - pos);
     }
 
     /// <summary>Vueltas del contador desde que se encendió el chip (las de antes de cada cambio, más las de ahora).</summary>
@@ -153,7 +153,7 @@ public sealed class RpPwm : RpPeripheral
             0xA4 => Intr(),
             0xA8 => _inte,
             0xAC => _intf,
-            0xB0 => (Intr() | _intf) & _inte,
+            0xB0 => (Intr() & _inte) | _intf,
             _ => 0,
         };
     }
@@ -298,5 +298,5 @@ public sealed class RpPwm : RpPeripheral
         }
     }
 
-    private void Irq() => Chip.SetIrq(Rp2040Chip.IrqPwmWrap, ((Intr() | _intf) & _inte) != 0);
+    private void Irq() => Chip.SetIrq(Rp2040Chip.IrqPwmWrap, ((Intr() & _inte) | _intf) != 0);
 }

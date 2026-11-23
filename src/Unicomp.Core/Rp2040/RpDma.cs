@@ -55,10 +55,10 @@ public sealed class RpDma : RpPeripheral
             0x400 => _intr,
             0x404 => _inte[0],
             0x408 => _intf[0],
-            0x40C => (_intr | _intf[0]) & _inte[0],
+            0x40C => (_intr & _inte[0]) | _intf[0],
             0x414 => _inte[1],
             0x418 => _intf[1],
-            0x41C => (_intr | _intf[1]) & _inte[1],
+            0x41C => (_intr & _inte[1]) | _intf[1],
             >= 0x420 and <= 0x42C => _timer[(offset - 0x420) / 4],
             0x434 => _sniffCtrl,
             0x438 => _sniffData,
@@ -92,8 +92,14 @@ public sealed class RpDma : RpPeripheral
                     break;
                 }
             }
-            // Un disparo con valor nulo en el registro que dispara es el «null trigger»: no arranca nada.
+            // Un disparo con valor nulo en el registro que dispara es el «null trigger»: no arranca nada; con IRQ_QUIET, es el que levanta
+            // la interrupción del fin de la cadena (§2.5.2.3).
             if (trigger && value != 0) Trigger(n);
+            else if (trigger && (c.Ctrl & 1u << 21) != 0)
+            {
+                _intr |= 1u << n;
+                Irqs();
+            }
             return;
         }
         switch (offset)
@@ -137,7 +143,8 @@ public sealed class RpDma : RpPeripheral
     private void Trigger(int n)
     {
         var c = _ch[n];
-        if ((c.Ctrl & 1) == 0) return;
+        // Un disparo a un canal ocupado no hace nada (§2.5.2).
+        if ((c.Ctrl & 1) == 0 || c.Busy) return;
         c.Count = c.Reload;
         c.Busy = c.Count > 0;
         if (!c.Busy)
@@ -200,7 +207,7 @@ public sealed class RpDma : RpPeripheral
         34 => Chip.I2cs[1].TxReady,
         35 => Chip.I2cs[1].RxReady,
         >= 24 and <= 31 => Chip.Pwm.WrapReady(sel - 24),
-        36 => Chip.Adc.FifoReady,
+        36 => Chip.Adc.DmaReady,
         0x3F => true,
         >= 0x3B and <= 0x3E => TimerAvailable(sel - 0x3B) > 0,
         _ => false,
@@ -293,7 +300,8 @@ public sealed class RpDma : RpPeripheral
 
     private void Irqs()
     {
-        Chip.SetIrq(Rp2040Chip.IrqDma0, ((_intr | _intf[0]) & _inte[0]) != 0);
-        Chip.SetIrq(Rp2040Chip.IrqDma0 + 1, ((_intr | _intf[1]) & _inte[1]) != 0);
+        // INTS: primero la máscara y después el forzado («after masking & forcing»).
+        Chip.SetIrq(Rp2040Chip.IrqDma0, ((_intr & _inte[0]) | _intf[0]) != 0);
+        Chip.SetIrq(Rp2040Chip.IrqDma0 + 1, ((_intr & _inte[1]) | _intf[1]) != 0);
     }
 }

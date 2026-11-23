@@ -198,7 +198,7 @@ public sealed class RpGpio : RpPeripheral
         for (int core = 0; core < 2; core++)
         {
             bool any = false;
-            for (int r = 0; r < 4 && !any; r++) any = ((Raw(r) | _intf[core, r]) & _inte[core, r]) != 0;
+            for (int r = 0; r < 4 && !any; r++) any = ((Raw(r) & _inte[core, r]) | _intf[core, r]) != 0;
             Chip.SetIrq(core, Rp2040Chip.IrqIoBank0, any);
         }
     }
@@ -211,10 +211,10 @@ public sealed class RpGpio : RpPeripheral
             >= 0xF0 and <= 0xFC => Raw((int)(offset - 0xF0) / 4),
             >= 0x100 and <= 0x10C => _inte[0, (offset - 0x100) / 4],
             >= 0x110 and <= 0x11C => _intf[0, (offset - 0x110) / 4],
-            >= 0x120 and <= 0x12C => (Raw((int)(offset - 0x120) / 4) | _intf[0, (offset - 0x120) / 4]) & _inte[0, (offset - 0x120) / 4],
+            >= 0x120 and <= 0x12C => (Raw((int)(offset - 0x120) / 4) & _inte[0, (offset - 0x120) / 4]) | _intf[0, (offset - 0x120) / 4],
             >= 0x130 and <= 0x13C => _inte[1, (offset - 0x130) / 4],
             >= 0x140 and <= 0x14C => _intf[1, (offset - 0x140) / 4],
-            >= 0x150 and <= 0x15C => (Raw((int)(offset - 0x150) / 4) | _intf[1, (offset - 0x150) / 4]) & _inte[1, (offset - 0x150) / 4],
+            >= 0x150 and <= 0x15C => (Raw((int)(offset - 0x150) / 4) & _inte[1, (offset - 0x150) / 4]) | _intf[1, (offset - 0x150) / 4],
             >= 0x160 and <= 0x18C => _dormant[(offset - 0x160) / 4],
             _ => 0,
         };

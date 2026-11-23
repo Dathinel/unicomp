@@ -679,10 +679,10 @@ public sealed partial class Rp2040Chip : IArmBus
     {
         if (Faults(a)) return 0;
         if (a >= 0xE0000000) return (byte)(_cores[0].DebugRead32(a & ~3u) >> (int)(8 * (a & 3)));
-        if (a >> 24 == 0x18) return (byte)(Ssi.Peek(a & 0xFFF) >> (int)(8 * (a & 3)));
+        if (a >> 24 == 0x18) return (byte)(Ssi.Peek(a & 0xFFC) >> (int)(8 * (a & 3)));
         if (a >> 24 is 0x40 or 0x50 or 0xD0 && (a & 0xFFFFF000) != 0x50100000)
         {
-            uint w = a >> 24 == 0xD0 ? Sio.Peek(a & 0xFFF) : (a >> 24 == 0x40 ? _apb[(a >> 14) & 0x1F] : Ahb(a, out _))?.Peek(a & 0xFFF) ?? 0;
+            uint w = a >> 24 == 0xD0 ? Sio.Peek(a & 0xFFC) : (a >> 24 == 0x40 ? _apb[(a >> 14) & 0x1F] : Ahb(a, out _))?.Peek(a & 0xFFC) ?? 0;
             return (byte)(w >> (int)(8 * (a & 3)));
         }
         return Read8(_cores[0], a);

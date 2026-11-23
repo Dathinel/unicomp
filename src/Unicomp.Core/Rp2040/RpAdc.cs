@@ -18,6 +18,9 @@ public sealed class RpAdc : RpPeripheral
 
     public bool FifoReady => _fifo.Count > 0;
 
+    /// <summary>DREQ del DMA: FCS.DREQ_EN y la FIFO en su umbral (§4.9.2.5).</summary>
+    public bool DmaReady => (_fcs & 8) != 0 && Level();
+
     public override void Reset()
     {
         _done.Cancel();
@@ -108,7 +111,7 @@ public sealed class RpAdc : RpPeripheral
             case 0x14: return Level() ? 1u : 0;
             case 0x18: return _inte;
             case 0x1C: return _intf;
-            case 0x20: return ((Level() ? 1u : 0) | _intf) & _inte;
+            case 0x20: return ((Level() ? 1u : 0) & _inte) | _intf;
             default: return 0;
         }
     }
@@ -143,5 +146,5 @@ public sealed class RpAdc : RpPeripheral
         }
     }
 
-    private void Irq() => Chip.SetIrq(Rp2040Chip.IrqAdcFifo, (((Level() ? 1u : 0) | _intf) & _inte) != 0);
+    private void Irq() => Chip.SetIrq(Rp2040Chip.IrqAdcFifo, (((Level() ? 1u : 0) & _inte) | _intf) != 0);
 }
