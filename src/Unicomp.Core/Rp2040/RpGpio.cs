@@ -167,12 +167,28 @@ public sealed class RpGpio : RpPeripheral
         Chip.Pios[0].InputsChanged();
         Chip.Pios[1].InputsChanged();
         Chip.Pwm.InputsChanged(changed);
+        DormantWake();
         Chip.Uarts[0].InputsChanged(changed);
         Chip.Uarts[1].InputsChanged(changed);
         Irqs();
     }
 
     /// <summary>INTR con los bits de nivel de ahora (los de flanco quedan hasta que se borran).</summary>
+    /// <summary>DORMANT_WAKE_INTS: los sucesos de INTR con su máscara de DORMANT_WAKE_INTE, y los forzados.</summary>
+    private uint DormantInts(int reg) => (Raw(reg) & _dormant[reg]) | _dormant[4 + reg];
+
+    /// <summary>Un suceso que despierta de DORMANT.</summary>
+    private void DormantWake()
+    {
+        if (!Chip.Dormant) return;
+        for (int r = 0; r < 4; r++)
+            if (DormantInts(r) != 0)
+            {
+                Chip.WakeFromDormant();
+                return;
+            }
+    }
+
     private uint Raw(int reg)
     {
         uint v = _intr[reg];
@@ -217,7 +233,8 @@ public sealed class RpGpio : RpPeripheral
             >= 0x130 and <= 0x13C => _inte[1, (offset - 0x130) / 4],
             >= 0x140 and <= 0x14C => _intf[1, (offset - 0x140) / 4],
             >= 0x150 and <= 0x15C => (Raw((int)(offset - 0x150) / 4) & _inte[1, (offset - 0x150) / 4]) | _intf[1, (offset - 0x150) / 4],
-            >= 0x160 and <= 0x18C => _dormant[(offset - 0x160) / 4],
+            >= 0x160 and <= 0x17C => _dormant[(offset - 0x160) / 4],
+            >= 0x180 and <= 0x18C => DormantInts((int)(offset - 0x180) / 4),
             _ => 0,
         };
     }
@@ -246,7 +263,10 @@ public sealed class RpGpio : RpPeripheral
             case >= 0x110 and <= 0x11C: _intf[0, (offset - 0x110) / 4] = Merge(_intf[0, (offset - 0x110) / 4], value, mask); break;
             case >= 0x130 and <= 0x13C: _inte[1, (offset - 0x130) / 4] = Merge(_inte[1, (offset - 0x130) / 4], value, mask); break;
             case >= 0x140 and <= 0x14C: _intf[1, (offset - 0x140) / 4] = Merge(_intf[1, (offset - 0x140) / 4], value, mask); break;
-            case >= 0x160 and <= 0x18C: _dormant[(offset - 0x160) / 4] = Merge(_dormant[(offset - 0x160) / 4], value, mask); break;
+            case >= 0x160 and <= 0x17C:
+                _dormant[(offset - 0x160) / 4] = Merge(_dormant[(offset - 0x160) / 4], value, mask);
+                DormantWake();
+                break;
             default: return;
         }
         Irqs();

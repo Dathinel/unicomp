@@ -94,7 +94,7 @@ public sealed partial class Rp2040Chip : IArmBus
         Map(6, IoQspi);
         Map(7, Pads);
         Map(8, PadsQspi = new RpScratch(this, 0x40020000, 0x18));
-        Map(9, new RpXosc(this));
+        Map(9, _xosc = new RpXosc(this));
         Map(10, Clocks.PllSys);
         Map(11, Clocks.PllUsb);
         Map(12, BusCtrl = new RpScratch(this, 0x40030000, 0x28));
@@ -109,7 +109,7 @@ public sealed partial class Rp2040Chip : IArmBus
         Map(21, Timer);
         Map(22, Watchdog);
         Map(23, Rtc = new RpRtc(this));
-        Map(24, new RpRosc(this));
+        Map(24, _rosc = new RpRosc(this));
         Map(25, Vreg = new RpVreg(this));
         Map(27, Tbman = new RpScratch(this, 0x4006C000, 0x4, 0x5));
     }
@@ -179,6 +179,9 @@ public sealed partial class Rp2040Chip : IArmBus
     public RpVreg Vreg { get; }
 
     public RpRtc Rtc { get; }
+
+    private readonly RpXosc _xosc;
+    private readonly RpRosc _rosc;
 
     public RpSysCfg SysCfg { get; }
 
@@ -302,7 +305,34 @@ public sealed partial class Rp2040Chip : IArmBus
     /// <summary>El núcleo que paró el depurador en la última corrida (null si no paró).</summary>
     public CortexM0? Stopped { get; set; }
 
-    private static bool Runnable(CortexM0 c) => !c.Off && !c.Locked && !c.Sleeping;
+    private bool Runnable(CortexM0 c) => !Dormant && !c.Off && !c.Locked && !c.Sleeping;
+
+    /// <summary>
+    /// DORMANT (§2.11.5): «coma» en XOSC.DORMANT o ROSC.DORMANT para el oscilador y con él todo lo que va a su reloj: los núcleos no
+    /// ejecutan y el temporizador no cuenta. Lo despierta un suceso de DORMANT_WAKE en un pin (o la alarma del RTC con reloj externo).
+    /// </summary>
+    public bool Dormant { get; private set; }
+
+    public const uint DormantComa = 0x636F6D61, DormantWake = 0x77616B65;
+
+    internal void EnterDormant()
+    {
+        if (Dormant) return;
+        Dormant = true;
+        Timer.Freeze(true);
+        // El núcleo que escribió acaba su instrucción y no sigue.
+        foreach (var c in _cores) c.RunLimit = Math.Min(c.RunLimit, c.Cycle);
+    }
+
+    internal void WakeFromDormant()
+    {
+        if (!Dormant) return;
+        Dormant = false;
+        Timer.Freeze(false);
+        _xosc.Woke();
+        _rosc.Woke();
+        foreach (var c in _cores) Woke(c);
+    }
 
     private readonly bool[] _lockNoticed = new bool[2];
 

@@ -461,6 +461,7 @@ public class RpScratch(Rp2040Chip chip, uint baseAddress, params uint[] resetVal
     public override void Write(uint offset, uint value, uint mask)
     {
         if (offset / 4 < _regs.Length) _regs[offset / 4] = Merge(_regs[offset / 4], value, mask);
+        if (offset == 0x0C && _regs[3] == Rp2040Chip.DormantComa) Chip.EnterDormant();
     }
 }
 
@@ -470,11 +471,14 @@ public sealed class RpSysCfg(Rp2040Chip chip) : RpScratch(chip, 0x40004000, 0, 0
 /// <summary>El XOSC (§2.16): ENABLE = 0xFAB lo enciende y STATUS.STABLE sube en el acto (el cristal de 12 MHz de la placa).</summary>
 public sealed class RpXosc(Rp2040Chip chip) : RpPeripheral(chip)
 {
-    private uint _ctrl, _startup = 0xC4, _dormant;
+    private uint _ctrl, _startup = 0xC4, _dormant = Rp2040Chip.DormantWake;
+
+    /// <summary>Al despertar de DORMANT el registro vuelve a «wake».</summary>
+    internal void Woke() => _dormant = Rp2040Chip.DormantWake;
 
     public override void Reset()
     {
-        (_ctrl, _startup, _dormant) = (0, 0xC4, 0);
+        (_ctrl, _startup, _dormant) = (0, 0xC4, Rp2040Chip.DormantWake);
         Chip.Clocks.XoscOn = false;
         Chip.Clocks.Changed();
     }
@@ -501,7 +505,7 @@ public sealed class RpXosc(Rp2040Chip chip) : RpPeripheral(chip)
                 break;
             case 0x8:
                 _dormant = Merge(_dormant, value, mask);
-                Chip.Notice("El programa pone el XOSC en reposo profundo (DORMANT): no está emulado y sigue corriendo");
+                if (_dormant == Rp2040Chip.DormantComa) Chip.EnterDormant();
                 break;
             case 0xC: _startup = Merge(_startup, value, mask); break;
         }
@@ -518,8 +522,12 @@ public sealed class RpRosc(Rp2040Chip chip) : RpPeripheral(chip)
     {
         Array.Clear(_regs);
         _regs[0] = 0xFABAA0;
+        _regs[3] = Rp2040Chip.DormantWake;
         _lfsr = 0xACE1u;
     }
+
+    /// <summary>Al despertar de DORMANT el registro vuelve a «wake».</summary>
+    internal void Woke() => _regs[3] = Rp2040Chip.DormantWake;
 
     public override uint Read(uint offset)
     {
@@ -617,6 +625,7 @@ public sealed class RpRtc(Rp2040Chip chip) : RpPeripheral(chip)
     private void Update()
     {
         Chip.SetIrq(Rp2040Chip.IrqRtc, ((Intr & _inte) | _intf) != 0);
+        if (Intr != 0 && Chip.Dormant) Chip.WakeFromDormant();
         if ((_irq0 & 1u << 28) == 0 || !Running)
         {
             _second?.Cancel();

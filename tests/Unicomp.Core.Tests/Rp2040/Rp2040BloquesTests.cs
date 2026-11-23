@@ -41,6 +41,29 @@ public sealed class Rp2040BloquesTests
         Assert.Equal(0u, chip.Core0.IrqLevels >> Rp2040Chip.IrqRtc & 1);
     }
 
+    /// <summary>
+    /// DORMANT (§2.11.5): escribir «coma» en XOSC.DORMANT para los núcleos y el reloj (el temporizador no cuenta) hasta un suceso de
+    /// DORMANT_WAKE_INTE en un pin; al despertar el registro dice «wake» y el programa sigue tras el store.
+    /// </summary>
+    [Fact]
+    public void DORMANT_para_hasta_el_flanco_del_pin_que_despierta()
+    {
+        // ldr r0,=XOSC_DORMANT; ldr r1,="coma"; str r1,[r0]; movs r5,#1; b .
+        var (chip, _) = Rp2040CpuTests.Program([0x4802, 0x4903, 0x6001, 0x2501, 0xE7FE, 0x0000, 0x4008, 0x4002, 0x6D61, 0x636F]);
+        W(chip.Gpio, 0x160, 1u << (4 * 5 + 3));        // GP5, flanco de subida
+        chip.RunUntil(chip.NowPs + 100 * Us);
+        Assert.Equal(0u, chip.Core0[5]);
+        uint t0 = chip.Timer.Read(0x28);
+        chip.RunUntil(chip.NowPs + 5 * Ms);
+        Assert.Equal(t0, chip.Timer.Read(0x28));
+        Assert.Equal(0u, chip.Core0[5]);
+        chip.Gpio.Input(5, true);
+        chip.RunUntil(chip.NowPs + 100 * Us);
+        Assert.Equal(1u, chip.Core0[5]);
+        Assert.Equal(0x77616B65u, chip.Read32(chip.Core0, 0x40024008));
+        Assert.InRange(chip.Timer.Read(0x28) - t0, 1u, 200u);
+    }
+
     private static RpUart Uart0(Rp2040Chip chip)
     {
         W(chip.Clocks, 0x48, 1u << 11);                // CLK_PERI de clk_sys
