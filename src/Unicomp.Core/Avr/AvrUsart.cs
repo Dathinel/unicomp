@@ -141,8 +141,8 @@ public sealed class AvrUsart : AvrPeripheral
 
     private void Pins()
     {
-        // La señal de la UART n de la frontera (U0, U1 y U2 del ESP32); la cuarta del 2560 no tiene.
-        int signal = _s.Index switch { 0 => Signal, 1 => 17, 2 => 198, _ => Cosim.PinState.SimpleGpio };
+        // La señal de la UART n de la frontera (U0, U1 y U2 del ESP32; 255 para la cuarta del 2560).
+        int signal = _s.Index switch { 0 => Signal, 1 => 17, 2 => 198, _ => 255 };
         _pins.SetOverride(_s.TxGpio, (_b & 0x08) != 0 ? new PinOverride(true, true, Signal: signal) : null);
         _pins.SetOverride(_s.RxGpio, (_b & 0x10) != 0 ? new PinOverride(false, null, Signal: signal) : null);
     }

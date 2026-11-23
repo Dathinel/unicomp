@@ -32,8 +32,9 @@ public sealed class CircuitMcuPort : IMcuPort
     private Dictionary<int, (List<ITimedSwitch> Devices, bool Capacitive)>? _timed;
     private readonly Dictionary<int, (double Seconds, int Age)> _deviceSwitch = [];
     // Las tres UART (U0, U1, U2): su señal en el GPIO matrix y el GPIO de su TX y de su RX según los PIN_STATE del micro.
-    private static readonly int[] UartSignals = [14, 17, 198];
-    private readonly int[] _uartTx = [-1, -1, -1], _uartRx = [-1, -1, -1];
+    // La cuarta es la USART3 de la Mega 2560 (255: una señal que el ESP32 no usa).
+    private static readonly int[] UartSignals = [14, 17, 198, 255];
+    private readonly int[] _uartTx = [-1, -1, -1, -1], _uartRx = [-1, -1, -1, -1];
     private readonly List<(int Uart, byte[] Bytes)> _serialIn = [];
     private bool _primed, _busCalls;
     private readonly string? _mac;
@@ -80,28 +81,32 @@ public sealed class CircuitMcuPort : IMcuPort
         foreach (var d in _devices.Entries)
             foreach (var p in d.Model.Info.Pins.Where(p => p.Role is Devices.DevicePinRole.OneWire or Devices.DevicePinRole.SpiCs))
                 for (int i = 0; i < pins.Gpios.Count; i++)
-                    // shortcut: las máscaras son de 64 bits; un 1-Wire o un CS en A10–A15 de la Mega (64–69) no va por llamadas.
-                    if (pins.Nodes[3 + i] == d.Node(p) && pins.Nodes[3 + i] != 0 && pins.Gpios[i] < 64)
+                    if (pins.Nodes[3 + i] == d.Node(p) && pins.Nodes[3 + i] != 0 && pins.Gpios[i] < 128)
                     {
-                        if (p.Role == Devices.DevicePinRole.OneWire) OneWireMask |= 1ul << pins.Gpios[i];
-                        else SpiCsMask |= 1ul << pins.Gpios[i];
+                        if (p.Role == Devices.DevicePinRole.OneWire) OneWirePins |= UInt128.One << pins.Gpios[i];
+                        else SpiCsPins |= UInt128.One << pins.Gpios[i];
                     }
         _devices.UartSent += (node, _, bytes) =>
         {
-            for (int u = 0; u < 3; u++)
+            for (int u = 0; u < UartSignals.Length; u++)
                 if (GpioNode(_uartRx[u]) is int rxNode and > 0 && rxNode == node) _serialIn.Add((u, bytes));
         };
     }
 
-    public ulong OneWireMask { get; }
+    /// <summary>Los de abajo de <see cref="OneWirePins"/> (el ESP32 no pasa del 39).</summary>
+    public ulong OneWireMask => (ulong)OneWirePins;
 
-    public ulong SpiCsMask { get; }
+    public UInt128 OneWirePins { get; }
+
+    public ulong SpiCsMask => (ulong)SpiCsPins;
+
+    public UInt128 SpiCsPins { get; }
 
     public void UseBusCalls()
     {
         _busCalls = true;
         for (int g = 0; g < Pins; g++)
-            if (g < 64 && (((OneWireMask | SpiCsMask) >> g) & 1) != 0) _devices.SetSync(GpioNode(g));
+            if (g < 128 && (((OneWirePins | SpiCsPins) >> g) & UInt128.One) != 0) _devices.SetSync(GpioNode(g));
     }
 
     /// <summary>Layout 1.3: el Wi-Fi del micro entra en el concentrador del montaje con la MAC de su eFuse.</summary>
@@ -197,7 +202,7 @@ public sealed class CircuitMcuPort : IMcuPort
         var before = _pins.State(i);
         _pins.SetState(i, state);
         int uart = Array.IndexOf(UartSignals, state.Signal);
-        for (int u = 0; u < 3; u++)
+        for (int u = 0; u < UartSignals.Length; u++)
         {
             if (_uartTx[u] == g) _uartTx[u] = -1;
             if (_uartRx[u] == g) _uartRx[u] = -1;
@@ -230,7 +235,7 @@ public sealed class CircuitMcuPort : IMcuPort
         var copy = bytes.ToArray();
         Serial?.Invoke(worldNs, uart, baud, copy);
         // Lo que sale por el TX de una UART lo reciben los RX de los dispositivos de esa red (la UART0 va además al monitor serie).
-        if (uart is >= 0 and < 3) _devices.DeliverUart(GpioNode(_uartTx[uart]), worldNs * 1e-9, copy);
+        if (uart >= 0 && uart < UartSignals.Length) _devices.DeliverUart(GpioNode(_uartTx[uart]), worldNs * 1e-9, copy);
     }
 
     public void Reset(ulong worldNs, int reason) { }
@@ -344,7 +349,7 @@ public sealed class CircuitMcuPort : IMcuPort
 
     /// <summary>Con el 1-Wire por llamadas su red ya no pide modo fino: el módulo contesta en el instante exacto.</summary>
     public double? SlackMicros(int gpio) =>
-        _busCalls && gpio is >= 0 and < 64 && ((OneWireMask >> gpio) & 1) != 0 ? null : Slack.TryGetValue(gpio, out double h) ? h : null;
+        _busCalls && gpio is >= 0 and < 128 && ((OneWirePins >> gpio) & UInt128.One) != 0 ? null : Slack.TryGetValue(gpio, out double h) ? h : null;
 
     public (uint Status, uint Value) ServeCall(ulong worldNs, uint kind, uint a, uint b) => kind switch
     {

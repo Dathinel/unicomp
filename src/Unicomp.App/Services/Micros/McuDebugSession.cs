@@ -159,11 +159,11 @@ public sealed partial class McuDebugSession : IDisposable
 
     private bool PushPins()
     {
-        ulong fall = 0, rise = 0;
+        UInt128 fall = 0, rise = 0;
         foreach (var p in _pins)
         {
-            if (p.Fall) fall |= 1ul << p.Gpio;
-            if (p.Rise) rise |= 1ul << p.Gpio;
+            if (p.Fall) fall |= UInt128.One << p.Gpio;
+            if (p.Rise) rise |= UInt128.One << p.Gpio;
         }
         return Live.SetPinBreaks(Reference, fall, rise);
     }
