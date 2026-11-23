@@ -139,10 +139,20 @@ internal sealed partial class MainWindow
         if (!await code.CompileAsync(load: true) || _microBench!.LastBuild is not { Ok: true })
             throw new InvalidDataException($"Autoprueba (RP2040): la Pico no arrancó con MicroPython: {_microBench!.Status}");
         var live = session.Live;
+        // Cargar deja corriendo main.py tras el reinicio en blando, y un Ctrl+C que llega mientras reinicia se pierde (vacía la
+        // entrada): se repite cada segundo hasta que salga un prompt nuevo, como mpremote. Con el equipo cargado el reinicio tarda más.
+        int before = live.Serial(pico).Length;
+        var resend = Stopwatch.StartNew();
         live.SendSerial(pico, [RawRepl.CtrlC]);
-        while (!live.Serial(pico).Contains(">>> ", StringComparison.Ordinal))
+        while (!live.Serial(pico)[before..].Contains(">>> ", StringComparison.Ordinal))
         {
             if (clock.Elapsed > TimeSpan.FromSeconds(120)) throw new InvalidDataException($"Autoprueba (RP2040): MicroPython sin REPL a los 120 s.\n{live.Serial(pico)}");
+            if (resend.Elapsed > TimeSpan.FromSeconds(1))
+            {
+                live.SendSerial(pico, [RawRepl.CtrlC]);
+                resend.Restart();
+            }
+
             await Task.Delay(50);
         }
         double toRepl = clock.Elapsed.TotalSeconds;
