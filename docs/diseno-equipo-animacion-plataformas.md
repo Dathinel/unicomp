@@ -693,7 +693,7 @@ Las pruebas de M3, B13, B14 y de los servos, pantallas y avisos usan el formato 
 - E2: entre dos versiones de la estación de Sensores con **7 cambios sembrados**, el comparador da **exactamente esas 7 líneas** (`CollabTests.Diff_between_two_versions_of_the_station_lists_exactly_the_seven_seeded_changes`) y 0 sin cambios; **la vista los colorea**: la autoprueba pinta en el exe la pieza cambiada en ámbar en el 3D y la enmarca en el esquema.
 - E1: comentar un pin de NTC1 lo ve en Montaje y Esquema, renombrarla lo sigue y borrarla deja el hilo **sin ancla con su texto** (`Comment_on_a_pin_shows_in_assembly_and_schematic_and_survives_deleting_the_part`); la autoprueba lo repite en el exe y pinta la chincheta en el 3D y en el esquema. El paso con ratón está escrito en `pruebas-a-mano.md` (E1-1 a E2-8) y **no se ha hecho**.
 - Autoprueba (línea `equipo`): lo anterior más dos versiones con los 3 cambios sembrados, devolver R1 como un paso de deshacer, restaurar una operación del CAD sin tocar otra, el candado que deja al segundo en solo lectura y el anexo con el hilo resuelto.
-- **Pruebas:** con `build\probar.ps1` tras unir `main` (aba6135, tercera tanda de F9) y la tercera revisión: **Core 3043 casos, 3042 superadas y 1 omitida a propósito; App 572, 571 y 1 omitida; 0 fallos.** De Core, 30 de `CollabTests`, 11 de `CollabReviewTests`, 12 de `CollabReviewTests2` y 4 de `CollabReviewTests3`. Autoprueba: `build\app.ps1 -Autoprueba` correcta (22-nov, exe AOT de 44,2 MB, con la `dist\biblioteca` de `main`, que ya trae las placas AVR); la línea `equipo` repinta la chincheta y el ámbar en el 3D y el esquema.
+- **Pruebas:** con `build\probar.ps1` tras unir `main` (244bcd6, F9 cuarta tanda y F10) y la cuarta revisión: **Core 3106 casos y App 577, App en verde (576 y 1 omitida); en Core cayó una sola, `CameraReviewTests.Hallazgo_5_con_el_grupo_de_hilos_saturado_el_servidor_responde`** (tardó 12 s con el grupo de hilos ocupado, con otra tanda corriendo a la vez), que pasa sola, y la suite de Core repetida entera dio 3105 y 1 omitida, 0 fallos. De Core, 30 de `CollabTests`, 11 + 12 + 4 + 4 de `CollabReviewTests` 1 a 4. **Autoprueba: no quedó en verde por F10, no por E1/E2.** Con la `dist\biblioteca` de `main` falta `Placa_Pico` (se copió la de `uc-f10`); después, dos corridas cayeron en la línea `rp2040`: tras la carga, el reinicio en blando arranca `main.py` y el REPL no vuelve a responder (salía «MPY: soft reboot · Hola desde MicroPython» y nada más, ni con Ctrl+C reintentado tres veces). La rama de F10 tiene después de `244bcd6` su segunda revisión (`0765562`, con «EP_ABORT del USB») que aún no está en `main`; su propia autoprueba pasa. No se trajo a E1 (es trabajo en curso de otra ronda). La línea `equipo` corre antes que `rp2040` y no falló; una tercera corrida cayó antes, en la captura de la ventana («Windows no dio la imagen de la ventana»), por el equipo bloqueado de madrugada.
 
 #### Revisión ucreve1 de E1 y E2 (Devin, 22-nov)
 
@@ -760,6 +760,27 @@ Las pruebas de N2c, N4 (el aviso), N6 (el teñido), N7 (en Mecánica), N9 y N13 
 | Baja | Comentar en el hilo de la interfaz podía congelarla ~5 s | Comentar, responder y resolver escriben en otro hilo con una copia del montaje | De ventana |
 | Baja | `Writable()` podía lanzar `UnauthorizedAccessException` | `ProjectLock.Read` da «desconocido» con un candado ilegible (sin permiso o dañado) | Un `abierto-por.json` con la lectura denegada por ACL |
 | Baja | El foco no se soltaba al cambiar de pestaña del panel derecho | Se suelta en cuanto el panel deja de verse | De ventana |
+
+#### Cuarta revisión ucreve1d (Devin, 23-nov, tras unir `main` con F9 cuarta tanda y F10)
+
+Antes de nada se comprobó `main` unida: con E1/E2 encima, `build\probar.ps1` (con -warnaserror) dio Core 3102 casos (3101 y 1 omitida) y App 576 (575 y 1 omitida), 0 fallos: la unión de F10 no rompía nada. Los 12 hallazgos (2 medios, 10 bajos) eran reales. Lo que se puede probar sin ventana lleva su prueba (`CollabReviewTests4` y `DocumentSessionTests`), vista fallar antes del arreglo.
+
+| # | Hallazgo | Arreglo | Prueba |
+|---|---|---|---|
+| Media | Guardar en carpeta esperaba hasta ~5 s al guardado de otra instancia en el hilo de la interfaz | `DocumentSession.SaveAsync` toma el montaje en la interfaz y comprime y escribe en otro hilo; lo editado durante la escritura sigue contando como cambio | `Saving_to_a_folder_that_another_instance_is_saving_waits_off_the_calling_thread` (App): con el cerrojo de la carpeta tomado, guardar vuelve sin terminar en vez de bloquear |
+| Media | «Guardar como» a la carpeta que otra instancia tiene abierta no se bloqueaba | `ProjectLock.HeldByOther` y `BlockedByLock` lo consultan para cualquier destino | `Save_as_onto_a_folder_another_instance_has_open_sees_its_holder` |
+| Baja | Doble clic en Comentar o Responder duplicaba | Un clic mientras se escribe no hace nada | De ventana |
+| Baja | Cerrar con un comentario en vuelo | Al cerrar se espera al comentario (hasta 6 s) y no se repinta una ventana cerrada | De ventana |
+| Baja | El borrador que volvía tras un fallo pisaba uno más nuevo | Solo vuelve si no se escribió otro | De ventana |
+| Baja | `ProjectLock.Read` con ACL denegada esperaba ~0,9 s | Se lee sin reintentos | `An_unreadable_lock_is_answered_at_once` (< 200 ms) |
+| Baja | «Aún se está comprobando» para siempre si el análisis falló | Con el aviso `AVISOS_FALLO`, «Ir» dice que no se pudo comprobar la guía | De ventana |
+| Baja | Abrir mientras otra instancia guarda podía leer una mezcla | `UnicompFolder.Read` lee bajo el mismo cerrojo que guardar | `Opening_while_another_instance_saves_never_reads_a_mix` (300 lecturas contra 2000 guardados) |
+| Baja | `.unicomp-guardar.lock` y `*.unicomp-tmp` no estaban en el `.gitignore` | Añadidos | `The_gitignore_also_leaves_out_the_save_lock_and_temporary_files` |
+| Baja | `Me!` en el hilo de fondo y un filtro de errores más corto que el de leer | El alias se toma en la interfaz y se pasa; el filtro es el mismo que el de leer | De ventana |
+| Baja | La copia del montaje se hacía por JSON en la interfaz | Se pasa la instantánea de texto que ya guarda el historial y se lee en el otro hilo | De ventana |
+| Baja | `SyncLabels` síncrono tras cada guardado | `SyncLabelsAsync` en otro hilo con la instantánea | De ventana |
+
+Notas menores: la errata del CHANGELOG, corregida; `FocusThread` pone el foco antes de cambiar de pestaña (un repintado menos).
 
 Decisiones tomadas al hacerlas:
 
