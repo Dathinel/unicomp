@@ -129,6 +129,7 @@ public sealed record TopoRef
 /// </summary>
 public sealed record Feature(string Id, string Kind)
 {
+    public DateTimeOffset? CreatedAt { get; init; }
     private static readonly IReadOnlyDictionary<string, string> NoParams = new Dictionary<string, string>();
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<TopoRef>> NoRefs = new Dictionary<string, IReadOnlyList<TopoRef>>();
 
@@ -232,6 +233,7 @@ public sealed class PartDefinition
     public void Insert(Feature feature)
     {
         ArgumentNullException.ThrowIfNull(feature);
+        feature = feature with { CreatedAt = feature.CreatedAt ?? DateTimeOffset.UtcNow };
         if (Rollback is { } r && r < Features.Count)
         {
             Features.Insert(r, feature);

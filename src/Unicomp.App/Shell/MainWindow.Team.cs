@@ -143,6 +143,7 @@ internal sealed partial class MainWindow
         if (folder is null && _lockedFolder is null && _readOnlyFolder is null) return;
         ReleaseLock();
         if (folder is not null) TakeLock(folder, notify: true);
+        if (folder is not null) Team.CheckGitConflicts();
     }
 
     private void TakeLock(string folder, bool notify)

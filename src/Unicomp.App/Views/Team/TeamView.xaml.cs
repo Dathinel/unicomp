@@ -15,9 +15,9 @@ using Unicomp.Core.Serialization;
 namespace Unicomp.App.Views.Team;
 
 /// <summary>
-/// Panel Equipo (rondas E1 y E2): los hilos de comentarios del proyecto, filtrados por la vista o todos, con responder, resolver
+/// Panel Equipo (rondas E1–E4): los hilos de comentarios del proyecto, filtrados por la vista o todos, con responder, resolver
 /// e «Ir»; y el historial: guardar versión, comparar una con lo de ahora (lista y colores en el lienzo con el deslizador) y
-/// restaurarla entera, una pieza o una operación del CAD. Lo pesado está en <c>Unicomp.Core.Collab</c>; aquí solo se pinta y se llama.
+/// restaurarla entera, una pieza o una operación del CAD; unión, Git, miembros y tareas. Lo pesado está en <c>Unicomp.Core.Collab</c>.
 /// </summary>
 internal sealed partial class TeamView : UserControl, IEditorView
 {
@@ -139,6 +139,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
         NoFolder.Visibility = folder is null ? Visibility.Visible : Visibility.Collapsed;
         CommentsPane.Visibility = folder is not null && CommentsTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         HistoryPane.Visibility = folder is not null && HistoryTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        TasksPane.Visibility = folder is not null && TasksTab.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         if (folder is null)
         {
             Who.Text = me is null ? "Sin alias: ponlo en Preferencias › Equipo." : $"Eres {me.Alias}.";
@@ -148,6 +149,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
         try
         {
             if (CommentsTab.IsChecked == true) ShowComments(folder, me);
+            else if (TasksTab.IsChecked == true) ShowTasks(folder);
             else ShowHistory(folder);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException or System.Text.Json.JsonException

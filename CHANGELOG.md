@@ -4,6 +4,14 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### E3 y E4: unir, Git, tareas y autoría (23-nov, `codex/uce3`, para revisión)
+
+- **Equipo › Tareas y Git:** unión de base, versión propia y ajena por objeto y propiedad, con elecciones por conflicto y vista de los cambios. Se comprueban el circuito, los GPIO, la mecánica y el CAD antes de aceptar; una unión textual limpia también puede introducir un corto o una interferencia. Código por líneas, JSON siempre legible, operaciones del CAD por identificador y fecha, y claves de animación por tiempo.
+- **Git del sistema:** compartir con un repositorio existente, traer, enviar y crear rama; controladores locales de unión y diferencias, aviso de privacidad y alias sin tocar el correo. Las uniones pendientes se pueden retomar y bloquean el envío hasta aceptarlas. MinGit como paquete queda pendiente. No se crean repositorios en GitHub desde la app.
+- **Miembros y tareas:** partes por persona, tareas con ancla, fecha opcional y cuatro estados, tareas opcionales desde avisos rojos y avance por parte y persona en Equipo e Inicio. Se guardan aparte del montaje.
+- **Informe HTML y Word:** tabla opcional «Quién hizo qué», apagada por defecto, con partes declaradas y resumen del historial local; aclara que mide cambios, no esfuerzo.
+- **Verificación:** 179 pruebas filtradas superadas (160 Core y 19 App; 0 fallos, 0 omitidas), incluidos los ocho casos de Git local, persistencia y autoría del informe de la estación, más regresiones de E1/E2 y del hilo de interfaz. Build de la solución con 0 advertencias y 0 errores. Detalle y comandos en «Resultado de E3 y E4» de `docs/diseno-equipo-animacion-plataformas.md`; uso en `docs/guia/equipo.md`. Sin suite completa ni apertura de la app.
+
 ### E1 y E2: comentarios, historial, comparar y restaurar (22-nov, `ronda/e1`)
 
 - **Panel Equipo** (pestaña del panel derecho, Ctrl+Mayús+K): comentarios sobre lo elegido (pieza, pin, cable, pieza mecánica, operación del CAD) o, según la pestaña, sobre la línea del código, el paso de la guía, el punto que mira el 3D o la animación; anclados por su identificador: siguen a la pieza al renombrarla y, si se borra, quedan «sin ancla» con lo último que se sabía. Hilos, `@Alias` con contador, resolver y reabrir, filtro «en esta vista», «Ir» (con la pestaña y la cámara de cuando se escribió). **Chinchetas** del color del autor en el 3D y en el esquema (capa Comentarios). Firmados con el alias de Preferencias › Equipo; se guardan en `equipo/comentarios.json`, fuera del montaje.

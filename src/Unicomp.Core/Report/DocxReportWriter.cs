@@ -221,6 +221,12 @@ public static class DocxReportWriter
                 Heading("Anexo. Comentarios resueltos");
                 Table(model.Comments, "Comentarios resueltos del equipo", "No hay comentarios resueltos.");
             }
+            if (s.HasFlag(ReportSections.Authorship))
+            {
+                Heading("Anexo. Quién hizo qué");
+                Table(model.Authorship, "Partes e historial disponible", "No hay partes ni historial declarados.");
+                body.Add(Paragraph(Collab.ProjectTeam.AuthorshipNote));
+            }
             body.Add(Section(2, true));
         }
 

@@ -37,6 +37,8 @@ internal sealed partial class ReportView : UserControl
         NotesBox.Text = model.Notes;
         ConnectionsBox.IsChecked = Has(ReportSections.Connections);
         CommentsBox.IsChecked = Has(ReportSections.Comments);
+        AuthorshipBox.IsChecked = Has(ReportSections.Authorship);
+        AuthorshipBox.Visibility = model.Authorship is null ? Visibility.Collapsed : Visibility.Visible;
         // Sin proyecto en carpeta no hay comentarios que anexar.
         CommentsBox.Visibility = model.Comments is null ? Visibility.Collapsed : Visibility.Visible;
         (TopViewBox.IsChecked, PerspectiveBox.IsChecked, SchematicBox.IsChecked, MaterialsBox.IsChecked, MeasurementsBox.IsChecked) =
@@ -77,6 +79,7 @@ internal sealed partial class ReportView : UserControl
             _ when box == WarningsBox => ReportSections.Warnings,
             _ when box == GuideBox => ReportSections.Guide,
             _ when box == CommentsBox => ReportSections.Comments,
+            _ when box == AuthorshipBox => ReportSections.Authorship,
             _ => ReportSections.Notes,
         };
         _model.Sections = box.IsChecked == true ? _model.Sections | section : _model.Sections & ~section;
@@ -174,6 +177,12 @@ internal sealed partial class ReportView : UserControl
             Preview.Children.Add(Block(model.Notes.Length > 0 ? model.Notes : "Sin notas.", 12, wrap: true));
         }
 
+        if (s.HasFlag(ReportSections.Authorship))
+        {
+            Section("Quién hizo qué");
+            AddTable(model.Authorship, "No hay partes ni historial declarados.");
+            Preview.Children.Add(Block(Unicomp.Core.Collab.ProjectTeam.AuthorshipNote, 12, wrap: true));
+        }
         if (s.HasFlag(ReportSections.Comments))
         {
             Section("Anexo: comentarios resueltos");

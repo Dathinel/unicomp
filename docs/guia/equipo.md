@@ -1,6 +1,6 @@
-# Trabajar en grupo: comentarios e historial
+# Trabajar en grupo: comentarios, versiones, Git y tareas
 
-El panel **Equipo** (pestaña «Equipo» del panel derecho, **Ctrl+Mayús+K** o Ver › Panel Equipo) sirve para que un grupo deje notas sobre el montaje y guarde versiones con nombre. Todo vive en la **carpeta del proyecto** (`.unicompdir`, ver [proyecto-en-carpeta.md](proyecto-en-carpeta.md)): sin red, sin cuenta y sin servidor. Si compartís la carpeta por OneDrive, Git o un USB, los demás ven lo mismo al abrirla.
+El panel **Equipo** (pestaña «Equipo» del panel derecho, **Ctrl+Mayús+K** o Ver › Panel Equipo) permite comentar, guardar y unir versiones, repartir tareas y compartir por Git. Todo vive en la **carpeta del proyecto** (`.unicompdir`, ver [proyecto-en-carpeta.md](proyecto-en-carpeta.md)). Los comentarios, el historial y las tareas funcionan sin cuenta ni red; GitHub necesita una cuenta y un repositorio. Si compartís la carpeta por OneDrive, Git o un USB, los demás ven lo mismo al abrirla.
 
 Con un `.unicomp` (el zip de entregar) o un montaje sin guardar, el panel pide guardarlo antes como **Proyecto en carpeta** (Archivo › Guardar como).
 
@@ -43,7 +43,41 @@ En la sección **Historial**:
 
 Las versiones son archivos `.unicomp` en `.unicomp-historial/` dentro de la carpeta, con su índice `versiones.json`. Para que no crezca sin fin, Preferencias › Equipo dice cuántas **automáticas** se guardan (20 de fábrica); las que guardas tú con nombre no se borran nunca. La copia «Antes de restaurar» tampoco se borra nunca, y los números de versión no se repiten aunque se borren las viejas. Guardar el proyecto no las toca y el `.gitignore` que escribe Unicomp (también el de un proyecto de una versión anterior) las deja fuera de Git, igual que el candado; los comentarios sí van a Git, porque son del grupo.
 
+## Unir versiones
+
+En **Tareas y Git**, elige la **versión base común** y la **versión de la otra rama**, ambas del historial local, y pulsa **Unir con lo de ahora**. La tercera entrada es lo que tienes abierto, incluido el código sin guardar. La base debe ser la versión de la que partieron ambos trabajos. Antes de guardar la unión aceptada queda una versión **Antes de unir**.
+
+Los cambios en objetos diferentes o en propiedades diferentes del mismo objeto se unen. Dos valores para la misma propiedad, o borrar un objeto que la otra persona editó, requieren elegir. El diálogo **Unir** ofrece **Quedarme con lo mío**, **Con lo suyo** y **Ver los dos**; muestra los cambios y los colorea en el lienzo. **Aceptar** permanece deshabilitado mientras haya conflictos o falte una comprobación.
+
+Además de comparar el texto, Unicomp comprueba el circuito, los pines usados en el programa, la mecánica y la regeneración del CAD. Un corto nuevo o un GPIO que la placa nueva no tiene bloquean la aceptación. Resolver un error del circuito recupera la sección elegida junto con el montaje y el código para mantenerlos coherentes. Si falta el kernel del CAD o la biblioteca mecánica, hay que recuperarlos antes de aceptar. Las operaciones insertadas en el mismo lugar se ordenan por fecha, con el identificador como desempate, y se avisa; las operaciones antiguas sin fecha usan su identificador.
+
+## Compartir, traer y enviar con Git
+
+Hace falta **Git para Windows** instalado (`git.exe` disponible). En esta ronda Unicomp no instala MinGit. Cada persona trabaja en su copia del proyecto.
+
+1. Guarda el proyecto en una carpeta independiente, fuera de otro repositorio. Pon tu alias en Preferencias › Equipo.
+2. Crea un repositorio vacío en GitHub y pega su URL en **Repositorio de GitHub existente**. **Compartir en GitHub** configura el repositorio local y sus controladores, confirma los cambios y los envía. La creación del repositorio y la autenticación corresponden a GitHub y Git; Unicomp no guarda credenciales.
+3. Lee el aviso: el historial de Git es permanente y lo ve quien tenga acceso. Configura en Git tu correo privado `noreply` antes de compartir. Unicomp configura únicamente `user.name` con tu alias, en ese repositorio; no cambia el correo ni la configuración global.
+4. **Crear rama** abre una rama nueva con el nombre escrito, por persona o parte. **Enviar mis cambios** añade los archivos del proyecto, crea un commit si hace falta y envía la rama actual a `origin`.
+5. **Traer cambios** exige el proyecto guardado y el árbol de Git limpio. Trae de `origin`, usa la rama de seguimiento (o `origin/<rama actual>`) y abre **Unir** para comprobar el proyecto completo. Si tienes cambios locales pendientes, confírmalos antes con Git; el historial de Unicomp es independiente de los commits.
+6. Puedes cerrar el diálogo con **Revisar después**. Las tres versiones quedan en `.unicomp-union/` (local, excluida de Git); **Revisar unión pendiente** o volver a abrir el proyecto permiten retomarla. Aceptar guarda el resultado y lo añade al índice de Git; **Enviar mis cambios** termina el commit y el envío. Mientras quede una unión pendiente, no se permite enviar ni crear otra rama.
+
+Los controladores `merge=unicomp` y `diff=unicomp` se registran solo en ese repositorio. Un conflicto de JSON queda en `equipo/conflictos.json`, con JSON legible, sin marcadores de texto incrustados. El código se une por líneas y sus conflictos se muestran con marcadores en **Ver los dos**. Los conflictos de otros archivos, como un README, deben resolverse con Git antes de aceptar. `git diff --textconv` muestra las propiedades por objeto; la web de GitHub no ejecuta el controlador local de Unicomp. Las rutas del controlador son locales: cada colaborador debe configurarlo en su copia.
+
+## Miembros, tareas y avance
+
+En **Tareas y Git**, escribe alias, color, iniciales y partes separadas por comas; **Guardar miembro** crea o actualiza a esa persona. Las partes reparten el trabajo y no conceden permisos: todos pueden editar.
+
+Para una tarea, escribe título, responsable y parte, elige una fecha opcional y el ancla, y pulsa **Añadir tarea**. Puedes anclarla a los mismos objetos que un comentario. **Ir al ancla** vuelve al objeto. El estado pasa por **Por hacer**, **En curso**, **En revisión** y **Hecha**. **Crear tareas de los avisos rojos** es opcional y evita repetir una tarea abierta con el mismo título.
+
+El panel y las tarjetas de proyectos recientes de Inicio muestran las tareas hechas sobre el total, por parte y por persona. **Actualizar equipo** vuelve a leer los datos de la carpeta. Miembros y tareas se guardan en `equipo/miembros.json` y `equipo/tareas.json`, separados del montaje y los comentarios; van con la carpeta y con Git, pero no dentro del `.unicomp` de entrega.
+
+## Autoría en el informe
+
+En el informe, **Quién hizo qué** está **apagado por defecto** y aparece para proyectos en carpeta. Al marcarlo, tanto HTML como Word incluyen las partes y responsables declarados y un resumen del historial local disponible: objetos creados o cambiados por alias y sección. El historial local no se obtiene de los commits de Git. La tabla lleva la aclaración: **mide cambios, no esfuerzo**; quien pensó la solución puede tener pocas ediciones. Las tareas y los comentarios no se añaden a esa tabla.
+
 ## Lo que todavía no hay
 
 - Las piezas mecánicas **quitadas** no se pintan en rojo fantasma (la escena de Mecánica solo tiene las mallas de lo de ahora); salen en la lista.
-- Ramas, unir versiones de dos personas y Git (E3), tareas y partes (E4) y trabajar a la vez por la sala (E5).
+- Descargar MinGit desde la app, crear repositorios de GitHub desde la app y trabajar a la vez por la sala (E5).
+- Sin Git, el selector une instantáneas del historial; no hay un gestor de ramas locales con nombre ni detección automática de las copias en conflicto de OneDrive.

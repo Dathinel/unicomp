@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Panel Equipo (diseno-equipo-animacion-plataformas.md §8.2 y §8.3, rondas E1 y E2): comentarios e historial del proyecto en carpeta. -->
+<!-- Panel Equipo (diseno-equipo-animacion-plataformas.md §8.2–§8.7, rondas E1–E4): comentarios, historial, unión, Git y tareas. -->
 <UserControl
     x:Class="Unicomp.App.Views.Team.TeamView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -15,12 +15,14 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <RadioButton x:Name="CommentsTab" Content="Comentarios" GroupName="team" IsChecked="True" Style="{StaticResource PanelTabStyle}" Checked="OnSection" />
             <RadioButton x:Name="HistoryTab" Grid.Column="1" Content="Historial" GroupName="team" Style="{StaticResource PanelTabStyle}" Checked="OnSection" />
+            <RadioButton x:Name="TasksTab" Grid.Column="2" Content="Tareas y Git" GroupName="team" Style="{StaticResource PanelTabStyle}" Checked="OnSection" />
         </Grid>
         <TextBlock x:Name="NoFolder" Grid.Row="2" TextWrapping="Wrap" Style="{StaticResource PlaceholderTextStyle}" Visibility="Collapsed"
-                   Text="Los comentarios y el historial viven en un proyecto en carpeta: Archivo › Guardar como, tipo «Proyecto en carpeta»." />
+                   Text="El equipo trabaja en un proyecto en carpeta: Archivo › Guardar como, tipo «Proyecto en carpeta»." />
         <ScrollViewer x:Name="CommentsPane" Grid.Row="2" VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="8">
                 <ComboBox x:Name="Filter" HorizontalAlignment="Stretch" SelectedIndex="0" SelectionChanged="OnFilter" AutomationProperties.Name="Qué comentarios enseñar">
@@ -33,6 +35,9 @@
                 <Button x:Name="CommentButton" Content="Comentar" Click="OnComment" AutomationProperties.Name="Comentar lo elegido" />
                 <StackPanel x:Name="Threads" Spacing="8" />
             </StackPanel>
+        </ScrollViewer>
+        <ScrollViewer x:Name="TasksPane" Grid.Row="2" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+            <StackPanel x:Name="TeamTasks" Spacing="8" />
         </ScrollViewer>
         <ScrollViewer x:Name="HistoryPane" Grid.Row="2" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
             <StackPanel Spacing="8">
