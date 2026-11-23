@@ -29,8 +29,11 @@ def guardar(H, cn, cc, descripcion, fuente, extra, categoria="micros"):
     os.makedirs(carpeta, exist_ok=True)
     ruta = os.path.join(carpeta, cn + ".blend")
     bpy.ops.wm.save_as_mainfile(filepath=ruta, compress=True)
-    print("guardado", ruta, list(cc["medidas_mm"]))
-    return {"nombre": cn, "archivo": f"{categoria}/{cn}.blend", "categoria": categoria, "colecciones": [cn]}
+    # Las dos vistas del catálogo, después de guardar (el render cambia la escena y el mundo, que no van al .blend).
+    vistas = H["vistas_componente"](cn, os.path.join(carpeta, "vistas"))
+    print("guardado", ruta, list(cc["medidas_mm"]), len(vistas), "vistas")
+    return {"nombre": cn, "archivo": f"{categoria}/{cn}.blend", "categoria": categoria, "colecciones": [cn],
+            "vistas": [f"{categoria}/vistas/{os.path.basename(v)}" for v in vistas]}
 
 
 def uno():
