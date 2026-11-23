@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "title": "Blink en la Pico con un LED en GP15",
+  "description": "La placa Pico en la protoboard y un LED rojo con su resistencia de 220 Ω en GP15. El programa (guias\firmware\f10_blink) enciende y apaga cada segundo ese LED y el de la placa (GP25).",
+  "steps": [
+    { "kind": "Place", "text": "Coloca la Pico donde quieras.", "reference": "U1", "definitionId": "Placa_Pico",
+      "explanation": "Va alimentada por su USB: el RP2040 trabaja a 3,3 V y sus GPIO no admiten 5 V." },
+    { "kind": "Place", "text": "Coloca una resistencia de 220 Ω.", "reference": "R1", "definitionId": "Resistencia_10k", "value": 220,
+      "explanation": "Limita la corriente del LED: (3,3 V − 1,9 V) / 220 Ω son unos 6 mA, por debajo de los 12 mA que admite un pin." },
+    { "kind": "Place", "text": "Coloca un LED rojo.", "reference": "D1", "definitionId": "LED_5mm_Rojo",
+      "explanation": "La pata larga es el ánodo (A)." },
+    { "kind": "Connect", "text": "Cable amarillo de GP15 a una pata de R1.", "from": "U1.GP15", "to": "R1.1", "color": "amarillo",
+      "explanation": "GP15 es el pin 20 de la Pico, el último de su lado." },
+    { "kind": "Connect", "text": "Cable de la otra pata de R1 al ánodo del LED.", "from": "R1.2", "to": "D1.A", "color": "amarillo",
+      "explanation": "La resistencia puede ir a cualquiera de los dos lados del LED." },
+    { "kind": "Connect", "text": "Cable negro del cátodo del LED a GND de la Pico.", "from": "D1.K", "to": "U1.GND", "color": "negro",
+      "explanation": "Cualquiera de los ocho GND de la placa vale: son la misma masa." },
+    { "kind": "Check", "text": "Comprueba: tres cables y ningún aviso. Carga guias\firmware\f10_blink en la Pico (Ctrl+R) y simula: el LED cambia cada segundo.",
+      "explanation": "El LED de la placa (GP25) parpadea a la vez; no tiene pin en la cabecera." }
+  ]
+}
