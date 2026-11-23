@@ -398,6 +398,8 @@ internal sealed partial class CodeView : UserControl, IEditorView
         {
             RebuildTabs();
             if (ReferenceEquals(_current, state)) PlanLint();
+            // Las chinchetas siguen a su línea mientras se escribe (se recolocan por el texto de alrededor).
+            if (ReferenceEquals(_current, state) && ReferenceEquals(_editor.File, file)) RefreshCommentPins();
             // Un programa de dentro del montaje es parte del montaje: el editor lo lleva a su sitio y el montaje queda con cambios.
             if (state.Firmware is { } fw && CodeWorkspace.IsEmbedded(fw)) KeepEmbedded(state, file);
         };
@@ -589,6 +591,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
         if (_current is not { } c || index < 0 || index >= c.Files.Count) return;
         c.Active = index;
         _editor.Show(c.Files[index]);
+        RefreshCommentPins();
         RebuildTabs();
         UpdateStatus();
     }

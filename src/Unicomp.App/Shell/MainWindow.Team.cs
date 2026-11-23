@@ -58,6 +58,7 @@ internal sealed partial class MainWindow
                 Canvas.Assembly.Camera.Yaw, Canvas.Assembly.Camera.Pitch, Canvas.Assembly.Camera.Distance)
             : null;
         Team.FlushCode = () => Canvas.Code.SaveAll();
+        Team.DocumentGeneration = () => _document?.Generation ?? 0;
         Team.CodeReplaced = Canvas.Code.Reopen;
         Team.DiffShown += overlay =>
         {

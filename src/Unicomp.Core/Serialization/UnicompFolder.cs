@@ -50,10 +50,10 @@ public static partial class UnicompFolder
         Write(folder, UnicompFile.PrepareEntries(assembly, thumbnailPng, extra)());
 
     /// <summary>Lee la carpeta como el zip que sería: sirve a todo lo que lee un <c>.unicomp</c> (Load, la caché, la miniatura).</summary>
-    public static MemoryStream OpenAsZip(string folder)
+    public static MemoryStream OpenAsZip(string folder, bool acceptDisk = false)
     {
         var memory = new MemoryStream();
-        UnicompFile.WriteZip(memory, Read(folder));
+        UnicompFile.WriteZip(memory, Read(folder, acceptDisk));
         memory.Position = 0;
         return memory;
     }
@@ -116,19 +116,38 @@ public static partial class UnicompFolder
         }
     }
 
+    /// <summary>Lo que escribió el guardado anterior (los nombres de sus huellas), o null si no tenía huellas.</summary>
+    private static HashSet<string>? PreviouslyWritten(string root)
+    {
+        try
+        {
+            string index = Path.Combine(root, IndexFile);
+            if (!File.Exists(index) || (JsonNode.Parse(File.ReadAllBytes(index)) as JsonObject)?[HashesKey] is not JsonObject hashes) return null;
+            return hashes.Select(h => h.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     private static string HashOf(byte[] data) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant();
 
     private static void WriteFiles(string root, List<KeyValuePair<string, byte[]>> files)
     {
+        var written = PreviouslyWritten(root);
         foreach (var (name, data) in files)
         {
             string path = Path.GetFullPath(Path.Combine(root, name));
             if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(data)) continue;
             Collab.AtomicFile.Write(path, data);
         }
+        // Se borra solo lo que el guardado anterior escribió (lo que nombraban sus huellas) y ya no está; lo que se añadió por fuera
+        // (un .h de Git o del editor) se queda. Sin huellas anteriores (proyecto de antes), como siempre: lo propio que sobra.
         var keep = files.Select(f => f.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var name in ProjectFiles(root))
-            if (!keep.Contains(name) && Owned(name)) File.Delete(Path.Combine(root, name));
+            if (!keep.Contains(name) && Owned(name) && (written is null || written.Contains(name) || name.StartsWith(CacheFolder, StringComparison.Ordinal)))
+                File.Delete(Path.Combine(root, name));
         RemoveEmptyFolders(root, root);
         foreach (var (name, text) in new[] { (".gitignore", GitIgnore), (".gitattributes", GitAttributes) })
         {
@@ -172,43 +191,48 @@ public static partial class UnicompFolder
     /// comprueba cada huella; si una no cuadra o falta un archivo, lo está guardando otro: vuelve a leer tras una espera corta, y
     /// tras unos 4 s lo dice en vez de devolver una mezcla. Un proyecto sin huellas (de antes) se lee como siempre. No crea nada.
     /// </summary>
-    public static List<KeyValuePair<string, byte[]>> Read(string folder)
+    public static List<KeyValuePair<string, byte[]>> Read(string folder) => Read(folder, acceptDisk: false);
+
+    /// <summary>
+    /// Lo mismo; con <paramref name="acceptDisk"/> (la persona confirmó tras un <see cref="ProjectMismatchException"/>: una unión de
+    /// Git o un cambio a mano), lee lo que haya en disco aunque las huellas no cuadren.
+    /// </summary>
+    public static List<KeyValuePair<string, byte[]>> Read(string folder, bool acceptDisk)
     {
         var root = Path.GetFullPath(folder);
         string index = Path.Combine(root, IndexFile);
         if (!File.Exists(index)) throw new FileNotFoundException($"La carpeta no es un proyecto de Unicomp: falta {IndexFile}.", index);
-        Dictionary<string, byte[]>? previous = null;
         for (int attempt = 1; ; attempt++)
         {
             Dictionary<string, byte[]>? files = null;
+            List<string> mismatched = [];
             try
             {
-                files = ReadOnce(root, out bool verified);
-                if (verified) return Join(files);
+                files = ReadOnce(root, mismatched);
+                if (mismatched.Count == 0 || acceptDisk) return Join(files);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException && attempt < ReadAttempts)
             {
                 // Un archivo que se estaba renombrando o que otro borró al guardar: se vuelve a leer.
             }
-            // Un repositorio de Git: una unión o una edición a mano cambia archivos sin rehacer las huellas. Si dos lecturas seguidas
-            // dan lo mismo, no hay nadie guardando: se acepta tal cual.
-            if (files is not null && previous is not null && Directory.Exists(Path.Combine(root, ".git")) && Same(files, previous)) return Join(files);
             if (attempt >= ReadAttempts)
             {
-                // Un archivo roto o que falta se dice por su nombre (Join); si todo se entiende pero las huellas no cuadran, es otro guardado.
+                // Un archivo roto o que falta se dice por su nombre (Join). Si todo se entiende pero las huellas no cuadran, no se
+                // decide aquí si es un guardado a medio llegar (OneDrive) o una unión de Git: se pregunta a la persona, y nunca se
+                // devuelve una mezcla sin que lo confirme (también en Git: una sincronización puede quedarse a medias igual).
                 if (files is not null) Join(files);
-                throw new IOException("El proyecto se está guardando desde otro sitio (o le falta un archivo por sincronizar, o se cambió a mano fuera de Git): reintenta en un momento.");
+                throw new ProjectMismatchException(mismatched);
             }
-            previous = files;
             Thread.Sleep(ReadPause);
         }
     }
 
-    private static bool Same(Dictionary<string, byte[]> a, Dictionary<string, byte[]> b) =>
-        a.Count == b.Count && a.All(p => b.TryGetValue(p.Key, out var other) && p.Value.AsSpan().SequenceEqual(other));
-
-    /// <summary>Una lectura: los archivos y si sus huellas cuadran con las del índice (true también sin huellas: proyecto de antes).</summary>
-    private static Dictionary<string, byte[]> ReadOnce(string root, out bool verified)
+    /// <summary>
+    /// Una lectura: los archivos, y en <paramref name="mismatched"/> los que no cuadran con su huella o faltan (vacío también sin huellas:
+    /// proyecto de antes). Los archivos del proyecto que el índice no nombra (un .h añadido con Git o a mano) se leen también: no se
+    /// pierden al abrir ni se borran al guardar.
+    /// </summary>
+    private static Dictionary<string, byte[]> ReadOnce(string root, List<string> mismatched)
     {
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         byte[] indexBytes = File.ReadAllBytes(Path.Combine(root, IndexFile));
@@ -226,25 +250,24 @@ public static partial class UnicompFolder
         {
             // Solo lo del proyecto: un README o los informes del alumno no viajan al .unicomp ni se leen al abrir.
             foreach (var name in ProjectFiles(root).Where(Owned)) files[name] = File.ReadAllBytes(Path.Combine(root, name));
-            verified = true;
             return files;
         }
-        verified = true;
         foreach (var (name, hash) in hashes)
         {
             if (Path.IsPathRooted(name) || name.Contains("..", StringComparison.Ordinal)) throw new InvalidDataException($"{IndexFile}: «{name}» no vale como archivo del proyecto.");
             string path = Path.Combine(root, name);
             if (!File.Exists(path))
             {
-                verified = false;
+                mismatched.Add(name);
                 continue;
             }
             byte[] data = File.ReadAllBytes(path);
             files[name] = data;
-            if (hash?.GetValue<string>() != HashOf(data)) verified = false;
+            if (hash?.GetValue<string>() != HashOf(data)) mismatched.Add(name);
         }
-        // La caché (miniatura, sólidos del CAD) no lleva huella: si es de otro guardado, se rehace.
-        foreach (var name in ProjectFiles(root).Where(n => n.StartsWith(CacheFolder, StringComparison.Ordinal))) files[name] = File.ReadAllBytes(Path.Combine(root, name));
+        // La caché (miniatura, sólidos del CAD) no lleva huella: si es de otro guardado, se rehace. Y lo del proyecto que el índice
+        // no nombra (añadido por fuera) entra tal cual.
+        foreach (var name in ProjectFiles(root).Where(Owned).Where(n => !files.ContainsKey(n))) files[name] = File.ReadAllBytes(Path.Combine(root, name));
         return files;
     }
 

@@ -19,6 +19,8 @@ public sealed record ProjectVersion(int Number, string Name, string Author, stri
 public sealed class VersionIndex
 {
     public int Version { get; set; } = 1;
+    /// <summary>El número más alto que se ha dado: no se reutiliza aunque la poda borre esa versión.</summary>
+    public int Last { get; set; }
     public List<ProjectVersion> Versions { get; set; } = [];
 }
 
@@ -33,6 +35,8 @@ public static class ProjectHistory
     public const string Manual = "manual";
     public const string Auto = "auto";
     public const string Restore = "restaurar";
+    /// <summary>La copia que se hace antes de restaurar: la poda no la toca nunca (es la única forma de volver al código de antes).</summary>
+    public const string BeforeRestore = "antes-de-restaurar";
     private const string IndexName = "versiones.json";
 
     public static IReadOnlyList<ProjectVersion> List(string projectFolder) => Load(projectFolder).Versions;
@@ -52,12 +56,13 @@ public static class ProjectHistory
     {
         var index = Load(projectFolder);
         // Un número nunca se reutiliza: tampoco el de un archivo huérfano (índice sin escribir o perdido), que no se pisa.
-        int number = 1 + Math.Max(index.Versions.Count == 0 ? 0 : index.Versions.Max(v => v.Number), Orphans(projectFolder));
+        int number = 1 + Math.Max(Math.Max(index.Last, index.Versions.Count == 0 ? 0 : index.Versions.Max(v => v.Number)), Orphans(projectFolder));
         string file = "v" + number.ToString("0000", CultureInfo.InvariantCulture) + ".unicomp";
         string path = Path.Combine(projectFolder, Folder, file);
         AtomicFile.Write(path, zip);
         var version = new ProjectVersion(number, clean, who.Alias, who.Color, now) { Note = (note ?? "").Trim(), Kind = kind, File = file };
         index.Versions.Add(version);
+        index.Last = number;
         AtomicFile.Write(Path.Combine(projectFolder, Folder, IndexName), Encoding.UTF8.GetBytes(JsonSerializer.Serialize(index, CollabJsonContext.Default.VersionIndex) + "\n"));
         return version;
     }
@@ -73,8 +78,9 @@ public static class ProjectHistory
         return AtomicFile.Exclusive(Path.Combine(projectFolder, Folder, IndexName), () =>
         {
             var index = Load(projectFolder);
-            var drop = index.Versions.Where(v => v.Kind != Manual).OrderByDescending(v => v.Number).Skip(keepAutomatic).ToList();
+            var drop = index.Versions.Where(v => v.Kind is not Manual and not BeforeRestore).OrderByDescending(v => v.Number).Skip(keepAutomatic).ToList();
             if (drop.Count == 0) return 0;
+            index.Last = Math.Max(index.Last, index.Versions.Max(v => v.Number));
             index.Versions.RemoveAll(drop.Contains);
             // Primero el índice (sin ellas) y después los archivos: si algo se corta, queda un archivo huérfano, nunca una entrada sin archivo.
             AtomicFile.Write(Path.Combine(projectFolder, Folder, IndexName), Encoding.UTF8.GetBytes(JsonSerializer.Serialize(index, CollabJsonContext.Default.VersionIndex) + "\n"));

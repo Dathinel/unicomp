@@ -812,7 +812,7 @@ La marca y el sello de la pasada anterior dependían de tiempos (una marca «cad
 
 - **Quien guarda** escribe cada archivo por temporal único y renombrado y, el último, `unicomp.json` con `"huellas"`: la SHA-256 de cada archivo del proyecto (todo menos la caché). Guardar borra los `.unicomp-guardando` y `.unicomp-sello` que hubieran quedado. Entre escritores sigue el cerrojo `.unicomp-guardar.lock`.
 - **Quien abre** lee `unicomp.json`, lee solo los archivos que nombra (y la caché) y comprueba cada huella. Si una no cuadra o falta un archivo, vuelve a leer cada 100 ms fuera de la interfaz; tras 40 intentos (~4 s) dice «el proyecto se está guardando desde otro sitio; reintenta», o el archivo roto por su nombre si no se entiende. **Nunca devuelve una mezcla**: un circuito nuevo con el índice viejo (OneDrive a medias) no pasa. Leer no crea nada: vale en solo lectura.
-- **Proyectos sin huellas** (de antes) se leen como siempre. **En un repositorio de Git**, una unión o una edición a mano cambian archivos sin rehacer las huellas: si dos lecturas seguidas dan lo mismo, se acepta tal cual (no hay nadie guardando). Fuera de Git, una edición a mano se rechaza con el mismo aviso; guardar desde Unicomp rehace las huellas.
+- **Proyectos sin huellas** (de antes) se leen como siempre. Una unión de Git o una edición a mano cambian archivos sin rehacer las huellas: en esta pasada se aceptaba en Git si dos lecturas daban lo mismo; la séptima revisión lo cambió por preguntar a la persona (ver abajo).
 - Coste: `unicomp.json` cambia en una línea (la huella) cada vez que cambia una sección; mover R2 cambia `montaje3d.json` y esa línea (la prueba de E0 se ajustó a eso). El zip de entregar sale igual byte a byte (las huellas son de la carpeta y se quitan al rehacer `montaje.json`).
 
 | # | Hallazgo | Arreglo | Prueba (vista fallar antes) |
@@ -836,6 +836,28 @@ Decisiones tomadas al hacerlas:
 - **El candado avisa, no bloquea el disco** (OneDrive no respeta cerrojos): el segundo no guarda en la carpeta desde Unicomp. Un latido de más de 90 s se da por muerto.
 - **El deslizador** mueve lo movido entre sus dos sitios y deja lo añadido y lo quitado siempre a la vista (el rojo fantasma se aclara hacia «ahora»).
 - `PartDefinition.Active` se escribe en el JSON (lista calculada): el comparador lo ignora para no contar dos veces el cambio de una operación.
+
+#### Séptima revisión ucreve1g (ChatGPT, 23-nov): la generación del documento y nada fuera del índice
+
+Esta vez revisó ChatGPT (`codex-ucreve1g`): 7 altos y 4 medios, todos arreglados. Las decisiones de fondo:
+
+- **Una mezcla no se abre sin que la persona lo diga, tampoco en Git** (1). La regla de la sexta revisión («en Git, si dos lecturas dan lo mismo, se acepta») no distinguía una unión de ramas de una sincronización que se quedó a medias. Ahora, si tras ~4 s las huellas siguen sin cuadrar, `UnicompFolder.Read` lanza `ProjectMismatchException` con los archivos que no cuadran, y la App pregunta: **Esperar** (por defecto; otro equipo puede estar guardando) o **Abrir lo que hay en disco** (`Read(folder, acceptDisk: true)`; al guardar se rehacen las huellas). Se eligió preguntar, y no aceptar solo en Git, porque es la opción que nunca enseña una mezcla como si fuera el proyecto.
+- **El índice no deja fuera nada de la carpeta** (2). Al abrir se leen también los archivos del proyecto que el índice no nombra (un `.h` traído por Git o creado con otro editor), y **guardar solo borra lo que escribió el guardado anterior** (lo que nombraban sus huellas) y ya no está; lo añadido por fuera se queda. Un proyecto sin huellas (de antes) se limpia como siempre.
+- **La generación del documento** cierra la familia de la cola (4, 5, 6, 7, 9): `DocumentSession.Generation` sube con Nuevo, Cerrar, Recuperar, Abrir (al cargar) y «Guardar como» (al pedirlo). Un guardado que acaba con otra generación no toca la ruta ni la marca de guardado (son del «Guardar como» o del documento de después) ni deshace un «Guardar como» que no fue; una copia de autoguardado no repone su marca si mientras tanto «No guardar», un guardado u otro documento la movieron; el equipo guarda la versión o restaura solo si la generación es la de la petición (si no, avisa y no hace nada). Una excepción: a una apertura pendiente no la anula un «Guardar como» pedido después (la persona eligió abrir; el guardado queda superado), pero sí Nuevo, Cerrar o Recuperar: así gana siempre la última apertura elegida y nunca pisa lo editado en un documento nuevo.
+
+| # | Hallazgo | Arreglo | Prueba (vista fallar antes) |
+|---|---|---|---|
+| 1 | En Git se aceptaba una mezcla | Nunca sin confirmar: `ProjectMismatchException` y diálogo «Esperar / Abrir lo que hay en disco» | `CollabReviewTests7.H1_in_git_a_half_arrived_save_is_not_accepted_as_good` y `H1_after_the_person_confirms_it_reads_what_is_on_disk` (Core); el diálogo, de ventana |
+| 2 | Un código añadido por fuera se omitía al abrir y se borraba al guardar | Se lee lo no listado; guardar borra solo lo que escribió antes | `H2_a_code_file_added_from_outside_is_read_and_survives_saving`, `H2_saving_does_not_delete_a_file_it_never_wrote` |
+| 3 | La poda borraba «Antes de restaurar» | Tipo nuevo `antes-de-restaurar`, que la poda no toca nunca | `H3_pruning_keeps_the_copy_made_before_restoring` |
+| 4 | Un guardado superado devolvía la ruta vieja al documento abierto | `Undo` solo con la misma generación | `A_superseded_save_as_does_not_change_the_path_of_the_document_opened_meanwhile` (App) |
+| 5 | Un Guardar anterior deshacía la ruta de un «Guardar como» posterior | Al acabar con otra generación no marca ni cambia la ruta | `An_earlier_save_finishing_late_does_not_undo_a_later_save_as` (App) |
+| 6 | Una apertura pendiente borraba lo editado tras Nuevo o Cerrar | La apertura no carga si hubo Nuevo, Cerrar o Recuperar | `An_open_still_waiting_does_not_wipe_a_new_document` (App) |
+| 7 | Las operaciones del equipo usaban otro documento | Versión y restauración comprueban la generación al empezar y tras escribir «Antes de restaurar» | De ventana (`TeamView` es WinUI); la generación que miran, con las pruebas 4 a 6 |
+| 8 | El tope de 20 s no cubría Guardar ni «No guardar» | Al cerrar, las dos esperas tienen el tope y el mismo aviso | De ventana |
+| 9 | Un autoguardado en vuelo deshacía la marca de «No guardar» | La copia solo pone su marca si nadie la movió | `An_autosave_in_flight_does_not_undo_the_mark_of_discarding` (App, con las continuaciones en una cola como la de la ventana) |
+| 10 | Los números se reutilizaban tras podar | `versiones.json` guarda `Last`, el más alto dado | `H10_numbers_are_not_reused_after_pruning_every_automatic_version` |
+| 11 | Las chinchetas del código quedaban en líneas viejas o en otro archivo | Se recolocan al escribir y al cambiar de archivo; mostrar otro archivo las limpia | De ventana (el cálculo ya tenía prueba) |
 
 No entró (pendiente honesto):
 

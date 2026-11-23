@@ -93,6 +93,7 @@ Unicomp nunca lee tu correo de Git, el nombre de tu cuenta de Windows ni tus dat
 
 ## Qué no hacer
 
+- **Si al abrir dice que el proyecto no cuadra con su índice**, algún archivo no es el que escribió el último guardado: o otro equipo lo está guardando o sincronizando (espera y vuelve a abrirlo), o se unieron ramas de Git o se tocó a mano. Unicomp no abre esa mezcla sin preguntarte: **Abrir lo que hay en disco** lo lee tal cual y al guardar rehace el índice. Un archivo de código que añadas a la carpeta (un `.h`) se abre con el proyecto y guardar no lo borra.
 - **No edites los JSON a mano mientras la app tiene el proyecto abierto**: Unicomp conserva el estado del montaje en memoria. Si editas un archivo con un editor externo mientras Unicomp está abierto, la aplicación sobrescribirá el archivo al guardar o al autoguardar. Para editar un JSON a mano, cierra antes Unicomp.
 - **No metas una carpeta de proyecto dentro de otra**: no guardes un proyecto `.unicompdir` dentro de otra carpeta `.unicompdir`. Anidar proyectos confunde la detección de archivos y cachés: el de fuera vería los archivos del de dentro como suyos al exportarse a `.unicomp`.
 - **No guardes en carpetas con archivos de otros programas**: Unicomp rechaza guardar en carpetas con archivos que no pertenezcan a un proyecto previo, protegiendo tus documentos de borrados accidentales.
