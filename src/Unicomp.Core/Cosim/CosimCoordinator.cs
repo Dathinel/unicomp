@@ -41,6 +41,9 @@ public interface IMcuPort
     /// <summary>El número es un pin del micro (para los niveles de la corrida 1).</summary>
     bool HasPin(int gpio) => CosimLayout.Exists(gpio);
 
+    /// <summary>Cuántas UART tiene el micro (las del ESP32 por omisión).</summary>
+    int Uarts => 3;
+
     void ApplyPinState(ulong worldNs, PinState state);
 
     void ApplyPwm(ulong worldNs, in PwmDescriptor pwm);
@@ -217,7 +220,7 @@ public sealed class CosimCoordinator : IDisposable
     {
         ArgumentOutOfRangeException.ThrowIfNegative(uart);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(uart, Uarts - 1);
-        if (_slots.FirstOrDefault(s => s.Engine.Reference == reference) is not { Live: true } slot) return false;
+        if (_slots.FirstOrDefault(s => s.Engine.Reference == reference) is not { Live: true } slot || uart >= slot.Port.Uarts) return false;
         slot.QueueRx(uart, bytes);
         return true;
     }

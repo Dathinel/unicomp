@@ -119,6 +119,9 @@ public sealed class CircuitMcuPort : IMcuPort
 
     public void CollectNet(List<Radio.McuNetFrame> into) => _radio?.Take(into);
 
+    /// <summary>Los pines que el micro tiene ahora como TX y RX de la UART <paramref name="uart"/> (−1 si ninguno).</summary>
+    public (int Tx, int Rx) UartPins(int uart) => uart >= 0 && uart < _uartTx.Length ? (_uartTx[uart], _uartRx[uart]) : (-1, -1);
+
     public IReadOnlyList<(int Uart, byte[] Bytes)> TakeSerialIn()
     {
         if (_serialIn.Count == 0) return [];
@@ -131,6 +134,8 @@ public sealed class CircuitMcuPort : IMcuPort
 
     /// <summary>La familia del micro: nombres de pines, alimentación, pista analógica.</summary>
     public McuFamily Family { get; }
+
+    public int Uarts => Family.Uarts;
 
     /// <summary>Cuántos números de pin tiene el micro.</summary>
     public int PinCount => Family.PinCount;
@@ -201,7 +206,8 @@ public sealed class CircuitMcuPort : IMcuPort
         if (i < 0) return;
         var before = _pins.State(i);
         _pins.SetState(i, state);
-        int uart = Array.IndexOf(UartSignals, state.Signal);
+        // Solo las UART de la familia: la señal 255 (la cuarta del 2560) en un ESP32 no es una UART.
+        int uart = Array.IndexOf(UartSignals, state.Signal, 0, Family.Uarts);
         for (int u = 0; u < UartSignals.Length; u++)
         {
             if (_uartTx[u] == g) _uartTx[u] = -1;

@@ -275,7 +275,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     public bool SendSerial(string reference, string text, int uart = 0)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (!_emulated.Contains(reference)) return false;
+        if (!Accepts(reference, uart)) return false;
         _toMicro.Enqueue((reference, uart, System.Text.Encoding.UTF8.GetBytes(text)));
         return true;
     }
@@ -305,11 +305,18 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     public bool SendSerial(string reference, byte[] bytes, int uart = 0)
     {
         ArgumentNullException.ThrowIfNull(bytes);
-        if (!_emulated.Contains(reference)) return false;
+        if (!Accepts(reference, uart)) return false;
         _toMicro.Enqueue((reference, uart, bytes));
         return true;
     }
-    private volatile IReadOnlySet<string> _emulated = new HashSet<string>();
+    // Los micros emulados con cuántas UART tiene cada uno (una el Uno, cuatro la Mega, tres el ESP32).
+    private volatile Dictionary<string, int> _emulated = new();
+
+    private bool Accepts(string reference, int uart) => _emulated.TryGetValue(reference, out int uarts) && uart >= 0 && uart < uarts;
+
+    private int UartsOf(string reference) =>
+        _circuit.Components.FirstOrDefault(c => c.Reference == reference) is { } c && catalog.Find(c.DefinitionId) is { } board && McuFamily.Of(board) is { } family
+            ? family.Uarts : CosimCoordinator.Uarts;
     private long _serialVersion, _cosimSerialSeen = -1;
     private readonly System.Collections.Concurrent.ConcurrentQueue<(string Reference, int Uart, byte[] Bytes)> _toMicro = new();
 
@@ -536,7 +543,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         _speed = null;
         _status = [];
         _serial = new Dictionary<(string, int), string>();
-        _emulated = new HashSet<string>();
+        _emulated = new Dictionary<string, int>();
         _toMicro.Clear();
         _cosimSerialSeen = -1;
         Interlocked.Increment(ref _serialVersion);
@@ -833,7 +840,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             ApplyRadio(_sim.Devices.Radio);
             Rebuilds++;
             if (emulated.Count > 0) OpenMicros(_sim, emulated);
-            _emulated = emulated;
+            _emulated = emulated.ToDictionary(r => r, UartsOf);
             _limited.Clear();
             _failures.Clear();
             _guard = new ShortGuard(_circuit, catalog, _sim);
