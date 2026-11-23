@@ -206,9 +206,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         if (_document?.Busy == true || Team.Busy)
         {
             Hint("Terminando de guardar antes de cerrar…");
-            bool saved = _document is null || await _document.DrainAsync(CloseWait);
-            bool team = await Team.DrainAsync(CloseWait);
-            if (!saved || !team)
+            var drained = await Task.WhenAll(_document?.DrainAsync(CloseWait) ?? Task.FromResult(true), Team.DrainAsync(CloseWait));
+            if (!drained[0] || !drained[1])
             {
                 Notify(NotificationSeverity.Warning, "Aún se está guardando",
                     "El guardado (o un comentario o una versión) sigue esperando a otra instancia en la carpeta compartida. La ventana no se cierra para no dejar la carpeta a medias: vuelve a cerrar en un momento.");

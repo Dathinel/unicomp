@@ -62,12 +62,13 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// Lo mismo sin trabar la ventana: leer (y, en una carpeta que otra instancia está guardando, esperar a que acabe) va en otro
     /// hilo; cargar el montaje, aquí.
     /// </summary>
-    public async Task OpenAsync(string path)
+    public Task OpenAsync(string path) => _queue.Enqueue(async () =>
     {
+        // Por la cola: dos aperturas seguidas cargan en el orden en que se pidieron (gana la última elegida) y cerrar la espera.
         var (bytes, opened) = await Task.Run(() => Read(path));
         using (var stream = new MemoryStream(bytes)) editor.Load(stream);
         MarkSaved(opened);
-    }
+    });
 
     private static (byte[] Bytes, string Path) Read(string path)
     {
@@ -88,12 +89,23 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
         ArgumentNullException.ThrowIfNull(thumbnail);
         string? before = Path;
         if (ReferenceEquals(views, editor.Views)) Path = path;
+        // Si el turno no llega a escribir, el documento vuelve a su ruta (si nadie la cambió entre tanto) y la copia de
+        // autoguardado que se hiciera con la ruta nueva se va: no queda nada que recuperar de un «Guardar como» que no fue.
+        SaveOutcome Undo(SaveOutcome outcome)
+        {
+            if (Path == path && before != path)
+            {
+                autosave.Discard(path);
+                Path = before;
+            }
+            return outcome;
+        }
         return _queue.Enqueue(async () =>
         {
-            if (!ReferenceEquals(views, editor.Views)) return SaveOutcome.Superseded;
+            if (!ReferenceEquals(views, editor.Views)) return Undo(SaveOutcome.Superseded);
             byte[]? png = await thumbnail();
-            if (!ReferenceEquals(views, editor.Views)) return SaveOutcome.Superseded;
-            if (allowed is not null && !allowed()) return SaveOutcome.Blocked;
+            if (!ReferenceEquals(views, editor.Views)) return Undo(SaveOutcome.Superseded);
+            if (allowed is not null && !allowed()) return Undo(SaveOutcome.Blocked);
             // El montaje se toma aquí; se comprime y se escribe en otro hilo: en una carpeta compartida guardar puede esperar a que
             // otra instancia termine el suyo (cerrojo de la carpeta), y esa espera no puede congelar la ventana.
             var write = editor.PrepareSave(png);
@@ -167,6 +179,8 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     public Task DiscardChanges()
     {
         string? path = Path;
+        // Lo de ahora ya está decidido: el autoguardado no lo copia (un tic durante el cierre dejaba una copia que se ofrecía al abrir).
+        _autosavedVersion = Version;
         return _queue.Enqueue(() =>
         {
             autosave.Discard(path);
