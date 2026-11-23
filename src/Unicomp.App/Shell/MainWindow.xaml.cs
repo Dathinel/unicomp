@@ -171,6 +171,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _serialBridge?.Dispose();
         Canvas.Code.ShutdownLanguage();
         _lockTimer?.Stop();
+        Team.Shutdown();
         ReleaseLock();
         Canvas.Assembly.StopRendering();
     }

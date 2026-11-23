@@ -214,9 +214,12 @@ internal sealed partial class MainWindow
     /// <summary>Guardar en una carpeta que otro tiene abierta no se hace: se avisa (Guardar como a otra sí).</summary>
     private bool BlockedByLock(string path)
     {
-        if (_readOnlyFolder is not { } folder || !UnicompFolder.IsFolderPath(path)
-            || !string.Equals(Path.GetFullPath(path).TrimEnd('\\', '/'), folder.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) return false;
-        var holder = ProjectLock.Read(folder);
+        if (!UnicompFolder.IsFolderPath(path)) return false;
+        string folder = Path.GetFullPath(path).TrimEnd('\\', '/');
+        // La carpeta que esta ventana abrió en solo lectura, o cualquiera que otra instancia tenga abierta («Guardar como» desde otro proyecto).
+        bool mine = _readOnlyFolder is { } readOnly && string.Equals(folder, readOnly.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase);
+        var holder = ProjectLock.HeldByOther(folder, _instance, DateTimeOffset.Now);
+        if (!mine && holder is null) return false;
         Notify(NotificationSeverity.Warning, "No se guardó: el proyecto está abierto en otro equipo",
             $"{holder?.Alias ?? "Otra persona"} lo tiene abierto. Usa Guardar como para guardar tus cambios en otra carpeta.");
         return true;
@@ -316,6 +319,11 @@ internal sealed partial class MainWindow
                 {
                     Notify(NotificationSeverity.Informational, "La guía no está abierta",
                         $"El comentario es del paso {anchor.Detail} de «{Path.GetFileName(anchor.Target ?? "")}», que no se pudo abrir con el montaje: ábrela con Guía › Abrir guía.");
+                    break;
+                }
+                if (session.GuideProgress is null && session.Warnings.Any(w => w.Code == "AVISOS_FALLO"))
+                {
+                    Refresh("No se pudo comprobar la guía (mira el aviso de la pestaña Avisos): no se sabe qué pasos están cumplidos.");
                     break;
                 }
                 if (session.GuideProgress is null)
