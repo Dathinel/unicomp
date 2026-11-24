@@ -82,10 +82,11 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
         string folder = Path ?? throw new IOException("No hay proyecto abierto.");
         return MergeWriteAsync(Generation, () => Path == folder, () =>
         {
-            before?.Invoke();
             var version = ProjectHistory.List(folder).LastOrDefault(v => v.Name == "Antes de unir")
                 ?? throw new IOException("No hay una copia «Antes de unir» en este proyecto.");
-            using var stream = new MemoryStream(ProjectHistory.Read(folder, version.Number));
+            byte[] copy = ProjectHistory.Read(folder, version.Number);
+            before?.Invoke();
+            using var stream = new MemoryStream(copy);
             UnicompFolder.FromZip(stream, folder);
         }, () => { });
     }

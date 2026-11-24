@@ -195,17 +195,26 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
     }
 
     /// <summary>
-    /// Volver a «Antes de unir»: deshace la unión de Git a medias (<c>merge --quit</c> y el índice a HEAD) y olvida la revisión pendiente y los
+    /// Volver a «Antes de unir»: deshace la unión de Git a medias (<c>merge --abort</c>) o da por revisada una ya confirmada, y olvida la revisión pendiente y los
     /// conflictos del equipo, para que una revisión posterior no se calcule sobre la copia restaurada.
     /// </summary>
     public void Abandon()
     {
         if (git.Run("rev-parse", "--verify", "MERGE_HEAD").ExitCode == 0)
         {
-            // Se olvida la unión y el índice vuelve a HEAD sin tocar el árbol (nada se borra): los archivos del proyecto los
-            // sustituye la copia «Antes de unir», y lo que había quedó antes en Historial.
-            git.Run("merge", "--quit").RequireSuccess();
-            git.Run("reset", "-q").RequireSuccess();
+            // Lo que la unión trajo y la revisión reescribió se añade, para que «merge --abort» lo devuelva a HEAD sin negarse; lo
+            // demás que tuviera la persona sin confirmar (no lo tocó la unión) se queda como estaba. Lo de la carpeta ya está en Historial.
+            var touched = Names(git.Run("diff", "--name-only", "-z")).Intersect(Names(git.Run("diff", "--cached", "--name-only", "-z")), StringComparer.Ordinal).ToArray();
+            if (touched.Length > 0) git.Run(["add", "--", .. touched]).RequireSuccess();
+            git.Run("merge", "--abort").RequireSuccess();
+        }
+        else if (git.Run("rev-list", "--first-parent", "--merges", "-1", "HEAD") is { ExitCode: 0, Text.Length: > 0 } merged
+            && git.Run("rev-parse", "HEAD").Text == merged.Text)
+        {
+            // Una unión ya confirmada sin revisar: se da por revisada (la copia «Antes de unir» queda como cambio sobre ella).
+            git.Run("config", "--local", "unicomp.reviewedMerge", merged.Text).RequireSuccess();
+            var tree = git.Run("rev-parse", merged.Text + "^{tree}"); tree.RequireSuccess();
+            git.Run("config", "--local", "unicomp.reviewedTree", tree.Text).RequireSuccess();
         }
         string conflicts = Path.Combine(git.Folder, "equipo", "conflictos.json");
         if (File.Exists(conflicts)) File.Delete(conflicts);
@@ -214,6 +223,12 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
             foreach (string name in new[] { "base", "mio", "suyo" }) File.Delete(Path.Combine(Pending, name + ".unicomp"));
             File.Delete(WorktreeState);
         }
+    }
+
+    private static string[] Names(GitResult result)
+    {
+        result.RequireSuccess();
+        return Encoding.UTF8.GetString(result.Output).Split('\0', StringSplitOptions.RemoveEmptyEntries);
     }
 
     private string TeamPath(string path)

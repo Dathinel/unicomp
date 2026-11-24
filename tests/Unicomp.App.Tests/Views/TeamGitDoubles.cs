@@ -86,7 +86,8 @@ namespace Unicomp.App.Views.Team
 
         public Task<bool> DrainAsync() => _queue.DrainAsync(TimeSpan.FromSeconds(30));
         private static bool HasIdentity() => true;
-        private static bool Writable() => true;
+        public bool CanWrite { get; set; } = true;
+        private bool Writable() => CanWrite;
         private bool SameDocument(int generation, string message) => DocumentGeneration!() == generation;
         private static TextBlock TeamText(string text) => new() { Text = text };
         private static TextBox TeamInput(string label, string text = "") => new() { Header = label, Text = text };

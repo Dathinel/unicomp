@@ -32,10 +32,10 @@ internal sealed partial class TeamView
             UiTask.Run(GitActionAsync(folder, (git, _) => { git.CreateBranch(name); return null; }));
         }));
         TeamTasks.Children.Add(Button("Revisar unión pendiente", () => UiTask.Run(GitActionAsync(folder, static (_, merge) => merge.Resume(), checkSaved: false))));
-        TeamTasks.Children.Add(Button("Recargar desde disco", () => UiTask.Run(ReloadDiskAsync(folder))));
+        TeamTasks.Children.Add(Button("Recargar desde disco", () => UiTask.Run(_queue.Enqueue(() => ReloadDiskAsync(folder)))));
         // Solo con el documento desfasado: fuera de una unión, volver a una copia vieja se hace desde Historial (con su copia previa).
         if (DocumentDiskStale?.Invoke() == true)
-            TeamTasks.Children.Add(Button("Volver a Antes de unir", () => UiTask.Run(ReloadDiskAsync(folder, restore: true))));
+            TeamTasks.Children.Add(Button("Volver a Antes de unir", () => UiTask.Run(_queue.Enqueue(() => ReloadDiskAsync(folder, restore: true)))));
         IReadOnlyList<ProjectVersion> versions = [];
         var original = new ComboBox { Header = "Versión base común (unión local)", SelectedIndex = 0 };
         var other = new ComboBox { Header = "Versión de la otra rama", SelectedIndex = -1 };
@@ -103,7 +103,11 @@ internal sealed partial class TeamView
             try
             {
                 if (needed is not null && !await Task.Run(() => needed(new ProjectGit(folder)))) return false;
-                if (!Writable()) return false;
+                if (!Writable())
+                {
+                    if (needed is not null) MarkDiskStale?.Invoke();
+                    return false;
+                }
                 if (DocumentDiskStale?.Invoke() == true && checkSaved) throw new IOException(Services.Documents.DocumentSession.DiskStaleMessage);
                 if (DocumentDiskStale?.Invoke() != true && FlushCodeAsync is not null) await FlushCodeAsync();
                 if (_closed || !SameDocument(generation, "No se ejecutó Git") || Folder != folder) return false;
@@ -142,7 +146,7 @@ internal sealed partial class TeamView
                 Refresh(force: true);
                 return true;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException or KeyNotFoundException)
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException or KeyNotFoundException)
             {
                 _services!.Shell.Notify(NotificationSeverity.Error, "No se completó Git", e.Message
                     + (DocumentDiskStale?.Invoke() == true ? "\n" + Services.Documents.DocumentSession.DiskStaleMessage : ""));
@@ -179,12 +183,13 @@ internal sealed partial class TeamView
             if (restore)
             {
                 var who = Me!;
+                var catalog = _services!.Session.Views.Catalog;
                 if (RestoreBeforeMergeAsync is null || !await RestoreBeforeMergeAsync(() =>
                 {
                     using (var now = UnicompFolder.OpenAsZip(folder, acceptDisk: true))
                         ProjectHistory.Create(folder, now.ToArray(), "Antes de volver a Antes de unir", "", who, DateTimeOffset.Now, ProjectHistory.BeforeRestore);
                     var git = new ProjectGit(folder);
-                    if (Directory.Exists(Path.Combine(folder, ".git")) || File.Exists(Path.Combine(folder, ".git"))) new GitMerge(git, _services!.Session.Views.Catalog).Abandon();
+                    if (Directory.Exists(Path.Combine(folder, ".git")) || File.Exists(Path.Combine(folder, ".git"))) new GitMerge(git, catalog).Abandon();
                 })) return;
             }
             else
@@ -216,11 +221,13 @@ internal sealed partial class TeamView
             if (_closed || !SameDocument(generation, "No se unió") || !Writable() || !HasIdentity()) return false;
             try
             {
+                if (DocumentDiskStale?.Invoke() == true) throw new IOException(Services.Documents.DocumentSession.DiskStaleMessage);
                 if (FlushCodeAsync is not null) await FlushCodeAsync();
                 if (_closed || !SameDocument(generation, "No se unió") || Folder != folder) return false;
                 var views = _services!.Session.Views;
-                // El texto del historial de deshacer ya es inmutable; reconstruir y validar pertenece al trabajador.
-                string? json = views.CachedSnapshot;
+                // El texto del historial de deshacer ya es inmutable; reconstruir y validar pertenece al trabajador. Sin él y con
+                // cambios (recién recuperado), se serializa aquí: el disco no es lo de la pantalla.
+                string? json = views.CachedSnapshot ?? (DocumentHasChanges?.Invoke() == true ? views.Snapshot : null);
                 var code = new Dictionary<string, byte[]>(_services.Session.Code.Entries, StringComparer.Ordinal);
                 var meshes = views.Assembly.Mechanics.Meshes.ToArray();
                 var files = views.Assembly.Mechanics.Files.ToArray();

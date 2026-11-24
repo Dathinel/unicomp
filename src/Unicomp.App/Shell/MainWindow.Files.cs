@@ -182,6 +182,9 @@ internal sealed partial class MainWindow
             _settings.Current.AddRecentFile(path);
             ShowRecentFiles();
             Refresh($"Abierto {Path.GetFileName(path)}.");
+            // Abrir quita la marca de desfasado; si queda una unión de Git pendiente, la comprobación la vuelve a poner (también al
+            // reabrir la misma carpeta, donde el candado no cambia y SyncLock no comprueba).
+            if (TeamFolder is not null) Team.CheckGitConflicts();
             if (document.Editor.Notice is { } notice)
             {
                 Notify(NotificationSeverity.Warning, "El montaje abrió con cambios", notice);

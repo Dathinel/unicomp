@@ -302,4 +302,76 @@ public sealed class TeamGitActionsTests
             foreach (string file in Directory.EnumerateFiles(dir.File(""), "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
         }
     }
+
+    private static ProjectGit PendingRepository(TempDirectory dir, string folder)
+    {
+        File.AppendAllText(Path.Combine(folder, ".gitignore"), GitMerge.PendingFolder + "/\n");
+        var git = new ProjectGit(folder);
+        git.Run("init", "-b", "main").RequireSuccess();
+        git.Run("config", "user.name", "Ana").RequireSuccess();
+        git.Run("config", "user.email", "prueba@example.invalid").RequireSuccess();
+        git.Run("config", "commit.gpgsign", "false").RequireSuccess();
+        git.Run("add", "--all").RequireSuccess();
+        git.Run("commit", "-m", "Base").RequireSuccess();
+        string remote = dir.File("remoto.git");
+        git.Run("clone", "--bare", "--", folder, remote).RequireSuccess();
+        git.Run("remote", "add", "origin", new Uri(remote + Path.DirectorySeparatorChar).AbsoluteUri).RequireSuccess();
+        return git;
+    }
+
+    private static void Writable(TempDirectory dir)
+    {
+        foreach (string file in Directory.EnumerateFiles(dir.File(""), "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+    }
+
+    /// <summary>Segunda revisión del cierre (3): en solo lectura no se hace Git, pero una unión pendiente deja el documento desfasado igual.</summary>
+    [Fact]
+    public async Task Review8_checking_on_open_read_only_still_marks_a_pending_review()
+    {
+        var (dir, folder, document) = Project("solo-lectura.unicompdir", "Base");
+        using var temp = dir;
+        var git = PendingRepository(dir, folder);
+        try
+        {
+            _ = new GitMerge(git, document.Editor.Views.Catalog).Pull();
+            await document.OpenAsync(folder, acceptDisk: true);
+            await RunOnUi(async _ =>
+            {
+                var view = new TeamView(document, folder) { CanWrite = false };
+                view.CheckGitConflicts();
+                Assert.True(await view.DrainAsync());
+            });
+            Assert.True(document.DiskStale);
+        }
+        finally { Writable(dir); }
+    }
+
+    /// <summary>Segunda revisión del cierre (2): «Recargar» pulsado mientras Git trabaja espera a que acabe, y no desbloquea una unión pendiente.</summary>
+    [Fact]
+    public async Task Review8_reload_pressed_during_git_waits_for_it()
+    {
+        var (dir, folder, document) = Project("durante.unicompdir", "Base");
+        using var temp = dir;
+        _ = PendingRepository(dir, folder);
+        try
+        {
+            await document.OpenAsync(folder, acceptDisk: true);
+            using var gate = new ManualResetEventSlim();
+            await RunOnUi(async ui =>
+            {
+                ContentDialog.Answer = _ => ContentDialogResult.None;
+                var view = new TeamView(document, folder) { WorkStarting = () => gate.Wait(TimeSpan.FromSeconds(20)) };
+                Click(view, "Traer cambios");
+                ui.RunWhile(() => !document.DiskStale);
+                Click(view, "Recargar desde disco");
+                var wait = System.Diagnostics.Stopwatch.StartNew();
+                ui.RunWhile(() => wait.ElapsedMilliseconds < 400);
+                gate.Set();
+                Assert.True(await view.DrainAsync());
+                Assert.True(await document.DrainAsync(TimeSpan.FromSeconds(20)));
+            });
+            Assert.True(document.DiskStale);
+        }
+        finally { Writable(dir); }
+    }
 }

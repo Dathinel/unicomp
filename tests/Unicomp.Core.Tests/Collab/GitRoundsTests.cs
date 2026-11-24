@@ -512,4 +512,40 @@ public sealed class GitRoundsTests : IDisposable
         Assert.False(merger.HasPending);
         Assert.False(git.NeedsProjectReview());
     }
+
+    /// <summary>Segunda revisión del cierre (4): abandonar devuelve a HEAD lo que trajo la unión (también lo que no es del proyecto).</summary>
+    [Fact]
+    public void Review8_abandon_leaves_the_tree_clean_outside_the_project_too()
+    {
+        var git = Repository();
+        string readme = Path.Combine(git.Folder, "LEEME.md");
+        File.WriteAllText(readme, "base\n"); Commit(git, "Léeme");
+        var resistors = UnicompFolder.Load(git.Folder).Circuit.Components.Where(c => c.Reference.StartsWith('R')).Take(2).ToArray();
+        git.Run("switch", "-c", "ana").RequireSuccess();
+        Change(git, resistors[0].Reference, 4700); File.WriteAllText(readme, "de Ana\n"); Commit(git, "Ana");
+        git.Run("switch", "main").RequireSuccess();
+        Change(git, resistors[1].Reference, 2200); Commit(git, "Main");
+        git.Run("merge", "--no-commit", "ana").RequireSuccess();
+        var merger = new GitMerge(git, EstacionMeteoTests.Catalog);
+        _ = merger.Resume();
+        merger.Abandon();
+        Assert.Equal("base\n", File.ReadAllText(readme).Replace("\r\n", "\n", StringComparison.Ordinal));
+        Assert.Equal("", git.Run("status", "--porcelain", "--untracked-files=no").Text);
+    }
+
+    /// <summary>Segunda revisión del cierre (5): volver sobre una unión ya confirmada sin revisar la da por revisada (no vuelve a pedirse).</summary>
+    [Fact]
+    public void Review8_abandon_on_a_committed_unreviewed_merge_stops_asking()
+    {
+        var git = Repository();
+        var resistors = UnicompFolder.Load(git.Folder).Circuit.Components.Where(c => c.Reference.StartsWith('R')).Take(2).ToArray();
+        git.Run("switch", "-c", "ana").RequireSuccess();
+        Change(git, resistors[0].Reference, 4700); Commit(git, "Ana");
+        git.Run("switch", "main").RequireSuccess();
+        Change(git, resistors[1].Reference, 2200); Commit(git, "Main");
+        git.Run("merge", "--no-edit", "ana").RequireSuccess();
+        Assert.True(git.NeedsProjectReview());
+        new GitMerge(git, EstacionMeteoTests.Catalog).Abandon();
+        Assert.False(git.NeedsProjectReview());
+    }
 }

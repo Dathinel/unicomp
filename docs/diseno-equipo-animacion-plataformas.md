@@ -1117,7 +1117,22 @@ Una revisión de lectura con ojos nuevos encontró 2 altos y 5 medios. Las prueb
 | M6 | Un proyecto sin `*Uid` con un nombre reutilizado dejaba la revisión fallando siempre tras el `git merge` | Salida: «Volver a Antes de unir» (A2) olvida la unión y vuelve a lo de antes | La de `Abandon` |
 | M7 | La recarga tras Git cambiaba el montaje sin subir la generación | `Generation++` al recargar | `Review7_reload_after_git_is_a_new_generation` (App) |
 
-Bajos atendidos: el aviso «desfasado» solo sale cuando lo está; si el documento cambió antes de tocar disco, se dice eso. Bajos que quedan: pulsar dos acciones de Git seguidas une la segunda a la primera (misma clave de cola); el coste de `Capture`/`Restore` en cada edición y deshacer no se ha medido; la unión local con `CachedSnapshot` nulo tras recuperar no se ha reproducido.
+Bajos atendidos: el aviso «desfasado» solo sale cuando lo está; si el documento cambió antes de tocar disco, se dice eso. Bajos que quedan: pulsar dos acciones de Git seguidas une la segunda a la primera (misma clave de cola); el coste de `Capture`/`Restore` en cada edición y deshacer no se ha medido; la unión local con `CachedSnapshot` nulo tras recuperar no se ha reproducido (la segunda revisión vio que no se reproduce).
+
+#### Segunda revisión de lectura (Claude, 23-nov, sobre `888795a`)
+
+Otra revisión con ojos nuevos: 1 alto, 5 medios y 5 bajos. Las pruebas `Review8_*` se vieron fallar quitando cada arreglo.
+
+| # | Hallazgo | Arreglo | Prueba |
+|---|---|---|---|
+| A1 | Abrir otra vez el mismo proyecto quitaba la marca y no se volvía a comprobar (el candado no cambia y `SyncLock` no llama a la comprobación) | Tras cada apertura correcta se comprueba si queda una unión de Git; si queda, vuelve la marca | De ventana (`MainWindow`); la comprobación misma, con `Review7_*` y `Review8_checking_on_open_read_only_still_marks_a_pending_review` |
+| M2 | «Recargar» pulsado mientras Git trabajaba no esperaba: podía cargar el árbol provisional y desbloquear | Recargar y volver van por la cola del panel, detrás de lo de Git | `Review8_reload_pressed_during_git_waits_for_it` |
+| M3 | En solo lectura, comprobar al abrir no marcaba una unión pendiente | Si hay algo que revisar y no se puede escribir, se marca igual (sin hacer Git) | `Review8_checking_on_open_read_only_still_marks_a_pending_review` |
+| M4 | `Abandon` dejaba sucio lo que la unión trajo fuera del proyecto (un README) | Se añade lo que la unión trajo y la revisión reescribió y se aborta la unión: todo vuelve a HEAD; lo que la persona tuviera sin confirmar y la unión no tocó se queda | `Review8_abandon_leaves_the_tree_clean_outside_the_project_too` (Core, Git real) |
+| M5 | Volver sobre una unión ya confirmada sin revisar se repetía en cada apertura | Se da por revisada; la copia «Antes de unir» queda como cambio sobre ella | `Review8_abandon_on_a_committed_unreviewed_merge_stops_asking` (Core) |
+| M6 | La unión local tras Recuperar unía lo del disco, no lo recuperado | **No se reproduce**: la prueba mostró que tras Recuperar la instantánea ya está calculada (cargar la rellena). Queda una guarda: sin instantánea y con cambios, «lo mío» se serializa de la pantalla | — (la prueba escrita para verlo pasaba sin el arreglo y se quitó) |
+
+Bajos atendidos: recargar un árbol inválido avisa (`InvalidDataException`) en vez de caer como fallo; el catálogo se toma en la interfaz; volver busca la copia antes de abandonar la unión; la unión local se niega con el documento desfasado. Bajos que quedan: el instante entre recargar y volver a marcar con una unión pendiente (corre seguido en la interfaz y no se cuela nada de la cola, pero no tiene prueba propia); los nombres repetidos en archivos antiguos se resuelven por nombre en la unión (regla de compatibilidad, y una referencia ambigua se rechaza); la prueba de los botones de Git no detectaría Git movido fuera de los ganchos que mide.
 
 ## 11. Preguntas para Daniel
 
