@@ -112,7 +112,7 @@ public static class ModuleBehaviors
 
     private static double Amps(ComponentDefinition def) => def.Electrical.MaxCurrent > 0 ? def.Electrical.MaxCurrent : 0.02;
 
-    private static HBridge HBridgeFor(ComponentDefinition def, Func<string, int> pin) => def.Id switch
+    private static HBridge HBridgeFor(ComponentDefinition def, Func<string, int> pin) => (def.Source?.Component ?? def.Id) switch
     {
         // L298N: VS en "12V", salidas bipolares (caída ~1,35/1,2 V), entradas TTL (~2 V) y regulador auxiliar de 5 V.
         "L298N" => new HBridge(pin("12V"), pin("GND"), vcc: -1, stby: -1, aux: pin("5V"),

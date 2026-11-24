@@ -1,6 +1,6 @@
 ﻿# Compila y corre las pruebas con el SDK de .entorno\ (o UNICOMP_ENTORNO), con -warnaserror. Sale con 0 si todo pasó.
-# Uso: powershell -NoProfile -ExecutionPolicy Bypass -File build\probar.ps1 [-Filtro "texto"]
-param([string]$Filtro = '')
+# Uso: powershell -NoProfile -ExecutionPolicy Bypass -File build\probar.ps1 [-Filtro "texto"] [-Procesos 2]
+param([string]$Filtro = '', [int]$Procesos = 2)
 
 $ErrorActionPreference = 'Stop'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
@@ -10,11 +10,11 @@ $Dotnet = Join-Path $PSScriptRoot 'dotnet-local.cmd'
 $Solucion = Join-Path $Raiz 'Unicomp.slnx'
 
 Write-Host "[probar] Compilando $Solucion..."
-& $Dotnet build $Solucion -c Debug --nologo -warnaserror
+& $Dotnet build $Solucion -c Debug --nologo -warnaserror "-m:$Procesos" -nodeReuse:false -p:UseSharedCompilation=false
 if ($LASTEXITCODE -ne 0) { Write-Host "[probar] No compila (o hay advertencias)."; exit 1 }
 
 Write-Host "[probar] Corriendo las pruebas..."
-$argumentos = @('test', $Solucion, '--no-build', '-c', 'Debug', '--nologo')
+$argumentos = @('test', $Solucion, '--no-build', '-c', 'Debug', '--nologo', "-m:$Procesos", '-nodeReuse:false')
 # dotnet-local.cmd reenvía %*: el filtro va entre comillas para que cmd.exe no lo parta.
 if ($Filtro) { $argumentos += @('--filter', ('"FullyQualifiedName~' + $Filtro + '"')) }
 # Las pruebas con QEMU (EstacionFirmwareTests) se omiten sin el módulo, arduino-cli o el sketch: se cuentan para que no pase

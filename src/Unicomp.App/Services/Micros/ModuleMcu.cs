@@ -168,6 +168,7 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
                 SupportsDebug = m >= CosimLayout.DebugMinor,
                 SupportsBusCalls = m >= CosimLayout.BusMinor,
                 SupportsNet = m >= CosimLayout.NetMinor,
+                SupportsI2cStretch = value.TryGetProperty("i2cStretch", out var stretch) && stretch.ValueKind == JsonValueKind.True,
             };
         }
         catch (ModuleCallException e)
@@ -256,6 +257,8 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
     public bool SupportsBusCalls => _engine?.SupportsBusCalls ?? false;
 
     public bool SupportsNet => _engine?.SupportsNet ?? false;
+
+    public bool SupportsI2cStretch => _engine?.SupportsI2cStretch ?? false;
 
     /// <summary>La MAC del Wi-Fi del micro (la de su eFuse).</summary>
     public string? Mac { get; }

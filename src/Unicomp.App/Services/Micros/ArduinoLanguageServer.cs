@@ -20,8 +20,9 @@ public sealed class ArduinoLanguageServer : IAsyncDisposable
     private readonly Process _process;
     private readonly StringBuilder _stderr = new();
 
-    private ArduinoLanguageServer(Process process, LspClient client, string sketchFolder, string fqbn)
+    private ArduinoLanguageServer(Process process, LspClient client, string sketchFolder, string fqbn, string tempFolder)
     {
+        TempFolder = tempFolder;
         _process = process;
         Client = client;
         SketchFolder = sketchFolder;
@@ -32,6 +33,9 @@ public sealed class ArduinoLanguageServer : IAsyncDisposable
     /// Lo que se espera a <c>initialize</c>: el servidor no contesta hasta tener la primera base de datos de compilación (en frío,
     /// con el ESP32 y sus bibliotecas, más de un minuto en el equipo de Daniel). Mientras, el editor usa las palabras de Arduino.
     /// </summary>
+    /// <summary>La carpeta temporal propia del servidor (su TEMP): se borra al cerrarlo.</summary>
+    public string TempFolder { get; }
+
     public static readonly TimeSpan InitializeTimeout = TimeSpan.FromMinutes(5);
 
     /// <summary>Cuánto tardó en estar listo (de lanzar el proceso a contestar <c>initialize</c>).</summary>
@@ -87,11 +91,17 @@ public sealed class ArduinoLanguageServer : IAsyncDisposable
             WorkingDirectory = sketchFolder,
         };
         foreach (string a in Arguments(toolchain, fqbn)) start.ArgumentList.Add(a);
+        // Su TEMP es una carpeta propia: el servidor deja ahí sus «arduino-language-serverNNN» y al cerrarlo se borra entera (si no,
+        // cada servidor cerrado dejaba la suya en el TEMP de la persona; modo caos, semilla 101).
+        string temp = Path.Combine(Path.GetTempPath(), "unicomp-lsp-" + Guid.NewGuid().ToString("N")[..12]);
+        Directory.CreateDirectory(temp);
+        start.Environment["TEMP"] = temp;
+        start.Environment["TMP"] = temp;
         var process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo lanzar arduino-language-server.");
         Job.TryAssign(process);
         var rpc = new JsonRpcConnection(process.StandardOutput.BaseStream, process.StandardInput.BaseStream);
         var client = new LspClient(rpc, sketchFolder);
-        var server = new ArduinoLanguageServer(process, client, Path.GetFullPath(sketchFolder), fqbn);
+        var server = new ArduinoLanguageServer(process, client, Path.GetFullPath(sketchFolder), fqbn, temp);
         process.ErrorDataReceived += (_, e) =>
         {
             if (e.Data is null) return;
@@ -119,6 +129,22 @@ public sealed class ArduinoLanguageServer : IAsyncDisposable
         return server;
     }
 
+    private void DeleteTemp()
+    {
+        // clangd puede tardar un momento en soltar sus archivos tras morir su padre.
+        for (int i = 0; i < 10 && Directory.Exists(TempFolder); i++)
+        {
+            try
+            {
+                Directory.Delete(TempFolder, recursive: true);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                Thread.Sleep(200);
+            }
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         try
@@ -136,6 +162,7 @@ public sealed class ArduinoLanguageServer : IAsyncDisposable
             }
 
             _process.Dispose();
+            DeleteTemp();
         }
     }
 }

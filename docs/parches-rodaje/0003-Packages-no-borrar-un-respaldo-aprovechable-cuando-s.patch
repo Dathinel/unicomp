@@ -1,0 +1,51 @@
+From 247cf2991f66e03ee541941744a173e875d42d99 Mon Sep 17 00:00:00 2001
+From: Dathinel <danielgustavopp@gmail.com>
+Date: Mon, 23 Nov 2026 18:01:57 -0500
+Subject: [PATCH] =?UTF-8?q?Packages:=20no=20borrar=20un=20respaldo=20aprov?=
+ =?UTF-8?q?echable=20cuando=20solo=20su=20GLB=20est=C3=A1=20da=C3=B1ado=20?=
+ =?UTF-8?q?(revisi=C3=B3n=20de=20P0)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-Authored-By: Codex (OpenAI, gpt-6-astra) <noreply@openai.com>
+---
+ src/Rodaje.Packages/PackageInstaller.cs | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/src/Rodaje.Packages/PackageInstaller.cs b/src/Rodaje.Packages/PackageInstaller.cs
+index e1e4c0b..a3963ee 100644
+--- a/src/Rodaje.Packages/PackageInstaller.cs
++++ b/src/Rodaje.Packages/PackageInstaller.cs
+@@ -378,7 +378,8 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
+         }
+ 
+         string target = Path.Combine(root, id);
+-        if (IsComplete(target, id) || !IsComplete(aside, id))
++        // Un respaldo puede seguir siendo aprovechable con contenido degradado; solo la instalación nueva exige validación estricta.
++        if (IsComplete(target, id) || !IsComplete(aside, id, validateContent: false))
+         {
+             return TryDelete(aside);
+         }
+@@ -402,7 +403,7 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
+     }
+ 
+     /// <summary>Si la carpeta tiene un manifiesto válido con ese id y todos los archivos que nombra.</summary>
+-    private bool IsComplete(string directory, string id)
++    private bool IsComplete(string directory, string id, bool validateContent = true)
+     {
+         if (!Directory.Exists(directory))
+         {
+@@ -413,7 +414,7 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
+         {
+             var manifest = ManifestReader.ReadFile(Path.Combine(directory, PackageManifest.FileName), options: readOptions).Manifest;
+             if (manifest?.Id != id) return false;
+-            ValidateContent?.Invoke(new InstalledPackage(manifest, directory, PackageOrigin.Installed));
++            if (validateContent) ValidateContent?.Invoke(new InstalledPackage(manifest, directory, PackageOrigin.Installed));
+             return true;
+         }
+         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or ArgumentException)
+-- 
+2.54.0.windows.1
+

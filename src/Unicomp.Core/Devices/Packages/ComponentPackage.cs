@@ -202,7 +202,7 @@ public static class ComponentPackages
 {
     public sealed record LoadResult(IReadOnlyList<ComponentPackage> Packages, IReadOnlyList<string> Errors, IReadOnlyList<string> Notes);
 
-    public static LoadResult LoadFolder(string folder)
+    public static LoadResult LoadFolder(string folder, bool skipContentPackages = false)
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
         var packages = new List<ComponentPackage>();
@@ -211,8 +211,17 @@ public static class ComponentPackages
         foreach (string dir in Directory.EnumerateDirectories(folder).Order(StringComparer.Ordinal))
         {
             if (!File.Exists(Path.Combine(dir, "paquete.json"))) continue;
-            try { packages.Add(ComponentPackage.Load(dir)); }
-            catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException)
+            try
+            {
+                if (skipContentPackages)
+                {
+                    using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(dir, "paquete.json")));
+                    if (manifest.RootElement.ValueKind == JsonValueKind.Object && manifest.RootElement.TryGetProperty("kind", out var kind)
+                        && kind.ValueKind == JsonValueKind.String && kind.GetString() == "content") continue;
+                }
+                packages.Add(ComponentPackage.Load(dir));
+            }
+            catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or JsonException)
             {
                 errors.Add($"{Path.GetFileName(dir)}: {e.Message}");
             }

@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\externo\rodaje\src\Rodaje.Packages\Rodaje.Packages.csproj" />
+  </ItemGroup>
 
   <PropertyGroup>
     <RootNamespace>Unicomp.Core</RootNamespace>

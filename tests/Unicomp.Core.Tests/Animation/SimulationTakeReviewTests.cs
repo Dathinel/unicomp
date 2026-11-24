@@ -150,4 +150,56 @@ public class SimulationTakeReviewTests
         Assert.Null(live.Replay);
         Assert.Null(live.ReplayVisuals);
     }
+
+    /// <summary>
+    /// La toma guarda el LED de la placa de los micros (D13, GP25, G2, el WL_GPIO0 de la Pico W) en cada estado y la reproducción lo devuelve
+    /// igual, antes y después de escribirla.
+    /// </summary>
+    [Fact]
+    public void A_take_keeps_and_replays_the_board_LEDs()
+    {
+        var (_, live, _) = Resistor();
+        using var _live = live;
+        var take = new SimulationTake();
+        string[][] lit = [["U1"], [], ["U1", "U2"], ["U2"]];
+        var times = new List<double>();
+        foreach (var on in lit)
+        {
+            var snap = live.Advance(0.02) with { BoardLeds = on.ToHashSet(StringComparer.Ordinal) };
+            Assert.True(take.Add(snap));
+            times.Add(snap.Time);
+        }
+        var nodes = live.Snapshot!.Nodes;
+        foreach (var t in new[] { take, SimulationTake.Read(take.Write()) })
+            for (int i = 0; i < lit.Length; i++)
+                Assert.Equal(lit[i].Order(StringComparer.Ordinal), t.SnapshotAt(times[i] - times[0], nodes)!.BoardLeds.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>Una toma de antes (versión 2, sin el LED de la placa) se sigue leyendo: sus estados vuelven sin LED de placa.</summary>
+    [Fact]
+    public void An_old_take_without_board_LEDs_still_reads()
+    {
+        using var memory = new MemoryStream();
+        using (var w = new BinaryWriter(memory, Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write(Encoding.ASCII.GetBytes("UCTK"));
+            w.Write(2);
+            w.Write(1.0 / 60);
+            w.Write(1.0);
+            w.Write(0);                                   // nodos
+            for (int i = 0; i < 6; i++) w.Write(0);       // corrientes, pines, LED, calientes, piezas, textos
+            w.Write(0);                                   // avisos
+            w.Write(0);                                   // pantallas
+            w.Write(1);                                   // un estado
+            w.Write(0.5);
+            w.Write(true);
+            for (int i = 0; i < 3; i++) w.Write(0);       // tensiones, corrientes, por pin
+            w.Write(0);                                   // LED (estados)
+            w.Write(0);                                   // LED (brillo)
+            for (int i = 0; i < 4; i++) w.Write(0);       // calientes, poses, avisos, dispositivos
+        }
+        var take = SimulationTake.Read(memory.ToArray());
+        Assert.Equal(1, take.Count);
+        Assert.Equal(0.5, take.LastTime);
+    }
 }

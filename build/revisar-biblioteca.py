@@ -65,7 +65,7 @@ def revisar_glb(ruta, pieza, patrones, hallazgos):
     try: j = json_glb(ruta)
     except Exception: j = None
     if not isinstance(j, dict):
-        print("  AVISO: GLB ilegible,", ruta); return
+        hallazgos.append((pieza, "GLB", "archivo ilegible", "No se pudo leer el JSON del modelo")); return
     def extras(n, camino):
         if isinstance(n, dict):
             for k, v in n.items():

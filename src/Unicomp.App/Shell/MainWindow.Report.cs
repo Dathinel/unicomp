@@ -165,7 +165,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo guardar el informe de Word", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo guardar el informe de Word", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -192,7 +192,14 @@ internal sealed partial class MainWindow
         AutoVersion("Al entregar el informe");
         Notify(NotificationSeverity.Informational, "Informe guardado", Path.GetFileName(path), new NotificationAction("Abrir", () =>
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+            try
+            {
+                SystemAccess.Open(path);
+            }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                Notify(NotificationSeverity.Warning, "No se pudo abrir el informe", $"«{path}»: Windows no tiene un programa para abrirlo.");
+            }
         }));
     }
 }

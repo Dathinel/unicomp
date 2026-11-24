@@ -12,12 +12,15 @@ public sealed class CodeFile
     private readonly Dictionary<string, List<CodeDiagnostic>> _diagnostics = new(StringComparer.Ordinal);
     private List<CodeDiagnostic> _merged = [];
 
-    public CodeFile(string path, CodeDocument document, int tabSize = 2)
+    private readonly Action<string, byte[]> _write;
+
+    public CodeFile(string path, CodeDocument document, int tabSize = 2, Action<string, byte[]>? write = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentNullException.ThrowIfNull(document);
         Path = System.IO.Path.GetFullPath(path);
         Document = document;
+        _write = write ?? WriteBytes;
         Editing = new CodeEditing(document, tabSize);
         Highlighter = new CodeHighlighter(document, string.Equals(System.IO.Path.GetExtension(path), ".py", StringComparison.OrdinalIgnoreCase));
         Folding = new CodeFolding(document);
@@ -58,13 +61,24 @@ public sealed class CodeFile
 
     public static CodeFile Load(string path, int tabSize = 2) => new(path, CodeDocument.FromBytes(File.ReadAllBytes(path)), tabSize);
 
-    /// <summary>Escribe el archivo (con su final de línea y codificación) y lo marca como guardado; primero a un temporal.</summary>
-    public void Save()
+    /// <summary>Dentro del turno de DocumentSession: toma el texto en la interfaz y escribe fuera de ella.</summary>
+    public async Task SaveAsync()
     {
-        string temp = Path + ".unicomp-tmp";
-        File.WriteAllBytes(temp, Document.ToBytes());
-        File.Move(temp, Path, overwrite: true);
-        Document.MarkSaved();
+        byte[] bytes = Document.ToBytes();
+        int mark = Document.CaptureSaveMark();
+        await Task.Run(() => _write(Path, bytes));
+        Document.MarkSaved(mark);
+    }
+
+    private static void WriteBytes(string path, byte[] bytes)
+    {
+        string temp = $"{path}.{Guid.NewGuid():N}.unicomp-tmp";
+        try
+        {
+            File.WriteAllBytes(temp, bytes);
+            File.Move(temp, path, overwrite: true);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
     /// <summary>Sustituye los diagnósticos de una fuente por los que traen este archivo (los de otros archivos se ignoran).</summary>

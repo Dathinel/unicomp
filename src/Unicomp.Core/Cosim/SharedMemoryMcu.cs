@@ -137,6 +137,8 @@ public sealed class SharedMemoryMcu : IMcuEngine
     /// <summary>El módulo dijo en <c>open</c> un layout 1.3 o más (<c>NET_RX</c> y <c>NET_TX</c>).</summary>
     public bool SupportsNet { get; init; }
 
+    public bool SupportsI2cStretch { get; init; }
+
     public bool PostNetRx(ulong t, int rssiDbm, ReadOnlySpan<byte> frame)
     {
         if (!SupportsNet || Fault is not null) return false;

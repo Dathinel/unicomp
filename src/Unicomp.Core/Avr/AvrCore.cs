@@ -122,6 +122,36 @@ public sealed partial class AvrCore
     /// <summary>Fin de la zona de E/S del espacio de datos (lo de debajo pasa por los registros de los periféricos).</summary>
     public int IoEnd { get; }
 
+    public AvrSpm? SelfProgramming { get; set; }
+
+    private ulong _vectorUntil;
+    private ulong _vectorBlockThrough;
+
+    internal byte ReadMcuControl()
+    {
+        if (AwakeCycles >= _vectorUntil) Data[0x55] &= 0xFE;
+        return Data[0x55];
+    }
+
+    internal void WriteMcuControl(byte value)
+    {
+        byte old = ReadMcuControl();
+        int vectors = old & 2;
+        if ((value & 1) != 0)
+        {
+            _vectorUntil = AwakeCycles + 4;
+            vectors |= 1;
+        }
+        else if ((old & 1) != 0)
+        {
+            vectors = value & 2;
+            _vectorUntil = 0;
+            _vectorBlockThrough = _instructions + 1;
+        }
+        Data[0x55] = (byte)((value & 0xFC) | vectors);
+        _attention = true;
+    }
+
     /// <summary>Palabras del programa (la flash).</summary>
     public ushort[] Flash { get; }
 
@@ -207,7 +237,7 @@ public sealed partial class AvrCore
     public void MapPeek(int address, Func<byte> peek) => _peeks[address] = peek;
 
     /// <summary>Un registro de E/S tal como está, sin los efectos de leerlo.</summary>
-    public byte PeekIo(int a) => _peeks.TryGetValue(a, out var p) ? p() : Peek(a);
+    public byte PeekIo(int a) => _peeks.TryGetValue(a, out var p) ? p() : a >= IoStart && a < IoEnd ? ReadIo(a) : Peek(a);
 
     /// <summary>Un registro de E/S (dirección del espacio de datos) con lectura o escritura propias.</summary>
     public void MapIo(int address, Func<int, byte>? read, Action<int, byte>? write, bool writeOneSemantics = false)
@@ -264,10 +294,12 @@ public sealed partial class AvrCore
     public void ResetCpu()
     {
         Array.Clear(Data, 0, IoStart);
-        Pc = 0;
+        Pc = SelfProgramming?.ResetWord ?? 0;
         Sreg = 0;
         Sp = Data.Length - 1;
         _irq = 0;
+        _vectorUntil = 0;
+        _vectorBlockThrough = 0;
         if (_sleeping) _slept += _cycle - _sleptAt;
         _sleeping = false;
     }
@@ -354,6 +386,12 @@ public sealed partial class AvrCore
         while (_cycle < until)
         {
             if (_stop) return;
+            if (SelfProgramming is { StallUntil: var stalled } && stalled > _cycle)
+            {
+                _cycle = Math.Min(until, Math.Min(stalled, _nextEvent));
+                if (_cycle >= _nextEvent) Events();
+                continue;
+            }
             if (_sleeping)
             {
                 // Lo que llegó entre corridas (una entrada con su ciclo ya pasado) despierta al empezar, no al final de esta.
@@ -366,7 +404,7 @@ public sealed partial class AvrCore
                 continue;
             }
             // Una interrupción que llegó entre corridas (una entrada con su ciclo ya pasado) entra al empezar, no al final.
-            if (_irq != 0 && (_sreg & FlagI) != 0 && !_irqBlock)
+            if (CanInterrupt && !_irqBlock)
             {
                 Interrupt();
                 continue;
@@ -378,7 +416,7 @@ public sealed partial class AvrCore
                 return;
             }
             Slices++;
-            Execute(Math.Min(until, _nextEvent), watch || _irqBlock);
+            Execute(Math.Min(until, _nextEvent), watch || _irqBlock || (_irq != 0 && (_sreg & FlagI) != 0));
             After();
         }
     }
@@ -386,6 +424,11 @@ public sealed partial class AvrCore
     /// <summary>Una instrucción (y la interrupción que toque detrás): lo que hace «stepi» del depurador.</summary>
     public void Step()
     {
+        while (SelfProgramming is { StallUntil: var stalled } && stalled > _cycle)
+        {
+            _cycle = Math.Min(stalled, _nextEvent);
+            Events();
+        }
         if (_sleeping)
         {
             _cycle++;
@@ -405,7 +448,7 @@ public sealed partial class AvrCore
     {
         if ((_irq & WakeMask()) == 0) return;
         Awake();
-        if ((_sreg & FlagI) != 0) Interrupt();
+        if (CanInterrupt) Interrupt();
     }
 
     private void After()
@@ -419,7 +462,7 @@ public sealed partial class AvrCore
             return;
         }
         // Tras SEI o RETI va una instrucción más antes de la primera interrupción.
-        if (_irq != 0 && (_sreg & FlagI) != 0 && !_irqBlock) Interrupt();
+        if (CanInterrupt && !_irqBlock) Interrupt();
     }
 
     public long EventRuns { get; private set; }
@@ -457,10 +500,14 @@ public sealed partial class AvrCore
         _ack[v]?.Invoke(v);
         PushPc(Pc);
         Sreg &= unchecked((byte)~FlagI);
-        Pc = v * 2;
+        Pc = VectorBase + v * 2;
         _cycle += _pc22 ? 5u : 4u;
         if (_cycle >= _nextEvent) Events();
     }
+
+    private int VectorBase => (Data[0x55] & 2) != 0 ? (SelfProgramming?.BootStart ?? 0) / 2 : 0;
+    private bool CanInterrupt => _irq != 0 && (_sreg & FlagI) != 0 && AwakeCycles >= _vectorUntil && _instructions >= _vectorBlockThrough &&
+        (SelfProgramming is null || SelfProgramming.StallUntil <= _cycle && SelfProgramming.AllowsInterrupt(_pc, VectorBase));
 
     // La pila: en la SRAM directa; en la zona de E/S, por sus registros (Push y Pop).
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]

@@ -107,6 +107,9 @@ public interface IMcuEngine : IDisposable
 
     bool PostEnLevel(ulong t, bool level);
 
+    /// <summary>RESET/EN con su causa eléctrica; los motores sin registro de causas usan solo el nivel.</summary>
+    bool PostResetLevel(ulong t, bool level, bool brownout) => PostEnLevel(t, level);
+
     bool PostUartRx(ulong t, int uart, ReadOnlySpan<byte> bytes);
 
     /// <summary>La pista analógica: <paramref name="count"/> muestras por fila desde <paramref name="t0Ns"/> cada <paramref name="dtNs"/>,
@@ -162,6 +165,18 @@ public interface IMcuEngine : IDisposable
 
     /// <summary>El micro como esclavo I²C de otro micro del montaje (la TWI del AVR); null si no lo hace.</summary>
     II2cTarget? I2cTarget => null;
+
+    /// <summary>El maestro puede suspender una llamada I²C mientras el esclavo mantiene SCL bajo.</summary>
+    bool SupportsI2cStretch => false;
+
+    /// <summary>El micro como esclavo SPI de otro micro del montaje (o de otro SPI suyo); null si no lo hace.</summary>
+    ISpiTarget? SpiTarget => null;
+
+    /// <summary>Sus esclavos I²C, uno por controlador (el RP2040 tiene dos, cada uno en sus pines).</summary>
+    IReadOnlyList<II2cTarget> I2cTargets => I2cTarget is { } t ? [t] : [];
+
+    /// <summary>Sus esclavos SPI, uno por controlador.</summary>
+    IReadOnlyList<ISpiTarget> SpiTargets => SpiTarget is { } t ? [t] : [];
 
     /// <summary>Habla <c>NET_RX</c> y <c>NET_TX</c> (layout 1.3): el Wi-Fi del micro oye y habla por el concentrador de radio del montaje.</summary>
     bool SupportsNet => false;

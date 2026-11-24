@@ -90,7 +90,7 @@ internal sealed class RpSoftI2c
                 {
                     b.Reading = (b.Shift & 1) != 0;
                     _address[index] = b.Shift >> 1;
-                    ack = Call(index, b.Reading ? 0 : 1) == 0;
+                    ack = Call(index, b.Reading ? 0 : 1, (uint)(b.Sda + 1) | (uint)(b.Scl + 1) << 8) == 0;
                     b.Active = true;
                 }
                 else ack = Call(index, 5, b.Shift) == 0;

@@ -31,10 +31,11 @@ public sealed class AvrEeprom : AvrPeripheral
 
     private int Address => (_eearh << 8 | _eearl) % Core.Eeprom.Length;
 
-    public void Reset()
+    public void Reset(bool powered = true)
     {
-        (_eecr, _eedr, _eearl, _eearh, _masterUntil) = (0, 0, 0, 0, 0);
-        Reschedule(ulong.MaxValue);
+        bool writing = powered && (_eecr & 2) != 0;
+        (_eecr, _eedr, _eearl, _eearh, _masterUntil) = (writing ? (byte)2 : (byte)0, 0, 0, 0, 0);
+        if (!writing) Reschedule(ulong.MaxValue);
         Irq();
     }
 
@@ -50,8 +51,9 @@ public sealed class AvrEeprom : AvrPeripheral
             // Los 4 ciclos son de la CPU: dormida no corren.
             _masterUntil = Core.AwakeCycles + 4;
         }
-        else if ((v & 0x02) != 0 && (_eecr & 0x04) != 0 && Core.AwakeCycles <= _masterUntil && !busy)
+        else if ((v & 0x02) != 0 && (_eecr & 0x04) != 0 && Core.AwakeCycles <= _masterUntil && !busy && Core.SelfProgramming is not { Busy: true })
         {
+            Core.SelfProgramming?.ClearBuffer();
             _eecr = (byte)((_eecr | 0x02) & ~0x04);
             _mode = (_eecr >> 4) & 3;
             (_writeAddress, _writeData) = (Address, _eedr);

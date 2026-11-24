@@ -74,6 +74,7 @@ internal sealed partial class MainWindow
 
     private void ShowNotification(EditorNotification notification)
     {
+        _chaos?.Noticed(notification);
         if (!_closed && ReferenceEquals(_notifications.Post(notification), notification))
         {
             Display(notification);

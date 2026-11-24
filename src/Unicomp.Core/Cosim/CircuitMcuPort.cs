@@ -37,6 +37,7 @@ public sealed class CircuitMcuPort : IMcuPort
     private readonly int[] _uartTx = [-1, -1, -1, -1], _uartRx = [-1, -1, -1, -1];
     private readonly List<(int Uart, byte[] Bytes)> _serialIn = [];
     private bool _primed, _busCalls;
+    private bool _resetBrownout;
     private readonly string? _mac;
     private Radio.McuRadioNode? _radio;
 
@@ -103,7 +104,21 @@ public sealed class CircuitMcuPort : IMcuPort
 
     public ulong SpiCsMask => (ulong)SpiCsPins;
 
-    public UInt128 SpiCsPins { get; }
+    public UInt128 SpiCsPins { get; private set; }
+
+    /// <summary>
+    /// Los micros del montaje que pueden ser esclavos SPI (también este mismo, con otro de sus SPI): su puerto y su esclavo. El maestro los
+    /// encuentra por las redes de su CS, su SCK y su RX.
+    /// </summary>
+    public Func<IEnumerable<(CircuitMcuPort Port, ISpiTarget Target)>>? SpiMicros { get; set; }
+
+    /// <summary>Los pines de este micro en esa red avisan de sus flancos por llamadas (el CS de un micro esclavo). Antes de la primera corrida.</summary>
+    public void AddSpiCsNode(int node)
+    {
+        if (node <= 0) return;
+        for (int i = 0; i < _pins.Gpios.Count; i++)
+            if (_pins.Nodes[3 + i] == node && _pins.Gpios[i] < 128) SpiCsPins |= UInt128.One << _pins.Gpios[i];
+    }
 
     public void UseBusCalls()
     {
@@ -192,6 +207,7 @@ public sealed class CircuitMcuPort : IMcuPort
         double en = _sim.Voltage(_en) - _sim.Voltage(_gnd);
         (_prev[Pins], _level[Pins]) = (en, en >= 0.5 * vdd);
         _sent[Pins] = _level[Pins];
+        _resetBrownout = vdd < Family.BrownoutVolts;
     }
 
     public bool Level(int gpio)
@@ -212,6 +228,8 @@ public sealed class CircuitMcuPort : IMcuPort
     public void ApplyPinState(ulong worldNs, PinState state)
     {
         if (_ledGpio >= 0 && state.Gpio == _ledGpio) BoardLedOn = state.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput && state.Level != _ledActiveLow;
+        // Lo que no es un pin del micro (el WL_GPIO0 de la radio de la Pico W) solo cuenta para el LED de la placa.
+        if (state.Gpio >= Pins) return;
         int g = state.Gpio, i = _index[g];
         if (i < 0) return;
         var before = _pins.State(i);
@@ -279,7 +297,7 @@ public sealed class CircuitMcuPort : IMcuPort
         // EN: su nivel lógico, y la caída de tensión lo baja como el detector del IDF.
         double en = _sim.Voltage(_en) - _sim.Voltage(_gnd);
         if (vdd < Family.BrownoutVolts) en = 0;
-        Edge(Pins, _en, en, Math.Max(vdd, Family.BrownoutVolts), fromNs, toNs, true, into);
+        Edge(Pins, _en, en, Math.Max(vdd, Family.BrownoutVolts), fromNs, toNs, true, into, brownout: vdd < Family.BrownoutVolts);
         // El cambio del dispositivo se ve en la tensión un paso después; pasado eso, ya no es de ningún flanco.
         if (_deviceSwitch.Count > 0)
             foreach (int key in _deviceSwitch.Keys.ToArray())
@@ -292,7 +310,7 @@ public sealed class CircuitMcuPort : IMcuPort
     }
 
 
-    private void Edge(int g, int node, double v, double vdd, ulong from, ulong to, bool inputEnabled, List<McuEdge> into)
+    private void Edge(int g, int node, double v, double vdd, ulong from, ulong to, bool inputEnabled, List<McuEdge> into, bool brownout = false)
     {
         double before = _prev[g];
         _prev[g] = v;
@@ -309,9 +327,11 @@ public sealed class CircuitMcuPort : IMcuPort
         }
         else if (g < Pins && _pendingEnable[g] is ulong enabled) at = Math.Max(from, enabled);
         if (g < Pins) _pendingEnable[g] = null;
-        if (!inputEnabled || _sent[g] == _level[g]) return;
+        bool causeChanged = g == Pins && !_level[g] && brownout != _resetBrownout;
+        if (g == Pins) _resetBrownout = brownout;
+        if (!inputEnabled || (_sent[g] == _level[g] && !causeChanged)) return;
         _sent[g] = _level[g];
-        into.Add(new McuEdge(Math.Min(at, to - 1), g == Pins ? McuEdge.En : g, _level[g]));
+        into.Add(new McuEdge(Math.Min(at, to - 1), g == Pins ? McuEdge.En : g, _level[g], brownout));
     }
 
     /// <summary>Los nodos de pines con un dispositivo de salida temporizada y si además cuelga un condensador.</summary>
@@ -416,13 +436,27 @@ public sealed class CircuitMcuPort : IMcuPort
             return 0xFF;
         }
         int sck = (int)((b >> 8) & 0xFF) - 1, mosi = (int)((b >> 16) & 0xFF) - 1, miso = (int)((b >> 24) & 0xFF) - 1;
+        // El CSn del propio SPI del maestro (RP2040) viene en la llamada: está bajo durante la trama.
+        int hwCs = gpio - 1;
+        bool Selected(int node) => node > 0 && ((hwCs >= 0 && GpioNode(hwCs) == node)
+            || Enumerable.Range(0, Math.Min(Pins, 64)).Any(g => ((_spiLow >> g) & 1) != 0 && GpioNode(g) == node));
         // Un dispositivo que no tiene ese pin en su modelo no se puede comprobar: vale.
         bool Wired(Devices.DeviceEntry e, Devices.DevicePinRole role, int g) =>
             e.Model.Info.Pin(role) is null || (GpioNode(g) is var node and > 0 && e.Node(role) == node);
+        // Otro micro (o este, con su otro SPI) en modo esclavo con su CS bajo y SCK y RX en las redes del maestro.
+        foreach (var (port, target) in SpiMicros?.Invoke() ?? [])
+        {
+            if (!Selected(port.NodeOf(target.CsGpio))) continue;
+            // Sin el pin (−1 a los dos lados) no hay conexión: SCK y el dato tienen que estar en la misma red de verdad.
+            int sckNode = GpioNode(sck), rxNode = GpioNode(mosi);
+            if (sckNode <= 0 || rxNode <= 0 || port.NodeOf(target.SckGpio) != sckNode || port.NodeOf(target.RxGpio) != rxNode) continue;
+            byte answer = target.Exchange((byte)b);
+            return GpioNode(miso) is var mn and > 0 && port.NodeOf(target.TxGpio) == mn ? answer : 0xFFu;
+        }
         foreach (var e in _devices.Entries)
         {
             int cs = e.Node(Devices.DevicePinRole.SpiCs);
-            if (cs <= 0 || !Enumerable.Range(0, Math.Min(Pins, 64)).Any(g => ((_spiLow >> g) & 1) != 0 && GpioNode(g) == cs)) continue;
+            if (!Selected(cs)) continue;
             if (!Wired(e, Devices.DevicePinRole.SpiSck, sck) || !Wired(e, Devices.DevicePinRole.SpiMosi, mosi)) continue;
             byte reply = Devices.DeviceBank.Spi(e, (byte)b, time);
             return Wired(e, Devices.DevicePinRole.SpiMiso, miso) ? reply : 0xFFu;

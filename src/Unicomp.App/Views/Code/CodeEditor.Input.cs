@@ -217,6 +217,14 @@ internal sealed partial class CodeEditor
         TypeText(f, text);
     }
 
+    /// <summary>Modo caos: escribe <paramref name="text"/> como el teclado, en el archivo abierto; <c>false</c> si no hay ninguno.</summary>
+    internal bool ChaosType(string text)
+    {
+        if (_file is not { } f) return false;
+        TypeText(f, text);
+        return true;
+    }
+
     /// <summary>Lo escrito por el teclado o por el IME fuera de una composición: en cada cursor, y lo que dispara el autocompletado.</summary>
     private void TypeText(CodeFile f, string text)
     {
@@ -243,14 +251,14 @@ internal sealed partial class CodeEditor
         // Al portapapeles con los finales del archivo, para que el Bloc de notas o el Arduino IDE lo peguen igual.
         string eol = _file?.Document.LineEnding ?? "\r\n";
         data.SetText(eol == "\n" ? text : text.Replace("\n", eol, StringComparison.Ordinal));
-        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+        Shell.SystemAccess.SetClipboard(data);
         _wholeLineClip = wholeLines ? text : null;
     }
 
     private async Task PasteAsync()
     {
         if (_file is not { } f) return;
-        var content = Windows.ApplicationModel.DataTransfer.Clipboard.GetContent();
+        var content = Shell.SystemAccess.ClipboardContent();
         if (!content.Contains(StandardDataFormats.Text)) return;
         string text = (await content.GetTextAsync()).Replace("\r\n", "\n", StringComparison.Ordinal);
         if (!ReferenceEquals(_file, f)) return;

@@ -96,7 +96,8 @@ internal sealed class Rp2040Rom(Rp2040Chip chip)
             Memset or Memset4 => DoMemset(c),
             Memcpy or Memcpy44 => DoMemcpy(c),
             UsbBoot => DoUsbBoot(c),
-            ConnectFlash or ExitXip or FlushCache or EnterXip => Ret(c, c[0], 50),
+            FlushCache => FlushXip(c),
+            ConnectFlash or ExitXip or EnterXip => Ret(c, c[0], 50),
             RangeErase => DoErase(c),
             RangeProgram => DoProgram(c),
             DebugTrampoline => DoTrampoline(c),
@@ -113,6 +114,13 @@ internal sealed class Rp2040Rom(Rp2040Chip chip)
     {
         c.Lock($"el programa llamó a la ROM en 0x{pc:X4}, una función que la bootrom mínima no tiene");
         return 1;
+    }
+
+    /// <summary>flash_flush_cache: vacía la caché de XIP (tras borrar o programar la flash).</summary>
+    private int FlushXip(CortexM0 c)
+    {
+        chip.Xip.Flush();
+        return Ret(c, c[0], 50);
     }
 
     private static int Ret(CortexM0 c, uint r0, int cycles)

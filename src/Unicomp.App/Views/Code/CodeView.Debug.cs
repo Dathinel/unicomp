@@ -246,7 +246,7 @@ internal sealed partial class CodeView
         UpdateDebugBar();
         try
         {
-            SaveFiles(c);
+            if (!await SaveFilesAsync(c)) return;
             _debug = await start(c.Reference, _optimizeDebug.IsChecked == true);
             if (_debug is null) return;
             FillPinBox(_debug.Family);

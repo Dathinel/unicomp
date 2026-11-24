@@ -15,6 +15,12 @@ namespace Unicomp.Core.Cosim;
 /// </summary>
 public interface II2cTarget
 {
+    /// <summary>Origen del reloj del esclavo en ns del mundo (lo fija el coordinador al unirlo).</summary>
+    ulong TimeOriginNs { get; set; }
+
+    /// <summary>Sello del siguiente suceso del bus: sus efectos no pueden aparecer antes en el esclavo.</summary>
+    void At(ulong worldNs);
+
     /// <summary>Los pines de SDA y SCL del esclavo (números de la frontera).</summary>
     int SdaGpio { get; }
 
@@ -25,6 +31,9 @@ public interface II2cTarget
 
     /// <summary>Si contestaría a esa dirección, sin cambiar nada (para las comprobaciones del bus).</summary>
     bool Answers(int address, bool read);
+
+    /// <summary>Captura el reconocimiento en el sello de At: 0 ACK, 1 NACK, -1 mientras el esclavo no haya llegado.</summary>
+    int PollAddress(int address, bool read) => Answers(address, read) ? 0 : 1;
 
     /// <summary>Estira SCL: su programa aún no ha atendido el suceso anterior.</summary>
     bool Busy { get; }
@@ -83,10 +92,17 @@ public sealed class I2cBus
     // Un aviso por causa (la clave no lleva cifras): una tensión que cambia actualiza el texto en vez de sumar avisos.
     private readonly List<(string Key, string Text)> _warnings = [];
     private readonly List<string> _log = [];
-    private readonly StringBuilder _pending = new();
-    private Attached? _target;
-    private bool _failed;
-    private double _startTime;
+    private sealed class BusState
+    {
+        public StringBuilder Pending { get; } = new();
+        public Attached? Target;
+        public bool Failed;
+        public (ulong At, uint Command)? AddressWait;
+        public double StartTime;
+        public List<II2cTarget> Slaves { get; } = [];
+    }
+
+    private readonly BusState[] _buses = [new(), new()];
 
     private sealed record Attached(DeviceEntry Device, int Vdd, int Gnd, int Sda, int Scl)
     {
@@ -145,71 +161,98 @@ public sealed class I2cBus
 
     private IDictionary<string, double>? Quantities(string component) => _devices.FirstOrDefault(d => d.Device.Component == component)?.Device.Host.Quantities;
 
-    /// <summary>Un evento de QEMU (§2.4.6): <paramref name="a"/> trae bus, dirección y evento; <paramref name="b"/>, el byte escrito.</summary>
+    /// <summary>
+    /// Un evento de QEMU (§2.4.6): <paramref name="a"/> trae bus, dirección y evento; <paramref name="b"/>, el byte escrito. En el inicio, un
+    /// maestro que sabe sus pines (el RP2040) los manda en <paramref name="b"/>: SDA + 1 en el byte bajo y SCL + 1 en el siguiente.
+    /// </summary>
     public uint Event(ulong worldNs, uint a, uint b)
     {
         int bus = (int)(a & 0xFF), address = (int)((a >> 8) & 0x7F), ev = (int)((a >> 16) & 0xFF);
+        if ((uint)bus >= _buses.Length) return ev == 6 ? 0xFFu : 1u;
+        var state = _buses[bus];
         double t = worldNs * 1e-9;
         switch (ev)
         {
             case 0 or 1:
-                Flush();
-                bool read = ev == 0;
-                _target = null;
-                // Un inicio sin parada antes es un reinicio: el esclavo que estaba direccionado lo ve (0xA0) antes de lo siguiente.
-                foreach (var s in _slaves) s.StopCondition();
-                _slaves.Clear();
-                _startTime = t;
-                _failed = !Check(bus, address, read, out _target);
-                if (_slaves.Count > 0)
+                if (b != 0 && bus is >= 0 and <= 1) _pinsOf[bus] = ((int)(b & 0xFF) - 1, (int)(b >> 8 & 0xFF) - 1);
+                HashSet<II2cTarget>? matches = null;
+                if (MasterWaits && BusNodes(bus) is { } lines)
                 {
-                    _pending.Append(string.Create(CultureInfo.InvariantCulture, $"{(read ? "R" : "W")} 0x{address:X2}"));
-                    if (_failed) { _slaves.Clear(); _pending.Append(" NACK"); return 1; }
-                    foreach (var s in _slaves) s.Address(address, read);
+                    ulong at = state.AddressWait is { } wait && wait.Command == a ? wait.At : worldNs;
+                    matches = [];
+                    bool pending = false;
+                    foreach (var m in Micros?.Invoke() ?? [])
+                    {
+                        if (m.Sda <= 0 || m.Scl <= 0 || !Same(m.Sda, lines.Sda) || !Same(m.Scl, lines.Scl)) continue;
+                        m.Target.At(at);
+                        int result = m.Target.PollAddress(address, ev == 0);
+                        pending |= result < 0;
+                        if (result == 0) matches.Add(m.Target);
+                    }
+                    if (pending) { state.AddressWait = (at, a); return StretchWrite; }
+                    worldNs = at;
+                    t = at * 1e-9;
+                }
+                state.AddressWait = null;
+                Flush(state);
+                bool read = ev == 0;
+                state.Target = null;
+                // Un inicio sin parada antes es un reinicio: el esclavo que estaba direccionado lo ve (0xA0) antes de lo siguiente.
+                foreach (var s in state.Slaves) { s.At(worldNs); s.StopCondition(); }
+                state.Slaves.Clear();
+                state.StartTime = t;
+                state.Failed = !Check(bus, state, address, read, out state.Target, matches);
+                if (state.Slaves.Count > 0)
+                {
+                    state.Pending.Append(string.Create(CultureInfo.InvariantCulture, $"{(read ? "R" : "W")} 0x{address:X2}"));
+                    if (state.Failed) { state.Slaves.Clear(); state.Pending.Append(" NACK"); return 1; }
+                    foreach (var s in state.Slaves) { s.At(worldNs); s.Address(address, read); }
                     return 0;
                 }
-                _pending.Append(string.Create(CultureInfo.InvariantCulture, $"{(read ? "R" : "W")} 0x{address:X2}"));
-                if (!_failed && !DeviceBank.I2c(_target!.Device, new I2cTransaction(I2cEventKind.Start, read, 0, t)).Ack)
+                state.Pending.Append(string.Create(CultureInfo.InvariantCulture, $"{(read ? "R" : "W")} 0x{address:X2}"));
+                if (!state.Failed && !DeviceBank.I2c(state.Target!.Device, new I2cTransaction(I2cEventKind.Start, read, 0, t)).Ack)
                 {
-                    _failed = true;
-                    Faulted(_target);
+                    state.Failed = true;
+                    Faulted(state.Target);
                 }
-                if (_failed) { _pending.Append(" NACK"); return 1; }
-                if (read) _pending.Append(" →");
+                if (state.Failed) { state.Pending.Append(" NACK"); return 1; }
+                if (read) state.Pending.Append(" →");
                 return 0;
             case 5:
-                if (_slaves.Count > 0)
+                if (state.Slaves.Count > 0)
                 {
                     // Uno que estira SCL detiene el byte para todos (la llamada general llega a la vez).
-                    if (MasterWaits && _slaves.Exists(s => s.Busy)) return StretchWrite;
+                    if (MasterWaits && state.Slaves.Exists(s => s.Busy)) return StretchWrite;
                     bool mack = false;
-                    foreach (var s in _slaves) mack |= s.Write((byte)b, force: true) == 0;
-                    _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {(byte)b:X2}{(mack ? "" : " NACK")}"));
+                    foreach (var s in state.Slaves) { s.At(worldNs); mack |= s.Write((byte)b, force: true) == 0; }
+                    state.Pending.Append(string.Create(CultureInfo.InvariantCulture, $" {(byte)b:X2}{(mack ? "" : " NACK")}"));
                     return mack ? 0u : 1u;
                 }
-                if (_failed || _target is null) return 1;
-                bool ack = DeviceBank.I2c(_target.Device, new I2cTransaction(I2cEventKind.Write, false, (byte)b, t)).Ack;
-                _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {(byte)b:X2}{(ack ? "" : " NACK")}"));
+                if (state.Failed || state.Target is null) return 1;
+                bool ack = DeviceBank.I2c(state.Target.Device, new I2cTransaction(I2cEventKind.Write, false, (byte)b, t)).Ack;
+                state.Pending.Append(string.Create(CultureInfo.InvariantCulture, $" {(byte)b:X2}{(ack ? "" : " NACK")}"));
                 return ack ? 0u : 1u;
             case 6:
-                if (_slaves.Count > 0)
+                if (state.Slaves.Count > 0)
                 {
-                    int mv = _slaves[0].Read(masterAck: b == 0, force: !MasterWaits);
+                    state.Slaves[0].At(worldNs);
+                    int mv = state.Slaves[0].Read(masterAck: b == 0, force: !MasterWaits);
                     if (mv < 0) return StretchRead;
-                    _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {mv:X2}"));
+                    state.Pending.Append(string.Create(CultureInfo.InvariantCulture, $" {mv:X2}"));
                     return (uint)mv;
                 }
-                if (_failed || _target is null) return 0xFF;
-                var r = DeviceBank.I2c(_target.Device, new I2cTransaction(I2cEventKind.Read, true, 0, t));
+                if (state.Failed || state.Target is null) return 0xFF;
+                var r = DeviceBank.I2c(state.Target.Device, new I2cTransaction(I2cEventKind.Read, true, 0, t));
                 byte value = r.Ack ? r.Data : (byte)0xFF;
-                _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {value:X2}"));
+                state.Pending.Append(string.Create(CultureInfo.InvariantCulture, $" {value:X2}"));
                 return value;
             case 3:
-                foreach (var s in _slaves) s.StopCondition();
-                _slaves.Clear();
-                if (_target is not null && !_failed) DeviceBank.I2c(_target.Device, new I2cTransaction(I2cEventKind.Stop, false, 0, t));
-                Flush();
-                (_target, _failed) = (null, false);
+                state.AddressWait = null;
+                foreach (var s in state.Slaves) { s.At(worldNs); s.StopCondition(); }
+                state.Slaves.Clear();
+                if (state.Target is not null && !state.Failed) DeviceBank.I2c(state.Target.Device, new I2cTransaction(I2cEventKind.Stop, false, 0, t));
+                Flush(state);
+                (state.Target, state.Failed) = (null, false);
                 return 0;
             default:
                 return 0;
@@ -227,21 +270,26 @@ public sealed class I2cBus
     /// esclavo toma el byte aunque no haya atendido el anterior y la lectura se lleva lo que haya en su TWDR (shortcut: el módulo no
     /// tiene cómo esperar a mitad de una llamada de I²C).
     /// </summary>
-    public bool MasterWaits { get; set; }
+    private bool _masterWaits;
+    public bool MasterWaits { get => _masterWaits || (MasterCanWait?.Invoke() ?? false); set => _masterWaits = value; }
+
+    /// <summary>Capacidad negociada después de abrir el proceso del micro.</summary>
+    public Func<bool>? MasterCanWait { get; set; }
 
     /// <summary>Lo que el bus devuelve a un maestro que sabe esperar cuando el esclavo estira SCL (escritura y lectura).</summary>
     public const uint StretchWrite = 2, StretchRead = 0x100;
 
-    private readonly List<II2cTarget> _slaves = [];
+    // Los pines que el maestro dijo en el último inicio de cada bus.
+    private readonly (int Sda, int Scl)?[] _pinsOf = new (int, int)?[2];
 
-    private void Flush()
+    private void Flush(BusState state)
     {
-        if (_pending.Length == 0) return;
+        if (state.Pending.Length == 0) return;
         if (_log.Count == 1000) _log.RemoveAt(0);
-        string text = _pending.ToString();
+        string text = state.Pending.ToString();
         _log.Add(text);
-        _target?.Device.Host.Log("I²C", text, _startTime);
-        _pending.Clear();
+        state.Target?.Device.Host.Log("I²C", text, state.StartTime);
+        state.Pending.Clear();
     }
 
     /// <summary>Un modelo en rojo (sin combustible, trampa): NACK y el motivo como aviso del bus.</summary>
@@ -262,12 +310,15 @@ public sealed class I2cBus
             if (s.Signal == Signals[bus].Sda) sda = i;
             if (s.Signal == Signals[bus].Scl) scl = i;
         }
-        if (bus == 0 && sda < 0 && scl < 0) (sda, scl) = (_pins.IndexOf(DefaultSda), _pins.IndexOf(DefaultScl));
+        // Sin PIN_STATE todavía (la primera transacción llega antes que las salidas de la corrida): los pines que dijo el maestro al
+        // empezar; si no dijo nada, los de siempre del ESP32 en el bus 0.
+        if (sda < 0 && scl < 0 && _pinsOf[bus] is var (hs, hc)) (sda, scl) = (_pins.IndexOf(hs), _pins.IndexOf(hc));
+        else if (bus == 0 && sda < 0 && scl < 0) (sda, scl) = (_pins.IndexOf(DefaultSda), _pins.IndexOf(DefaultScl));
         if (sda < 0 || scl < 0) return null;
         return (_pins.Nodes[3 + sda], _pins.Nodes[3 + scl], _pins.Gpios[sda], _pins.Gpios[scl]);
     }
 
-    private bool Check(int bus, int address, bool read, out Attached? device)
+    private bool Check(int bus, BusState state, int address, bool read, out Attached? device, HashSet<II2cTarget>? matches = null)
     {
         device = null;
         if (BusNodes(bus) is not { } lines)
@@ -278,7 +329,8 @@ public sealed class I2cBus
         var onBus = _devices.Where(d => Same(d.Sda, sda) && Same(d.Scl, scl)).ToList();
         var same = onBus.Where(d => d.Address == address).ToList();
         // Los micros que contestan a esa dirección (su TWAR) cuentan como uno más: la dirección repetida, su alimentación y las líneas.
-        var micros = (Micros?.Invoke() ?? []).Where(m => m.Sda > 0 && m.Scl > 0 && Same(m.Sda, sda) && Same(m.Scl, scl) && m.Target.Answers(address, read)).ToList();
+        var micros = (Micros?.Invoke() ?? []).Where(m => m.Sda > 0 && m.Scl > 0 && Same(m.Sda, sda) && Same(m.Scl, scl)
+            && (matches?.Contains(m.Target) ?? m.Target.Answers(address, read))).ToList();
         if (micros.Count > 0)
         {
             // La llamada general (dirección 0) la reciben todos a la vez; otra dirección, uno solo.
@@ -290,7 +342,7 @@ public sealed class I2cBus
                 if (mv < m.MinVdd)
                     return Fail($"sin alimentación {m.Reference}", string.Create(Es, $"El micro {m.Reference} no tiene alimentación ({mv:0.00} V, pide {m.MinVdd:0.#} V): no contesta en el bus I²C (NACK)"));
             }
-            _slaves.AddRange(micros.Select(m => m.Target));
+            state.Slaves.AddRange(micros.Select(m => m.Target));
             return LinesOk();
         }
         // Sin nadie en esa dirección es un NACK normal (el escaneo); el bus se mira igual para avisar de lo que haya.
