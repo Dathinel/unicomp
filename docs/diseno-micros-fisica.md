@@ -2650,7 +2650,7 @@ Daniel autorizó las dos descargas que faltaban (en `.entorno`: `micropython\RPI
 - **MicroPython `print('hola', 6*7)`** por el USB: del banner a `hola 42` y el prompt, igual.
 Las diferencias que aparecieron son de rp2040js, no de Unicomp (no hubo que arreglar nada aquí): arranca clk_sys a 125 MHz y no del ROSC (§2.15, el arnés lo pone en el ROSC); no modela XIP, así que su primer flanco llega antes (lo que tardan las copias de crt0 por QSPI); da por acabada una transferencia IN del USB al armarla (§4.1.2.5: la acaba el anfitrión), lo que mueve unos 7,5 µs cada semiperiodo con Serial; y su PIO avanza en lotes por `setTimeout`, corre máquinas apagadas e ignora el retardo `[n]` y el divisor (el arnés lo avanza ciclo a ciclo y solo las encendidas; por eso el oráculo no comprueba retardos ni divisor). rp2040js no tiene el núcleo 1.
 
-{CIERRE}
+**Cierre de la séptima tanda (23-nov):** `main` (b280bde) unida al empezar; `build\probar.ps1` (compila con `-warnaserror` sin advertencias): Core 3269 superadas y 1 omitida a propósito, App 660 superadas y 1 omitida (la placa real de MicroPython), sin fallos; las tres del oráculo rp2040js corren (Node 24 y rp2040js en `.entorno`). `build\app.ps1 -Autoprueba` en verde con todas sus líneas; la de `rp2040` acaba con «MicroPython en la Pico W: Pin("LED") enciende el LED por el CYW43439 (en el montaje y en el 3D) y WLAN.scan() da [] a los 8.1 s de Ctrl+R».
 
 ## Resultado de F11 (STM32): hecha el 23-nov en `ronda/f11`
 
