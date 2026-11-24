@@ -509,6 +509,7 @@ internal sealed partial class MainWindow
 
         private void Drag3D(bool clicks)
         {
+            Doing = "arrastre en el 3D";
             var view = w.Canvas.Assembly;
             var path = RandomPath(view.ViewportSize, clicks);
             bool right = _random.Next(8) == 0, extend = _random.Next(6) == 0;
@@ -519,6 +520,7 @@ internal sealed partial class MainWindow
 
         private void DragSchematic(bool clicks)
         {
+            Doing = "arrastre en el esquema";
             var view = w.Canvas.Schematic;
             var path = RandomPath(new Size(view.ActualWidth, view.ActualHeight), clicks);
             bool right = _random.Next(8) == 0, ctrl = _random.Next(6) == 0;
