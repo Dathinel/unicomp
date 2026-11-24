@@ -2793,6 +2793,31 @@ Las tarjetas de la Pico y la Pico W ya no dicen que esos bloques no se emulan (`
 
 **Cierre de la cuarta tanda (23-nov):** `main` (f804d7e) unida al empezar; `build\probar.ps1` (compila con `-warnaserror` sin advertencias): Core 3226 superadas, 1 omitida a propósito y 1 fallo ajeno a F10 (`CollabReviewTests6.A_save_that_finishes_while_reading_is_read_whole`, de E1, con el equipo cargado; las 67 de Collab pasan solas), App 594 superadas y 1 omitida (la placa real de MicroPython). `build\app.ps1 -Autoprueba` en verde con todas sus líneas: «rp2040: … ×5.72 del tiempo real con el MNA; MicroPython en la Pico: REPL a los 1.4 s del clic, … también en el 3D; parpadeo por PIO … cada 80.0 ms», «rp2040-depurador: … parado en loop (autoprueba_rp2040.ino:5) …», «stm32: Blue Pill compilada y cargada …» y «stm32-depurador: … parado en loop (autoprueba_stm32.ino:13) …». La primera autoprueba falló en `rp2040` por 1e-12: con las esperas de la caché de XIP el primer flanco del LED de GP15 llega unos 25 ms después (0,53 s) y la comprobación pedía menos de 0,53; ahora mira el primer flanco entre 0,5 y 0,6 s y el periodo (2,000 s de la primera a la quinta, ±10 ms).
 
+### Quinta tanda de F10 (23-nov): revisión de ChatGPT de la cuarta (16 hallazgos)
+
+Revisión de lectura con ChatGPT (trabajo `codex-ucrevf10e-20261123-170255`), contrastada con la hoja del RP2040 y los registros del pico-sdk (`xip.h`: la FIFO del flujo es de dos palabras y STREAM_CTR «decrements automatically as the stream progresses»; `i2c.h`: ABRT_SLVFLUSH_TXFIFO es el bit 13). Los 16 son reales; cada uno tiene su prueba en `Rp2040Revision4Tests`, vista fallar antes del arreglo (la del flujo al final de la flash, la 8, se vio fallar con el `RpXip` anterior repuesto un momento: la primera versión de la prueba tenía la flash a 0xFF y pasaba igual).
+
+| # | Hallazgo | Qué se hizo |
+|---|---|---|
+| 1 (alta) | El «coma» de ROSC.DORMANT estaba en `RpScratch` (los bloques de relleno) y no en el ROSC | va en `RpRosc` (§2.17.8); BUSCTRL ya no duerme el chip |
+| 2 (alta) | Un reinicio en DORMANT dejaba los núcleos parados | el reinicio sale de DORMANT (§2.13) y cada periférico deshace su parada |
+| 3 (alta) | Con el suceso de despertar ya puesto (un nivel) se quedaba dormido | al entrar se mira DORMANT_WAKE_INTS y, si ya hay suceso, despierta en el acto (§2.11.5.2) |
+| 4 | En DORMANT seguía el PIO y despertaba la alarma del RTC con reloj interno | el PIO se para con clk_sys; el RTC se para si clk_rtc es de un oscilador del chip y solo con un GPIN (reloj de fuera) sigue y despierta (§2.11.5.2) |
+| 5 | LDR, los saltos y demás pisaban los ciclos de espera del fallo de la caché al buscarlos | la espera va al núcleo aparte de lo que cuesta la instrucción (§2.6.3.1) |
+| 6 (alta) | XIP_AUX (0x50400000) no estaba: el DMA del ejemplo de §2.6.3.4 copiaba ceros | XIP_AUX lee la FIFO del flujo |
+| 7 | STREAM_CTR bajaba al leer la FIFO y no había FIFO | el flujo trae palabras a una FIFO de dos mientras le quedan; STREAM_CTR baja al traer, 0 lo para y lo traído se queda; FIFO_FULL y FIFO_EMPTY (§2.6.3.4) |
+| 8 | El flujo daba la vuelta a la flash con el módulo de su tamaño menos 3 | el mismo módulo que las lecturas |
+| 9 | La caché guardaba etiquetas y no datos | cada línea guarda sus 8 bytes: lo cacheado se lee de la caché hasta un FLUSH (§2.6.3.2); gdb, al escribir la flash, quita la línea |
+| 10 | Lo que sobró en la FIFO de envío del I²C esclavo salía en la lectura siguiente | se tira al empezar la lectura con TX_ABRT y ABRT_SLVFLUSH_TXFIFO (§4.3.10.1.2) |
+| 11 | El STM32 de Renode maestro leía el «espera» del bus como dato | como el ESP32 de QEMU, no sabe esperar a mitad de una llamada: su bus no le devuelve «espera» (`McuFamily.I2cMasterWaits`); el esclavo da lo que tenga |
+| 12 | Con los dos I2C (o los dos SPI) de una Pico como esclavos, uno quedaba escondido | el motor da un esclavo por controlador (`IMcuEngine.I2cTargets`, `SpiTargets`), cada uno en sus pines |
+| 13 | El SPI entre micros daba por conectados dos pines que no existen (−1 y −1) | SCK y el dato tienen que estar en una red de verdad |
+| 14 | Microwire no llevaba su CSn en la llamada | lo lleva (FSS bajo durante la trama, §4.4.3.13); en TI no, que es un pulso |
+| 15 | Con CRC-16, OUT_REV y OUT_INV se quedaban en 16 bits | van sobre los 32 bits del registro (§2.5.7) |
+| 16 | La alarma semanal miraba el día de la semana del calendario | el RTC lleva el DOTW que cargó el programa y lo cuenta día a día (§4.8.3) |
+
+**Cierre de la quinta tanda (23-nov):** `main` (55735f9) unida al empezar; `build\probar.ps1` (compila con `-warnaserror` sin advertencias): Core 3242 superadas, 1 omitida a propósito y 1 fallo ajeno a F10, el intermitente de E1 (`CollabReviewTests6.A_save_that_finishes_while_reading_is_read_whole`, con el equipo cargado por otras tandas); App 594 superadas y 1 omitida (la placa real de MicroPython); los grupos Rp2040 y Cosim, 206 de 206. `build\app.ps1 -Autoprueba` en verde con todas sus líneas: «rp2040: … ×6.48 del tiempo real con el MNA; MicroPython en la Pico: REPL a los 1.3 s …», «rp2040-depurador: … parado en loop (autoprueba_rp2040.ino:5) …», «stm32: Blue Pill compilada y cargada …» y «stm32-depurador: … parado en loop (autoprueba_stm32.ino:13) …».
+
 ## Resultado de F11 (STM32): hecha el 23-nov en `ronda/f11`
 
 Las decisiones del diseño se tomaron sin preguntar; las desviaciones van abajo con su motivo. No se descargó nada: Renode 1.17.0 (carpeta portable) ya estaba en `.entorno\renode` y el núcleo `STMicroelectronics:stm32` 3.1.0 en Arduino15.

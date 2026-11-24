@@ -916,10 +916,12 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 _cosim.Attach(engine, port);
                 _ports.Add(port);
                 foreach (var target in engine.I2cTargets) targets.Add((c.Reference, port, target, port.Family.MinVdd));
-                if (engine.SpiTarget is { } spiTarget) spiTargets.Add((port, spiTarget));
+                foreach (var spiTarget in engine.SpiTargets) spiTargets.Add((port, spiTarget));
+                // El AVR y el RP2040 maestros esperan a un esclavo que estira SCL; el ESP32 de QEMU, solo con el módulo que lo sabe hacer
+                // (parche 0014, «i2cStretch» en su descriptor); el STM32 de Renode no.
                 if (port.I2c is { } own)
                 {
-                    own.MasterWaits = port.Family != McuFamily.Esp32;
+                    own.MasterWaits = port.Family.I2cMasterWaits;
                     own.MasterCanWait = () => engine.SupportsI2cStretch;
                 }
             }

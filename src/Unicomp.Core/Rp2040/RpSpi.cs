@@ -154,8 +154,9 @@ public sealed class RpSpi : RpPeripheral, ISpiTarget
         if (_busy || _tx.Count == 0 || !Enabled || !Master) return;
         ushort word = _tx.Dequeue();
         _busy = true;
-        int sck = RolePin(2), mosi = RolePin(3), miso = RolePin(0), cs = Format == 0 ? RolePin(1) : -1;
-        // El CSn del propio SPI (si lo lleva) va en la llamada: el mundo lo da por bajo durante la trama.
+        int sck = RolePin(2), mosi = RolePin(3), miso = RolePin(0), cs = Format != 1 ? RolePin(1) : -1;
+        // El CSn del propio SPI (si lo lleva) va en la llamada: el mundo lo da por bajo durante la trama (en Microwire también, §4.4.3.13;
+        // en TI es el pulso de FSS, que no selecciona).
         uint Call(byte b) => Chip.Host.BusCall(Chip.NowNs, CosimRecords.CallSpi, (uint)(cs + 1) << 16, b | (uint)(sck + 1) << 8 | (uint)(mosi + 1) << 16 | (uint)(miso + 1) << 24);
         ushort Frame(ushort w) => Bits > 8
             ? (ushort)(((Call((byte)(w >> 8)) & 0xFF) << 8 | (Call((byte)w) & 0xFF)) & ((1 << Bits) - 1))

@@ -141,33 +141,11 @@ public sealed class Rp2040Mcu : IMcuEngine, IRp2040Host
 
     public bool SupportsBusCalls => true;
 
-    private ISpiTarget? _spiTarget;
+    /// <summary>Los dos I2C del chip, cada uno esclavo en sus pines cuando el programa lo pone así.</summary>
+    public IReadOnlyList<II2cTarget> I2cTargets => _chip.I2cs;
 
-    /// <summary>El I2C que el programa ponga en modo esclavo (el bus lo busca en cada transacción).</summary>
-    public II2cTarget? I2cTarget => _chip.I2cs.FirstOrDefault(i => i.Addressed) ?? _chip.I2cs.FirstOrDefault(i => i.SlaveOn);
-
-    public IEnumerable<II2cTarget> I2cTargets => _chip.I2cs;
-
-    /// <summary>El SPI que el programa ponga en modo esclavo.</summary>
-    public ISpiTarget? SpiTarget => _spiTarget ??= new SlaveSpi(_chip);
-
-    /// <summary>Los dos SPI del chip vistos como un esclavo: el primero en modo esclavo.</summary>
-    private sealed class SlaveSpi(Rp2040Chip chip) : ISpiTarget
-    {
-        private RpSpi? Current => chip.Spis.FirstOrDefault(s => s.SlaveOn);
-
-        public int CsGpio => Current?.CsGpio ?? -1;
-
-        public int SckGpio => Current?.SckGpio ?? -1;
-
-        public int RxGpio => Current?.RxGpio ?? -1;
-
-        public int TxGpio => Current?.TxGpio ?? -1;
-
-        public IReadOnlyList<int> CsCandidates => [.. chip.Spis.SelectMany(s => s.CsCandidates)];
-
-        public byte Exchange(byte fromMaster) => Current?.Exchange(fromMaster) ?? 0xFF;
-    }
+    /// <summary>Los dos SPI del chip, cada uno esclavo en sus pines cuando el programa lo pone así.</summary>
+    public IReadOnlyList<ISpiTarget> SpiTargets => _chip.Spis;
 
     public bool PostBusPins(ulong t, uint kind, ulong mask) => PostBusPinsWide(t, kind, mask);
 

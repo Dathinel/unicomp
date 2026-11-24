@@ -315,14 +315,12 @@ public sealed class RpDma : RpPeripheral
         }
     }
 
-    /// <summary>SNIFF_DATA al leerlo: OUT_REV da la vuelta a los bits y OUT_INV los invierte (en 16 bits con los CRC-16).</summary>
+    /// <summary>SNIFF_DATA al leerlo: OUT_REV da la vuelta a los 32 bits y OUT_INV los invierte, sea cual sea el cálculo (§2.5.7).</summary>
     private uint SniffOut()
     {
-        int calc = (int)(_sniffCtrl >> 5 & 0xF);
-        bool crc16 = calc is 2 or 3;
         uint v = _sniffData;
-        if ((_sniffCtrl & 1u << 10) != 0) v = crc16 ? (v & 0xFFFF0000) | BitOps.Reverse(v & 0xFFFF) >> 16 : BitOps.Reverse(v);
-        if ((_sniffCtrl & 1u << 11) != 0) v ^= crc16 ? 0xFFFFu : 0xFFFFFFFF;
+        if ((_sniffCtrl & 1u << 10) != 0) v = BitOps.Reverse(v);
+        if ((_sniffCtrl & 1u << 11) != 0) v = ~v;
         return v;
     }
 

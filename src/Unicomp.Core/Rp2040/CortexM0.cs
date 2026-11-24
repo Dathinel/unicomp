@@ -24,8 +24,12 @@ public interface IArmBus
     /// <summary>Escribir ahí da un fallo de bus (lo de <see cref="Faults"/> y lo que no se puede escribir).</summary>
     bool WriteFaults(uint a) => Faults(a);
 
-    /// <summary>Los ciclos de espera de buscar una instrucción en esa dirección (la caché de XIP); 0 si no hay.</summary>
-    int FetchStall(uint a) => 0;
+    /// <summary>Una media palabra de instrucción de la flash (por la caché de XIP) y sus ciclos de espera.</summary>
+    ushort FetchFlash(CortexM0 core, uint pc, out int stall)
+    {
+        stall = 0;
+        return Read16(core, pc);
+    }
 
     /// <summary>Una llamada a la ROM sin código (la bootrom mínima): el bus la atiende y devuelve los ciclos que costó.</summary>
     int RomCall(CortexM0 core, uint pc);
