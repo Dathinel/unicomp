@@ -20,7 +20,7 @@ public sealed class AnimationRenderLifecycleTests
         {
             var request = Request(folder, AnimationExportFormat.Png);
             AnimationRenderEntry job;
-            using (var queue = new AnimationRenderQueue(folder))
+            using (var queue = await AnimationRenderQueue.OpenAsync(folder))
             {
                 queue.Enqueue(request, Snapshot());
                 job = Assert.Single(queue.Jobs);
@@ -32,7 +32,7 @@ public sealed class AnimationRenderLifecycleTests
             DateTime stamp = File.GetLastWriteTimeUtc(intact);
             if (missing) File.Delete(frame); else File.WriteAllText(frame, "dañado");
             File.WriteAllText(Path.Combine(request.Output, "notas.txt"), "conservar");
-            using var reopened = new AnimationRenderQueue(folder);
+            using var reopened = await AnimationRenderQueue.OpenAsync(folder);
             await reopened.StartAsync();
             Assert.Equal(AnimationRenderState.Completed, Assert.Single(reopened.Jobs).State);
             Assert.True(File.Exists(frame), "Debe reponer el cuadro perdido antes de completar.");
@@ -49,13 +49,13 @@ public sealed class AnimationRenderLifecycleTests
     [InlineData(3)]
     [InlineData(5)]
     [InlineData(6)]
-    public void Startup_cleans_a_video_interrupted_before_the_publication_journal(int format)
+    public async Task Startup_cleans_a_video_interrupted_before_the_publication_journal(int format)
     {
         string folder = Folder();
         try
         {
             AnimationRenderEntry job;
-            using (var queue = new AnimationRenderQueue(folder))
+            using (var queue = await AnimationRenderQueue.OpenAsync(folder))
             {
                 queue.Enqueue(Request(folder, (AnimationExportFormat)format), [1]);
                 job = Assert.Single(queue.Jobs);
@@ -65,7 +65,7 @@ public sealed class AnimationRenderLifecycleTests
             string unrelated = Path.Combine(folder, ".unicomp-render-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(unrelated);
             File.WriteAllText(Path.Combine(unrelated, "user.mp4"), "ajeno");
-            using var reopened = new AnimationRenderQueue(folder);
+            using var reopened = await AnimationRenderQueue.OpenAsync(folder);
             Assert.False(Directory.Exists(staging));
             Assert.False(File.Exists(job.Request.PublicationJournal + ".staging"));
             Assert.Equal("ajeno", File.ReadAllText(Path.Combine(unrelated, "user.mp4")));
@@ -75,12 +75,12 @@ public sealed class AnimationRenderLifecycleTests
     }
 
     [Fact]
-    public void Encoding_has_durable_staging_ownership_before_the_first_frame()
+    public async Task Encoding_has_durable_staging_ownership_before_the_first_frame()
     {
         string folder = Folder();
         try
         {
-            using var queue = new AnimationRenderQueue(folder);
+            using var queue = await AnimationRenderQueue.OpenAsync(folder);
             queue.Enqueue(Request(folder, AnimationExportFormat.Gif), Snapshot());
             var job = Assert.Single(queue.Jobs);
             using var stop = new CancellationTokenSource();
@@ -108,7 +108,7 @@ public sealed class AnimationRenderLifecycleTests
         using var entered = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
         bool block = false;
-        var queue = new AnimationRenderQueue(folder, (_, _, _) => { }, (path, bytes) =>
+        var queue = await AnimationRenderQueue.OpenAsync(folder, (_, _, _) => { }, (path, bytes) =>
         {
             if (block) { entered.Set(); release.Wait(TimeSpan.FromSeconds(20)); }
             AnimationPngSequence.AtomicWrite(path, bytes);
@@ -149,7 +149,7 @@ public sealed class AnimationRenderLifecycleTests
         string folder = Folder();
         try
         {
-            using (var queue = new AnimationRenderQueue(folder))
+            using (var queue = await AnimationRenderQueue.OpenAsync(folder))
             {
                 queue.Enqueue(Request(folder, AnimationExportFormat.Gif), [1]);
                 var job = Assert.Single(queue.Jobs);
@@ -170,7 +170,7 @@ public sealed class AnimationRenderLifecycleTests
                 Assert.False(Directory.Exists(staging));
                 Assert.Equal("resultado anterior", File.ReadAllText(job.Request.Output));
             }
-            using var reopened = new AnimationRenderQueue(folder);
+            using var reopened = await AnimationRenderQueue.OpenAsync(folder);
             Assert.Empty(reopened.Jobs);
             reopened.Enqueue(Request(folder, AnimationExportFormat.Gif), [2]);
             Assert.Single(reopened.Jobs);
@@ -182,7 +182,7 @@ public sealed class AnimationRenderLifecycleTests
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
-    public void Discard_is_resumed_on_startup_at_each_cleanup_boundary(int boundary)
+    public async Task Discard_is_resumed_on_startup_at_each_cleanup_boundary(int boundary)
     {
         string folder = Folder();
         try
@@ -191,7 +191,7 @@ public sealed class AnimationRenderLifecycleTests
             string staging;
             bool failLastSave = false;
             int saves = 0;
-            using (var queue = new AnimationRenderQueue(folder, write: (path, bytes) =>
+            using (var queue = await AnimationRenderQueue.OpenAsync(folder, write: (path, bytes) =>
             {
                 if (failLastSave && ++saves == 2) throw new IOException("Interrupción antes de confirmar la retirada");
                 AnimationPngSequence.AtomicWrite(path, bytes);
@@ -205,10 +205,15 @@ public sealed class AnimationRenderLifecycleTests
                 using var held = boundary < 2 ? new FileStream(boundary == 0 ? Path.Combine(staging, "partial.video") : job.Request.Snapshot,
                     FileMode.Open, FileAccess.Read, FileShare.None) : null;
                 failLastSave = boundary == 2;
-                Assert.Throws<IOException>(() => queue.Discard(job.Id));
+                if (boundary == 2) Assert.Throws<IOException>(() => queue.Discard(job.Id));
+                else
+                {
+                    queue.Discard(job.Id);
+                    Assert.True(Assert.Single(queue.Jobs).CleanupPending);
+                }
                 Assert.Equal(AnimationRenderState.Discarding, Assert.Single(queue.Jobs).State);
             }
-            using var reopened = new AnimationRenderQueue(folder);
+            using var reopened = await AnimationRenderQueue.OpenAsync(folder);
             Assert.Empty(reopened.Jobs);
             Assert.False(Directory.Exists(staging));
             Assert.False(File.Exists(job.Request.PublicationJournal));
@@ -226,7 +231,7 @@ public sealed class AnimationRenderLifecycleTests
         using var entered = new ManualResetEventSlim();
         try
         {
-            using var queue = new AnimationRenderQueue(folder, (_, _, token) =>
+            using var queue = await AnimationRenderQueue.OpenAsync(folder, (_, _, token) =>
             {
                 entered.Set();
                 token.WaitHandle.WaitOne();
@@ -249,13 +254,13 @@ public sealed class AnimationRenderLifecycleTests
     }
 
     [Fact]
-    public void Invalid_staging_receipt_is_isolated_and_never_deletes_user_files()
+    public async Task Invalid_staging_receipt_is_isolated_and_never_deletes_user_files()
     {
         string folder = Folder();
         try
         {
             AnimationRenderEntry job;
-            using (var queue = new AnimationRenderQueue(folder))
+            using (var queue = await AnimationRenderQueue.OpenAsync(folder))
             {
                 queue.Enqueue(Request(folder, AnimationExportFormat.Gif), [1]);
                 job = Assert.Single(queue.Jobs);
@@ -264,7 +269,7 @@ public sealed class AnimationRenderLifecycleTests
             Directory.CreateDirectory(unrelated);
             File.WriteAllText(Path.Combine(unrelated, "notas.txt"), "conservar");
             File.WriteAllText(job.Request.PublicationJournal + ".staging", unrelated);
-            using var reopened = new AnimationRenderQueue(folder);
+            using var reopened = await AnimationRenderQueue.OpenAsync(folder);
             Assert.Equal(AnimationRenderState.Failed, Assert.Single(reopened.Jobs).State);
             reopened.Discard(job.Id);
             Assert.Empty(reopened.Jobs);
@@ -274,12 +279,12 @@ public sealed class AnimationRenderLifecycleTests
     }
 
     [Fact]
-    public void Failed_queue_save_does_not_publish_an_unpersisted_job()
+    public async Task Failed_queue_save_does_not_publish_an_unpersisted_job()
     {
         string folder = Folder();
         try
         {
-            using (var queue = new AnimationRenderQueue(folder, write: (path, bytes) =>
+            using (var queue = await AnimationRenderQueue.OpenAsync(folder, write: (path, bytes) =>
             {
                 if (Path.GetFileName(path) == "cola.json") throw new IOException("Disco lleno");
                 AnimationPngSequence.AtomicWrite(path, bytes);
@@ -289,7 +294,7 @@ public sealed class AnimationRenderLifecycleTests
                 Assert.Empty(queue.Jobs);
                 Assert.Empty(Directory.GetFiles(folder, "*.unicomp"));
             }
-            using var reopened = new AnimationRenderQueue(folder);
+            using var reopened = await AnimationRenderQueue.OpenAsync(folder);
             Assert.Empty(reopened.Jobs);
         }
         finally { Directory.Delete(folder, true); }

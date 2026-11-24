@@ -910,6 +910,18 @@ El ciclo durable es pendiente → en curso → publicando → hecho, con una sal
 
 Validación final de esta ronda: **90 pruebas filtradas aprobadas** (63 App, incluidas 19 nuevas, y 27 Core), **0 fallidas y 0 omitidas**; build completo de la solución con analizadores y `-warnaserror`, **0 advertencias y 0 errores**. Cada hallazgo tuvo una regresión vista fallar antes de la corrección. Los fallos intermedios, la carrera de finalización corregida y los límites están documentados en `docs/informe-ciclo-vida-a3.md`.
 
+Corrección de los tres hallazgos medios de `codex-ucreva3c`, sobre `c57c9b1`, sin commit. Informe y evidencias de esta ronda en `docs/informe-limpieza-a3.md`.
+
+| Hallazgo medio | Resultado de esta corrección | Regresión vista fallar antes |
+|---|---|---|
+| Recuperación de arranque bloquea la interfaz | Apertura asíncrona compartida; constructor privado y toda su recuperación en el pool. El cierre no espera la E/S. | Apertura con persistencia retenida: devuelve el control mientras el trabajador sigue bloqueado. |
+| Unidad ausente hace perder la propiedad del temporal | Solo se retira el recibo tras borrar o comprobar la ausencia del temporal con el destino accesible; ante errores queda pendiente. | Destino ocultado y restaurado: conserva el recibo y limpia en la siguiente apertura. |
+| Error transitorio de limpieza deja el trabajo fallido | `CleanupPending` durable, independiente del estado; reintento al abrir y antes de renderizar. Los trabajos recuperables, terminados y en retirada conservan su estado correspondiente. | Archivo bloqueado, liberación y reanudación en la misma sesión o tras reabrir, conservando la instantánea. |
+
+Se reintenta también la limpieza de publicaciones confirmadas sin recodificar el resultado y la retirada interrumpida sin borrar archivos ajenos. El booleano opcional mantiene la compatibilidad de la cola y la interfaz muestra «pendiente de limpiar».
+
+Validación de esta corrección: **101 pruebas filtradas aprobadas** (74 App, incluidas 11 nuevas de limpieza, y 27 Core), **0 fallidas y 0 omitidas**. Build completo con analizadores y `-warnaserror`: **0 advertencias y 0 errores**. Los tres hallazgos tuvieron una regresión vista fallar antes; evidencias y límites en el informe de limpieza.
+
 ## 11. Preguntas para Daniel
 
 Todo lo demás se decide con la opción recomendada de cada apartado (modelo de Blender, PNG y Media Foundation con «Editar en Rodaje», Render final por acumulación, panel común con chinchetas, carpeta y Git, sala entre pares con iroh y sin CRDT, alias sin correo, motor con API en C ya y apps nativas después). Queda una que depende de dinero y de hardware, no de un criterio:

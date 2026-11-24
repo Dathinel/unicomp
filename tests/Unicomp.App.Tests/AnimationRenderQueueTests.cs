@@ -15,7 +15,7 @@ public class AnimationRenderQueueTests
         try
         {
             int count = 0;
-            using var queue = new AnimationRenderQueue(folder, (_, _, token) =>
+            using var queue = await AnimationRenderQueue.OpenAsync(folder, (_, _, token) =>
             {
                 if (Interlocked.Increment(ref count) == 1)
                 {
@@ -44,13 +44,13 @@ public class AnimationRenderQueueTests
         string folder = Path.Combine(Path.GetTempPath(), "uca3-cola-" + Guid.NewGuid().ToString("N"));
         try
         {
-            using (var queue = new AnimationRenderQueue(folder))
+            using (var queue = await AnimationRenderQueue.OpenAsync(folder))
             {
                 queue.Enqueue(new AnimationExportRequest { Output = Path.Combine(folder, "uno"), Library = folder }, [1]);
                 queue.Enqueue(new AnimationExportRequest { Output = Path.Combine(folder, "dos"), Library = folder }, [2]);
             }
             var outputs = new List<string>();
-            using var reopened = new AnimationRenderQueue(folder, (job, _, _) => outputs.Add(Path.GetFileName(job.Output)));
+            using var reopened = await AnimationRenderQueue.OpenAsync(folder, (job, _, _) => outputs.Add(Path.GetFileName(job.Output)));
             await reopened.StartAsync();
             Assert.Equal(new[] { "uno", "dos" }, outputs);
             Assert.All(reopened.Jobs, j => Assert.Equal(AnimationRenderState.Completed, j.State));

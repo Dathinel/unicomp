@@ -4,11 +4,16 @@ using System.Text.Json.Serialization;
 namespace Unicomp.App.Services.Animation;
 
 internal enum AnimationRenderState { Pending, Rendering, Paused, Failed, Completed, Discarding }
-internal sealed record AnimationRenderEntry(string Id, AnimationExportRequest Request, AnimationRenderState State, string? Error = null);
+internal sealed record AnimationRenderEntry(string Id, AnimationExportRequest Request, AnimationRenderState State, string? Error = null,
+    bool CleanupPending = false);
 
 /// <summary>Cola persistente de instantáneas; un hilo de prioridad baja y un solo render a la vez.</summary>
 internal sealed partial class AnimationRenderQueue : IDisposable
 {
+    public static Task<AnimationRenderQueue> OpenAsync(string folder,
+        Action<AnimationExportRequest, Action<AnimationExportProgress>?, CancellationToken>? export = null,
+        Action<string, byte[]>? write = null) => Task.Run(() => new AnimationRenderQueue(folder, export, write));
+
     private readonly string _folder;
     private readonly string _path;
     private readonly Lock _gate = new();
@@ -23,7 +28,7 @@ internal sealed partial class AnimationRenderQueue : IDisposable
     private volatile bool _disposed;
     private readonly FileStream _ownership;
 
-    public AnimationRenderQueue(string folder, Action<AnimationExportRequest, Action<AnimationExportProgress>?, CancellationToken>? export = null,
+    private AnimationRenderQueue(string folder, Action<AnimationExportRequest, Action<AnimationExportProgress>?, CancellationToken>? export = null,
         Action<string, byte[]>? write = null)
     {
         _folder = Path.GetFullPath(folder);
@@ -39,23 +44,32 @@ internal sealed partial class AnimationRenderQueue : IDisposable
                 ?? throw new InvalidDataException("La cola de render está vacía o dañada.") : [];
             if (_jobs.Count > 1000 || _jobs.Any(j => j is null || !Guid.TryParseExact(j.Id, "N", out _) || j.Request is null || !Enum.IsDefined(j.State)))
                 throw new InvalidDataException("La cola de render contiene un trabajo inválido.");
+            var loaded = _jobs.ToArray();
             _jobs = _jobs.Select(j => j with { State = j.State == AnimationRenderState.Rendering ? AnimationRenderState.Paused : j.State,
                 Request = j.Request with { Snapshot = SnapshotPath(j.Id), PublicationJournal = JournalPath(j.Id) } }).ToList();
             foreach (var job in _jobs.ToArray())
             {
                 try
                 {
-                    if (job.State == AnimationRenderState.Discarding) Remove([job]);
-                    else if (job.State == AnimationRenderState.Completed) AnimationPublication.Discard(JournalPath(job.Id), job.Request);
+                    if (job.State == AnimationRenderState.Discarding) { Remove([job]); continue; }
+                    if (job.State == AnimationRenderState.Completed) AnimationPublication.Discard(JournalPath(job.Id), job.Request);
                     else if (!File.Exists(JournalPath(job.Id))) AnimationPublication.CleanupStaging(JournalPath(job.Id), job.Request);
+                    else if (!job.CleanupPending || !AnimationPublication.CleanupConfirmed(JournalPath(job.Id), job.Request)) continue;
+                    if (job.CleanupPending)
+                        _jobs[_jobs.FindIndex(j => j.Id == job.Id)] = job with { CleanupPending = false, Error = null };
                 }
-                catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or ArgumentException)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    _jobs[_jobs.FindIndex(j => j.Id == job.Id)] = PendingCleanup(job, ex);
+                }
+                catch (Exception ex) when (ex is InvalidDataException or JsonException or ArgumentException)
                 {
                     int index = _jobs.FindIndex(j => j.Id == job.Id);
                     _jobs[index] = job with { State = job.State == AnimationRenderState.Discarding ? job.State : AnimationRenderState.Failed, Error = ex.Message };
                 }
             }
             DeleteOrphanSnapshots();
+            if (!loaded.SequenceEqual(_jobs)) Save();
             _view = _jobs.ToArray();
         }
         catch { _ownership.Dispose(); throw; }
@@ -143,7 +157,7 @@ internal sealed partial class AnimationRenderQueue : IDisposable
                 {
                     job = next;
                     attempted.Add(job.Id);
-                    SetState(job.Id, AnimationRenderState.Rendering);
+                    SetState(job.Id, AnimationRenderState.Rendering, job.Error, job.CleanupPending);
                 }
             }
             if (job is null)
@@ -156,9 +170,20 @@ internal sealed partial class AnimationRenderQueue : IDisposable
             Changed?.Invoke();
             try
             {
+                if (!File.Exists(JournalPath(id))) AnimationPublication.CleanupStaging(JournalPath(id), job.Request);
                 if (!AnimationExporter.Recover(job.Request)) _export(job.Request, p => Progress?.Invoke(p), token);
-                Update(id, AnimationRenderState.Completed);
-                File.Delete(JournalPath(id));
+                lock (_gate)
+                {
+                    SetState(id, AnimationRenderState.Completed);
+                    try { File.Delete(JournalPath(id)); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    { SetState(id, AnimationRenderState.Completed, "Pendiente de limpiar: " + ex.Message, cleanupPending: true); }
+                }
+                Changed?.Invoke();
+            }
+            catch (AnimationCleanupException ex)
+            {
+                Update(id, AnimationRenderState.Paused, "Pendiente de limpiar: " + ex.Message, cleanupPending: true);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -172,17 +197,17 @@ internal sealed partial class AnimationRenderQueue : IDisposable
         }
     }
 
-    private void Update(string id, AnimationRenderState state, string? error = null)
+    private void Update(string id, AnimationRenderState state, string? error = null, bool cleanupPending = false)
     {
-        lock (_gate) SetState(id, state, error);
+        lock (_gate) SetState(id, state, error, cleanupPending);
         Changed?.Invoke();
     }
 
-    private void SetState(string id, AnimationRenderState state, string? error = null)
+    private void SetState(string id, AnimationRenderState state, string? error = null, bool cleanupPending = false)
     {
         int index = _jobs.FindIndex(j => j.Id == id);
         var previous = _jobs[index];
-        _jobs[index] = previous with { State = state, Error = error };
+        _jobs[index] = previous with { State = state, Error = error, CleanupPending = cleanupPending };
         try { Save(); }
         catch { _jobs[index] = previous; throw; }
     }
@@ -228,8 +253,17 @@ internal sealed partial class AnimationRenderQueue : IDisposable
         catch { _jobs = previous; throw; }
         foreach (var job in removed)
         {
-            AnimationPublication.Discard(JournalPath(job.Id), job.Request);
-            File.Delete(SnapshotPath(job.Id));
+            try
+            {
+                AnimationPublication.Discard(JournalPath(job.Id), job.Request);
+                File.Delete(SnapshotPath(job.Id));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                int index = _jobs.FindIndex(j => j.Id == job.Id);
+                _jobs[index] = PendingCleanup(_jobs[index], ex);
+                ids.Remove(job.Id);
+            }
         }
         previous = _jobs;
         _jobs = _jobs.Where(j => !ids.Contains(j.Id)).ToList();
@@ -244,10 +278,18 @@ internal sealed partial class AnimationRenderQueue : IDisposable
         {
             string id = Path.GetFileNameWithoutExtension(path);
             if (!Guid.TryParseExact(id, "N", out _) || ids.Contains(id)) continue;
-            File.Delete(path);
-            File.Delete(JournalPath(id));
+            try
+            {
+                File.Delete(JournalPath(id));
+                File.Delete(path);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            { /* El archivo sigue siendo el registro pendiente para la siguiente apertura. */ }
         }
     }
+
+    private static AnimationRenderEntry PendingCleanup(AnimationRenderEntry job, Exception ex) =>
+        job with { CleanupPending = true, Error = "Pendiente de limpiar: " + ex.Message };
 
     private string SnapshotPath(string id) => Path.Combine(_folder, id + ".unicomp");
     private string JournalPath(string id) => Path.Combine(_folder, id + ".publication.json");

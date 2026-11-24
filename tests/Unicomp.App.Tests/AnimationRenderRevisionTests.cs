@@ -24,7 +24,7 @@ public sealed class AnimationRenderRevisionTests
         {
             string output = Path.Combine(folder, "project.rodaje"), staging = Path.Combine(folder, ".unicomp-render-" + Guid.NewGuid().ToString("N"));
             string journal;
-            using (var queue = new AnimationRenderQueue(folder))
+            using (var queue = await AnimationRenderQueue.OpenAsync(folder))
             {
                 queue.Enqueue(new() { Output = output, Format = AnimationExportFormat.Rodaje }, [1]);
                 journal = queue.Jobs[0].Request.PublicationJournal!;
@@ -40,7 +40,7 @@ public sealed class AnimationRenderRevisionTests
             if (boundary >= 3) AnimationPublication.Recover(journal);
             string queuePath = Path.Combine(folder, "cola.json");
             File.WriteAllText(queuePath, File.ReadAllText(queuePath).Replace("\"State\": 0", "\"State\": 1", StringComparison.Ordinal));
-            using var reopened = new AnimationRenderQueue(folder, (_, _, _) => throw new InvalidOperationException("No recodificar"));
+            using var reopened = await AnimationRenderQueue.OpenAsync(folder, (_, _, _) => throw new InvalidOperationException("No recodificar"));
             await reopened.StartAsync();
             Assert.Equal(AnimationRenderState.Completed, Assert.Single(reopened.Jobs).State);
             Assert.Equal("video completo", File.ReadAllText(Path.Combine(folder, "video", "shot.mp4")));
@@ -59,7 +59,7 @@ public sealed class AnimationRenderRevisionTests
         using var release = new ManualResetEventSlim();
         try
         {
-            using var queue = new AnimationRenderQueue(folder);
+            using var queue = await AnimationRenderQueue.OpenAsync(folder);
             int caller = Environment.CurrentManagedThreadId, writer = caller;
             Task adding = queue.EnqueueAsync(new(), stream =>
             {
@@ -87,7 +87,7 @@ public sealed class AnimationRenderRevisionTests
         string folder = Folder();
         try
         {
-            using (var queue = new AnimationRenderQueue(folder, (_, _, _) => { }))
+            using (var queue = await AnimationRenderQueue.OpenAsync(folder, (_, _, _) => { }))
             {
                 // El límite se ejercita sin generar 1000 renders ni llenar el disco de vídeo.
                 for (int i = 0; i < 1000; i++) queue.Enqueue(new(), [1]);
@@ -96,7 +96,7 @@ public sealed class AnimationRenderRevisionTests
                 Assert.Empty(queue.Jobs);
                 Assert.Empty(Directory.GetFiles(folder, "*.unicomp"));
             }
-            using var reopened = new AnimationRenderQueue(folder, (_, _, _) => { });
+            using var reopened = await AnimationRenderQueue.OpenAsync(folder, (_, _, _) => { });
             reopened.Enqueue(new(), [2]);
             await reopened.StartAsync();
             Assert.Equal(AnimationRenderState.Completed, Assert.Single(reopened.Jobs).State);
@@ -229,7 +229,7 @@ public sealed class AnimationRenderRevisionTests
         string folder = Folder();
         try
         {
-            using var queue = new AnimationRenderQueue(folder, (r, _, _) =>
+            using var queue = await AnimationRenderQueue.OpenAsync(folder, (r, _, _) =>
             {
                 if (r.Output == "bad") throw error switch
                 {
@@ -258,7 +258,7 @@ public sealed class AnimationRenderRevisionTests
         {
             string id;
             string output = Path.Combine(folder, "finished.gif");
-            using (var queue = new AnimationRenderQueue(folder))
+            using (var queue = await AnimationRenderQueue.OpenAsync(folder))
             {
                 queue.Enqueue(new() { Output = output, Format = AnimationExportFormat.Gif }, [1]);
                 id = queue.Jobs[0].Id;
@@ -268,7 +268,7 @@ public sealed class AnimationRenderRevisionTests
             string stage = Path.Combine(folder, "stage.gif");
             string journal = "{\"Moves\":[{\"Source\":" + JsonSerializer.Serialize(stage) + ",\"Target\":" + JsonSerializer.Serialize(output) + ",\"Hash\":\"" + hash + "\",\"Directory\":false}],\"Confirmed\":false}";
             File.WriteAllText(Path.Combine(folder, id + ".publication.json"), journal);
-            using var reopened = new AnimationRenderQueue(folder, (_, _, _) => throw new InvalidOperationException("No debe recodificar"));
+            using var reopened = await AnimationRenderQueue.OpenAsync(folder, (_, _, _) => throw new InvalidOperationException("No debe recodificar"));
             await reopened.StartAsync();
             Assert.Equal(AnimationRenderState.Completed, Assert.Single(reopened.Jobs).State);
             Assert.Equal("finished", File.ReadAllText(output));
@@ -284,7 +284,7 @@ public sealed class AnimationRenderRevisionTests
         using var release = new ManualResetEventSlim();
         try
         {
-            using var queue = new AnimationRenderQueue(folder, (_, _, token) =>
+            using var queue = await AnimationRenderQueue.OpenAsync(folder, (_, _, token) =>
             {
                 using var registration = token.Register(() => release.Wait(TimeSpan.FromSeconds(10)));
                 ready.Set();
@@ -309,7 +309,7 @@ public sealed class AnimationRenderRevisionTests
         using var release = new ManualResetEventSlim();
         try
         {
-            var queue = new AnimationRenderQueue(folder, (_, _, _) => { ready.Set(); release.Wait(TimeSpan.FromSeconds(10), CancellationToken.None); });
+            var queue = await AnimationRenderQueue.OpenAsync(folder, (_, _, _) => { ready.Set(); release.Wait(TimeSpan.FromSeconds(10), CancellationToken.None); });
             queue.Enqueue(new(), [1]);
             var running = queue.StartAsync();
             Assert.True(ready.Wait(TimeSpan.FromSeconds(10)));

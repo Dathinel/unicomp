@@ -16,6 +16,7 @@ namespace Unicomp.App.Shell;
 internal sealed partial class MainWindow
 {
     private AnimationRenderQueue? _renderQueue;
+    private Task<AnimationRenderQueue>? _renderQueueOpening;
     private bool _renderDialogOpen;
 
     private bool ExecuteRender(string id)
@@ -36,7 +37,23 @@ internal sealed partial class MainWindow
         }
     }
 
-    private AnimationRenderQueue RenderQueue => _renderQueue ??= new AnimationRenderQueue(Path.Combine(AppDataPaths.Root, "render"));
+    private async Task<AnimationRenderQueue?> GetRenderQueueAsync()
+    {
+        if (_closed) return null;
+        AnimationRenderQueue queue;
+        try
+        {
+            queue = await (_renderQueueOpening ??= AnimationRenderQueue.OpenAsync(Path.Combine(AppDataPaths.Root, "render")));
+        }
+        catch { _renderQueueOpening = null; throw; }
+        if (_closed)
+        {
+            queue.Dispose();
+            await queue.Shutdown;
+            return null;
+        }
+        return _renderQueue = queue;
+    }
 
     private async Task ChooseRenderAsync()
     {
@@ -87,10 +104,12 @@ internal sealed partial class MainWindow
             var snapshot = UnicompFile.Prepare(session.Views.Assembly, null);
             int height = (int)((ComboBoxItem)resolution.SelectedItem).Tag;
             var view = ViewPoint.From(Canvas.Assembly.Camera);
-            var queue = RenderQueue;
-            await queue.EnqueueAsync(new AnimationExportRequest { Library = EditorServices.LibraryDirectory, Output = path, Format = formatChosen,
+            var request = new AnimationExportRequest { Library = EditorServices.LibraryDirectory, Output = path, Format = formatChosen,
                 Height = height, Width = height * 16 / 9, Transparent = transparent.IsChecked == true, Trails = trails.IsChecked == true,
-                Mechanics = Canvas.View == CanvasView.Mechanics, Camera = [view.Eye.X, view.Eye.Y, view.Eye.Z, view.Target.X, view.Target.Y, view.Target.Z, view.Fov] }, snapshot);
+                Mechanics = Canvas.View == CanvasView.Mechanics, Camera = [view.Eye.X, view.Eye.Y, view.Eye.Z, view.Target.X, view.Target.Y, view.Target.Z, view.Fov] };
+            var queue = await GetRenderQueueAsync();
+            if (queue is null) return;
+            await queue.EnqueueAsync(request, snapshot);
             if (_closed) return;
             Refresh("Trabajo guardado en la cola de render.");
             if (result == ContentDialogResult.Primary) UiTask.Run(RunRenderQueueAsync());
@@ -102,7 +121,9 @@ internal sealed partial class MainWindow
     {
         try
         {
-            await RenderQueue.StartAsync();
+            var queue = await GetRenderQueueAsync();
+            if (queue is null) return;
+            await queue.StartAsync();
             if (!_closed) Refresh("Cola de render detenida. Consulta los resultados en Cola de render.");
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or UnauthorizedAccessException)
@@ -115,7 +136,8 @@ internal sealed partial class MainWindow
         _renderDialogOpen = true;
         try
         {
-            var queue = RenderQueue;
+            var queue = await GetRenderQueueAsync();
+            if (queue is null) return;
             var jobs = new StackPanel { Spacing = 8 };
             var progress = new TextBlock { TextWrapping = TextWrapping.Wrap };
             var thumbnail = new Image { Width = 160, MaxHeight = 100 };
@@ -133,6 +155,7 @@ internal sealed partial class MainWindow
                 foreach (var job in queue.Jobs)
                 {
                     string state = job.State switch { AnimationRenderState.Pending => "Pendiente", AnimationRenderState.Rendering => "Renderizando", AnimationRenderState.Paused => "Pausado", AnimationRenderState.Failed => "Falló", AnimationRenderState.Discarding => "Retirada pendiente", _ => "Terminado" };
+                    if (job.CleanupPending) state += " · pendiente de limpiar";
                     jobs.Children.Add(new TextBlock { Text = $"{Path.GetFileName(job.Request.Output)} · {state}\n{job.Error}", TextWrapping = TextWrapping.Wrap });
                     var discard = new Button { Content = "Descartar", IsEnabled = job.State != AnimationRenderState.Rendering };
                     ToolTipService.SetToolTip(discard, "Retira el trabajo y sus temporales. Conserva los resultados exportados.");

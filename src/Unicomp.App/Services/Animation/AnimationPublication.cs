@@ -5,6 +5,8 @@ using System.Text.Json.Serialization;
 
 namespace Unicomp.App.Services.Animation;
 
+internal sealed class AnimationCleanupException(string message, Exception inner) : IOException(message, inner);
+
 internal sealed record AnimationPublicationMove(string Source, string Target, string Hash, bool Directory);
 internal sealed class AnimationPublicationJournal
 {
@@ -60,7 +62,17 @@ internal static class AnimationPublication
         return staging;
     }
 
-    public static void CleanupStaging(string journal, AnimationExportRequest request)
+    public static bool CleanupConfirmed(string journal, AnimationExportRequest request)
+    {
+        var state = Read(journal);
+        Validate(state, request);
+        if (!state.Confirmed) return false;
+        if (state.Staging is { } staging) DeleteStaging(staging);
+        CleanupStaging(journal, request);
+        return true;
+    }
+
+    public static void CleanupStaging(string journal, AnimationExportRequest request) => Cleanup(() =>
     {
         string receipt = journal + ".staging";
         if (!File.Exists(receipt)) return;
@@ -70,7 +82,7 @@ internal static class AnimationPublication
             throw new InvalidDataException("El recibo no es dueño de esta carpeta temporal.");
         DeleteStaging(staging);
         File.Delete(receipt);
-    }
+    });
 
     public static void Discard(string journal, AnimationExportRequest request)
     {
@@ -109,12 +121,27 @@ internal static class AnimationPublication
             Guid.TryParseExact(name[16..], "N", out _);
     }
 
-    private static void DeleteStaging(string staging)
+    private static void DeleteStaging(string staging) => Cleanup(() =>
     {
-        if (!Directory.Exists(staging)) return;
-        if ((File.GetAttributes(staging) & FileAttributes.ReparsePoint) != 0)
+        FileAttributes attributes;
+        try { attributes = File.GetAttributes(staging); }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            // La ausencia solo es concluyente si se puede consultar el directorio de destino.
+            if (Directory.EnumerateFileSystemEntries(Path.GetDirectoryName(staging)!, Path.GetFileName(staging)).Any())
+                throw new IOException("No se pudo comprobar la ausencia de la carpeta temporal.", ex);
+            return;
+        }
+        if ((attributes & FileAttributes.ReparsePoint) != 0)
             throw new InvalidDataException("La carpeta temporal ha sido sustituida por un enlace.");
         Directory.Delete(staging, recursive: true);
+    });
+
+    private static void Cleanup(Action action)
+    {
+        try { action(); }
+        catch (Exception ex) when ((ex is IOException or UnauthorizedAccessException) && ex is not AnimationCleanupException)
+        { throw new AnimationCleanupException(ex.Message, ex); }
     }
 
     private static void Validate(AnimationPublicationJournal state, AnimationExportRequest? request)
