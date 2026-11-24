@@ -12,6 +12,12 @@ def interfaces(component):
     holes = copy.deepcopy(component.get('mountingHoles') or [])
     zones = copy.deepcopy(component.get('keepouts') or [])
     pins = component['pins']
+    # El pin USB es solo el conector, como el de las placas GVS: con rol PowerIn la placa dejaba de alimentarse sola
+    # (sin PowerIn se da por enchufada al PC) y la estación quedaba sin 3V3. Se corrige también lo ya exportado.
+    for pin in pins:
+        if pin['kind'] == 'Usb' and pin.get('role') == 'PowerIn':
+            pin.pop('role')
+            pin.pop('nominalVoltage', None)
     for port in ports:
         if port.get('inferred') and any(p['kind'] == 'Jack' and p['position'] == port['position'] for p in pins):
             port.update(kind='dc-jack', shape='circle')
@@ -23,7 +29,7 @@ def interfaces(component):
         name = anchor['name'].lower()
         if name == 'usb' and not any(p['kind'] == 'Usb' and p['position'] == anchor['position'] for p in pins):
             pins.append({'name': 'USB', 'kind': 'Usb', 'position': anchor['position'],
-                         'direction': {'x': 1, 'y': 0, 'z': 0}, 'role': 'PowerIn', 'nominalVoltage': 5})
+                         'direction': {'x': 1, 'y': 0, 'z': 0}})
         if name == 'antena' and not any(z['name'] == name for z in zones):
             pos = anchor['position']
             zones.append({'name': name, 'kind': 'rf', 'box': {'min': {k: v - .01 for k, v in pos.items()},

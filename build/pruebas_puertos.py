@@ -25,6 +25,15 @@ class Puertos(unittest.TestCase):
         self.assertEqual(original, json.dumps(component, sort_keys=True))
         self.assertEqual(component['ports'][0]['position'], component['pins'][0]['position'])
         self.assertTrue(component['ports'][0]['inferred'])
+        self.assertNotIn('role', component['pins'][0])
+
+    def test_el_pin_usb_no_pide_alimentacion(self):
+        # Sin PowerIn la placa se alimenta sola por USB; con él, el NodeMCU de la estación quedaba sin 3V3.
+        component = {'id': 'NodeMCU_32S', 'pins': [{'name': 'USB', 'kind': 'Usb', 'position': {'x': .02, 'y': .003, 'z': 0},
+                     'direction': {'x': 1, 'y': 0, 'z': 0}, 'role': 'PowerIn', 'nominalVoltage': 5}]}
+        ports.interfaces(component)
+        self.assertNotIn('role', component['pins'][0])
+        self.assertNotIn('nominalVoltage', component['pins'][0])
 
     def test_indice_solo_anade_y_respaldo_conserva_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
