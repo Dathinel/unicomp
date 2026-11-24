@@ -11,6 +11,15 @@ namespace Unicomp.App.Tests.Micros;
 [SupportedOSPlatform("windows")]
 public sealed class QemuSclTests
 {
+    private const string SlaveSketch = """
+        #include <Wire.h>
+        volatile bool recibido;
+        void receiveEvent(int n) { recibido = Wire.available() && Wire.read() == 0x42; while(Wire.available()) Wire.read(); }
+        void requestEvent() { delayMicroseconds(200); Wire.write(recibido ? "hello " : "ERROR "); }
+        void setup() { Wire.begin(8); Wire.onReceive(receiveEvent); Wire.onRequest(requestEvent); }
+        void loop() { delay(1); }
+        """;
+    private static readonly Lazy<string> s_pico = new(() => Build("SclEsclavoPico", "rp2040:rp2040:rpipico", SlaveSketch));
     private static readonly Lazy<(string Esp, string Avr)> s_images = new(() =>
     {
         string esp = Build("SclMaestro", "esp32:esp32:nodemcu-32s", """
@@ -22,14 +31,7 @@ public sealed class QemuSclTests
               while (Wire.available()) Serial.write(Wire.read()); Serial.println(); delay(50);
             }
             """);
-        string avr = Build("SclEsclavo", "arduino:avr:uno", """
-            #include <Wire.h>
-            volatile bool recibido;
-            void receiveEvent(int n) { recibido = Wire.available() && Wire.read() == 0x42; while(Wire.available()) Wire.read(); }
-            void requestEvent() { delayMicroseconds(200); Wire.write(recibido ? "hello " : "ERROR "); }
-            void setup() { Wire.begin(8); Wire.onReceive(receiveEvent); Wire.onRequest(requestEvent); }
-            void loop() { delay(1); }
-            """);
+        string avr = Build("SclEsclavo", "arduino:avr:uno", SlaveSketch);
         return (esp, avr);
     });
 
@@ -52,30 +54,43 @@ public sealed class QemuSclTests
     }
 
     [QemuSclTheory]
-    [InlineData(false, 100_000ul)] [InlineData(true, 100_000ul)]
-    [InlineData(false, 1_000_000ul)] [InlineData(true, 1_000_000ul)]
-    public void ESP32_espera_onRequest_AVR_y_lee_hello_completo(bool reverse, ulong quantum)
+    [InlineData(false, 100_000ul, false)] [InlineData(true, 100_000ul, false)]
+    [InlineData(false, 1_000_000ul, false)] [InlineData(true, 1_000_000ul, false)]
+    [InlineData(false, 100_000ul, true)] [InlineData(true, 100_000ul, true)]
+    [InlineData(false, 1_000_000ul, true)] [InlineData(true, 1_000_000ul, true)]
+    public void ESP32_espera_onRequest_y_lee_hello_completo(bool reverse, ulong quantum, bool pico)
     {
         Assert.NotNull(QemuBench.Cli);
         Assert.NotNull(QemuBench.Module);
-        var extra = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo-f9.json"));
+        var extra = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", pico ? "catalogo-f10.json" : "catalogo-f9.json"));
         var ids = extra.Components.Select(c => c.Id).ToHashSet();
         var catalog = QemuBench.Catalog with { Components = [.. QemuBench.Catalog.Components.Where(c => !ids.Contains(c.Id)), .. extra.Components] };
         var circuit = new Circuit();
-        var boards = new[] { new ComponentInstance("M1", "NodeMCU_32S"), new ComponentInstance("U1", "Placa_Uno_R3") };
+        var boards = new[] { new ComponentInstance("M1", "NodeMCU_32S"), new ComponentInstance("U1", pico ? "Placa_Pico" : "Placa_Uno_R3") };
         circuit.Components.AddRange(reverse ? boards.Reverse() : boards);
         void Wire(string a, string ap, string b, string bp) => circuit.Connect(new PinRef(a, ap), new PinRef(b, bp));
         Wire("M1", "GND", "U1", "GND");
-        circuit.Components.Add(new ComponentInstance("L1", "Conversor_Nivel_BSS138_4ch"));
-        Wire("L1", "LV", "M1", "3V3"); Wire("L1", "HV", "U1", "5V"); Wire("L1", "GND", "M1", "GND");
-        foreach (var (pin, avr, channel) in new[] { ("G21", "A4", "1"), ("G22", "A5", "2") })
+        if (pico)
         {
-            Wire("M1", pin, "L1", "LV" + channel); Wire("L1", "HV" + channel, "U1", avr);
+            foreach (var (pin, slave, r) in new[] { ("G21", "GP4", "R1"), ("G22", "GP5", "R2") })
+            {
+                circuit.Components.Add(new ComponentInstance(r, "Resistencia_10k", 4_700));
+                Wire("M1", pin, "U1", slave); Wire(r, "1", "M1", "3V3"); Wire(r, "2", "M1", pin);
+            }
+        }
+        else
+        {
+            circuit.Components.Add(new ComponentInstance("L1", "Conversor_Nivel_BSS138_4ch"));
+            Wire("L1", "LV", "M1", "3V3"); Wire("L1", "HV", "U1", "5V"); Wire("L1", "GND", "M1", "GND");
+            foreach (var (pin, avr, channel) in new[] { ("G21", "A4", "1"), ("G22", "A5", "2") })
+            {
+                Wire("M1", pin, "L1", "LV" + channel); Wire("L1", "HV" + channel, "U1", avr);
+            }
         }
         var images = s_images.Value;
         using var host = new ModuleMcuHost(() => QemuBench.Module);
         string flash = Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "scl-f9", "flash");
-        host.Load("M1", images.Esp, flash); host.Load("U1", images.Avr, flash);
+        host.Load("M1", images.Esp, flash); host.Load("U1", pico ? s_pico.Value : images.Avr, flash);
         host.SetFirmware("M1", host.Options("M1")! with { ForwardGuestPorts = [] });
         using var live = new LiveSimulation(catalog) { Micros = host, FixedMicroQuantum = new CosimQuantum(quantum, false) };
         live.Set(circuit);

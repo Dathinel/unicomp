@@ -233,7 +233,7 @@ public sealed class CosimCoordinator : IDisposable
         if (_world.NowNs % engine.GranularityNs != 0) throw new InvalidOperationException("El mundo no está en un instante alineado a la granularidad del micro.");
         if (_run is not null) throw new InvalidOperationException("Un micro se une entre corridas, no a mitad de la fase W de una.");
         var slot = new Slot(this, engine, port, _world.NowNs);
-        if (engine.I2cTarget is { } target) target.TimeOriginNs = _world.NowNs;
+        foreach (var target in engine.I2cTargets) target.TimeOriginNs = _world.NowNs;
         port.SampleAnalog(slot.LastSample);
         _slots.Add(slot);
         _meter.SetMicros([.. _slots.Select(s => (s.Engine.Reference, s.Port.Board))]);

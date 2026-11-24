@@ -58,6 +58,7 @@ public sealed class CodeDocument
     // Cada estado del texto en la pila tiene su número (el del grupo de arriba); guardar recuerda cuál era.
     private int _savedMark;
     private int _mark;
+    private int _initialMark;
     private int _nextMark = 1;
 
     public CodeDocument(string text = "", string? lineEnding = null)
@@ -82,7 +83,7 @@ public sealed class CodeDocument
 
     public TextBuffer Buffer => _buffer;
 
-    /// <summary>Si hay cambios desde el último <see cref="MarkSaved"/> (deshacer hasta ahí lo deja limpio).</summary>
+    /// <summary>Si hay cambios desde el último <see cref="MarkSaved()"/> (deshacer hasta ahí lo deja limpio).</summary>
     public bool Modified => _mark != _savedMark;
 
     public bool CanUndo => _undo.Count > 0;
@@ -158,11 +159,17 @@ public sealed class CodeDocument
     }
 
     /// <summary>Lo de ahora es lo guardado; la próxima letra ya no se junta con el paso de antes (deshacer debe poder volver aquí).</summary>
-    public void MarkSaved()
+    public void MarkSaved() => MarkSaved(CaptureSaveMark());
+
+    /// <summary>Identifica el texto que va a escribirse y separa la próxima edición del paso de deshacer guardado.</summary>
+    public int CaptureSaveMark()
     {
-        _savedMark = _mark;
         _sealed = true;
+        return _mark;
     }
+
+    /// <summary>Confirma la marca capturada antes de escribir, aunque entretanto se haya editado o deshecho.</summary>
+    public void MarkSaved(int mark) => _savedMark = mark;
 
     /// <summary>Cambia todo el texto de golpe sin historia (al recargar el archivo del disco).</summary>
     public void Reset(string text)
@@ -176,7 +183,7 @@ public sealed class CodeDocument
         _open = null;
         _depth = 0;
         _sealed = true;
-        _mark = _savedMark = 0;
+        _initialMark = _mark = _savedMark = _nextMark++;
         Version++;
         Changed?.Invoke(new TextChange(0, removed.Length, removed, _buffer.GetText(), default, old, Version));
     }
@@ -298,7 +305,7 @@ public sealed class CodeDocument
 
         _redo.Add(g);
         _sealed = true;
-        _mark = _undo.Count > 0 ? _undo[^1].Id : 0;
+        _mark = _undo.Count > 0 ? _undo[^1].Id : _initialMark;
         before = g.Before;
         return true;
     }

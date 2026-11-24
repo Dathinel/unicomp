@@ -47,6 +47,13 @@ public sealed partial class McuJobObject : IDisposable
         }
     }
 
+    /// <summary>El proceso está dentro de este Job Object (y morirá con Unicomp).</summary>
+    public bool Contains(Process process)
+    {
+        ArgumentNullException.ThrowIfNull(process);
+        return _handle != 0 && IsProcessInJob(process.Handle, _handle, out bool inside) && inside;
+    }
+
     public void Dispose()
     {
         nint job = Interlocked.Exchange(ref _handle, 0);
@@ -98,4 +105,8 @@ public sealed partial class McuJobObject : IDisposable
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool CloseHandle(nint handle);
+
+    [LibraryImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsProcessInJob(nint process, nint job, [MarshalAs(UnmanagedType.Bool)] out bool result);
 }

@@ -194,7 +194,7 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
         {
             // El de antes guarda su flash antes de que el nuevo la lea.
             if (_rp2040.TryGetValue(reference, out var was)) was.Dispose();
-            var rp = new Core.Rp2040.Rp2040Mcu(reference, new Core.Rp2040.Rp2040McuOptions(options.Flash) { Debug = reference == DebugReference, PersistFlash = true });
+            var rp = new Core.Rp2040.Rp2040Mcu(reference, new Core.Rp2040.Rp2040McuOptions(options.Flash) { Debug = reference == DebugReference, PersistFlash = true, PicoW = board.Id == "Placa_Pico_W" });
             _rp2040[reference] = rp;
             return rp;
         }

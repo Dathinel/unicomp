@@ -166,8 +166,14 @@ public interface IMcuEngine : IDisposable
     /// <summary>El micro como esclavo I²C de otro micro del montaje (la TWI del AVR); null si no lo hace.</summary>
     II2cTarget? I2cTarget => null;
 
+    /// <summary>Los controladores esclavos independientes; por omisión, la única TWI del motor.</summary>
+    IEnumerable<II2cTarget> I2cTargets => I2cTarget is { } target ? [target] : [];
+
     /// <summary>El maestro puede suspender una llamada I²C mientras el esclavo mantiene SCL bajo.</summary>
     bool SupportsI2cStretch => false;
+
+    /// <summary>El micro como esclavo SPI de otro micro del montaje (o de otro SPI suyo); null si no lo hace.</summary>
+    ISpiTarget? SpiTarget => null;
 
     /// <summary>Habla <c>NET_RX</c> y <c>NET_TX</c> (layout 1.3): el Wi-Fi del micro oye y habla por el concentrador de radio del montaje.</summary>
     bool SupportsNet => false;

@@ -277,6 +277,8 @@ public class SignalGeneratorTests
         }
         // Caben dos pasos de 400: se deshacen el 5 y el 4, y el 3 ya no está.
         Assert.Equal(800, history.Cost);
+        // El caos sabe así que deshacerlo todo ya no llega al principio.
+        Assert.Equal(3, history.Forgotten);
         history.Undo();
         history.Undo();
         Assert.Equal(3, state);

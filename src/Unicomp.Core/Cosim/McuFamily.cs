@@ -180,9 +180,13 @@ public sealed class McuFamily
     }
 
     /// <summary>«GP0» → 0, «GP28» → 28 (los GPIO del RP2040 con el nombre de la Pico).</summary>
+    /// <summary>WL_GPIO0 del CYW43439 de la Pico W (el LED de la placa): no es un pin del RP2040; el motor lo da como este número.</summary>
+    public const int Rp2040WlGpio0 = 30;
+
     public static int? Rp2040Gpio(string pin)
     {
         ArgumentNullException.ThrowIfNull(pin);
+        if (pin == "WL_GPIO0") return Rp2040WlGpio0;
         if (pin.Length < 3 || !pin.StartsWith("GP", StringComparison.Ordinal)
             || !int.TryParse(pin.AsSpan(2), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n)) return null;
         return n <= 29 ? n : null;

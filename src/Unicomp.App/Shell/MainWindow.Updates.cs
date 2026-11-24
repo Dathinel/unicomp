@@ -82,11 +82,11 @@ internal sealed partial class MainWindow
     {
         try
         {
-            using Process? _ = Process.Start(new ProcessStartInfo(release.Url.AbsoluteUri) { UseShellExecute = true });
+            SystemAccess.Open(release.Url.AbsoluteUri);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
-            Notify(NotificationSeverity.Warning, "No se pudo abrir el navegador", $"La página es {release.Url.AbsoluteUri} ({ex.Message}).");
+            Notify(NotificationSeverity.Warning, "No se pudo abrir el navegador", $"La página es {release.Url.AbsoluteUri} ({Services.Notifications.ErrorText.Of(ex)}).");
         }
     }
 }

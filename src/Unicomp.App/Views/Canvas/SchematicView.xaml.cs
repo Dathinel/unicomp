@@ -347,6 +347,33 @@ internal sealed partial class SchematicView : UserControl, IEditorView
 
     private Point2 ToGrid(Point px) => new((float)((px.X - _pan.X) / _zoom), (float)((px.Y - _pan.Y) / _zoom));
 
+    /// <summary>
+    /// Modo caos: pulsar en el primer punto, pasar por los demás y soltar (o un clic derecho en el último), por el mismo camino que
+    /// los manejadores del ratón, que no se pueden llamar sin un evento de puntero de verdad.
+    /// </summary>
+    internal bool ChaosDrag(IReadOnlyList<Point> path, bool right, bool ctrl)
+    {
+        if (_session is null || path.Count == 0) return false;
+        if (_session.EditingReference is not null) CommitValue();
+        _lastPointer = path[^1];
+        if (right)
+        {
+            _session.Select(ToGrid(path[^1]));
+            Changed();
+            _services!.Shell.ShowContextMenu(_session.SelectedWire is not null ? ContextTarget.Wire : _session.SelectedReference is not null ? ContextTarget.Component : ContextTarget.Empty, Root, path[^1]);
+            return true;
+        }
+
+        _pressRevision = _services!.Session.Revision;
+        if (_session.Press(ToGrid(path[0]), ctrl) is { } pressed) Status(pressed);
+        for (int i = 1; i < path.Count; i++) _session.Move(ToGrid(path[i]));
+        var version = (_session.Views.ElectricalVersion, _session.Views.VisualVersion);
+        if (_session.Release(ToGrid(path[^1])) is { } status) Status(status);
+        if ((_session.Views.ElectricalVersion, _session.Views.VisualVersion) != version || _services.Session.Revision != _pressRevision) Changed();
+        Redraw();
+        return true;
+    }
+
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
         if (_session?.EditingReference is not null)
