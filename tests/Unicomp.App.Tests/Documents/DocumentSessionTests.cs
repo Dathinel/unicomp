@@ -148,6 +148,79 @@ public sealed class DocumentSessionTests
     }
 
     [Fact]
+    public async Task Correction5_real_pull_applies_before_edit_save_and_review()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string folder = dir.File("pull.unicompdir");
+        UnicompFolder.Save(folder, doc.Editor.Views.Assembly, null);
+        File.AppendAllText(Path.Combine(folder, ".gitignore"), ".unicomp-union/\n");
+        var git = new ProjectGit(folder);
+        git.Run("init", "-b", "main").RequireSuccess();
+        git.Run("config", "user.name", "Ana").RequireSuccess();
+        git.Run("config", "user.email", "prueba@example.invalid").RequireSuccess();
+        git.Run("config", "commit.gpgsign", "false").RequireSuccess();
+        git.Run("add", "--all").RequireSuccess();
+        git.Run("commit", "-m", "Base").RequireSuccess();
+        string remoteFolder = dir.File("remoto");
+        git.Run("clone", "--", folder, remoteFolder).RequireSuccess();
+        var remote = new ProjectGit(remoteFolder);
+        remote.Run("config", "user.name", "Luis").RequireSuccess();
+        remote.Run("config", "user.email", "prueba@example.invalid").RequireSuccess();
+        remote.Run("config", "commit.gpgsign", "false").RequireSuccess();
+        var received = Create(dir);
+        received.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        UnicompFolder.Save(remoteFolder, received.Editor.Views.Assembly, null);
+        remote.Run("add", "--all").RequireSuccess();
+        remote.Run("commit", "-m", "Componente recibido").RequireSuccess();
+        git.Run("remote", "add", "origin", remoteFolder).RequireSuccess();
+        doc.Open(folder);
+        var merger = new GitMerge(git, doc.Editor.Views.Catalog);
+        ProjectMerge? proposal = null;
+        var before = SynchronizationContext.Current;
+        var ui = new UiQueue();
+        SynchronizationContext.SetSynchronizationContext(ui);
+        try
+        {
+            Task<SaveOutcome>? saving = null;
+            bool applied = false, editedBeforeApply = false;
+            var pull = doc.MergeWriteAsync(doc.Generation, () => true, () =>
+            {
+                ui.Post(_ =>
+                {
+                    editedBeforeApply = !applied;
+                    doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
+                    saving = doc.SaveAsync(folder, doc.Editor.Views, NoThumbnail);
+                }, null);
+                proposal = merger.Pull();
+            }, () =>
+            {
+                doc.Editor.Views.RestoreAll("traer", proposal!.Snapshot!.Assembly);
+                doc.Editor.Code.Import(proposal.Snapshot.Code);
+                applied = true;
+            });
+            ui.RunUntil(pull);
+            ui.RunWhile(() => saving is null);
+            Assert.NotNull(saving);
+            ui.RunUntil(saving);
+            Assert.Equal(SaveOutcome.Saved, await saving);
+            // Volver a revisar y aceptar no debe interpretar el componente recibido como un borrado local.
+            var review = merger.Resume();
+            Assert.True(review.CanAccept);
+            merger.Accept(review);
+            Assert.Equal(2, UnicompFolder.Load(folder).Circuit.Components.Count);
+            Assert.Equal(2, doc.Editor.Views.Circuit.Components.Count);
+            Assert.True(await pull);
+            Assert.False(editedBeforeApply);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(before);
+            foreach (string file in Directory.EnumerateFiles(dir.File(""), "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
     public async Task Correction3_save_after_merge_serializes_the_applied_proposal()
     {
         using var dir = new TempDirectory();

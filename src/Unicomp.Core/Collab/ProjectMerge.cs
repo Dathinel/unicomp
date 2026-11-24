@@ -46,7 +46,9 @@ public sealed partial class ProjectMerge
         _working = working;
         // El árbol puede contener ediciones posteriores; no convierte sus errores en errores conocidos de los padres.
         _known = new[] { original, mine, theirs }.SelectMany(s => Check(s, catalog, commercials)).Where(p => p.Domain != "entorno").Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
-        Document = Merge.Json(Normalize(original), Normalize(mine), Normalize(theirs), "proyecto", working is null ? null : Normalize(working));
+        var bDocument = Normalize(original); var mDocument = Normalize(mine); var tDocument = Normalize(theirs);
+        Document = working is null ? Merge.Json(bDocument, mDocument, tDocument, "proyecto")
+            : Merge.Json(bDocument, mDocument, tDocument, "proyecto", Normalize(working, original, mine, theirs));
         foreach (string file in original.Code.Keys.Concat(mine.Code.Keys).Concat(theirs.Code.Keys).Distinct(StringComparer.Ordinal))
         {
             original.Code.TryGetValue(file, out var b); mine.Code.TryGetValue(file, out var m); theirs.Code.TryGetValue(file, out var t);
@@ -77,9 +79,10 @@ public sealed partial class ProjectMerge
         }
         if (working is not null)
         {
-            // Git ya unió estos archivos; conserva también reversiones y borrados posteriores. Los conflictos originales siguen exigiendo una elección.
-            _code.Clear();
-            foreach (var (file, bytes) in working.Code) _code[file] = bytes;
+            // Conserva ediciones y borrados; los marcadores provisionales de Git no sustituyen una unión semántica limpia.
+            foreach (string file in _code.Keys.Except(working.Code.Keys).ToArray()) _code.Remove(file);
+            foreach (var (file, bytes) in working.Code)
+                if (!HasCodeMarkers(bytes) || !_code.ContainsKey(file)) _code[file] = bytes;
             _files.Clear();
             foreach (var (file, bytes) in Assets(working)) _files[file] = bytes;
             _meshFiles.UnionWith(working.Assembly.Mechanics.Meshes.Keys);
@@ -93,7 +96,7 @@ public sealed partial class ProjectMerge
         if (!_codeConflicts.Remove(file)) throw new KeyNotFoundException("No hay conflicto en ese archivo.");
         var source = choice == MergeChoice.Mine ? _mine : _theirs;
         if (choice == MergeChoice.Mine && _working is { } working
-            && (!working.Code.TryGetValue(file, out var current) || !Encoding.UTF8.GetString(current).Contains("<<<<<<<", StringComparison.Ordinal))) source = working;
+            && (!working.Code.TryGetValue(file, out var current) || !HasCodeMarkers(current))) source = working;
         if (source.Code.TryGetValue(file, out var bytes)) _code[file] = bytes; else _code.Remove(file);
         Recheck();
     }
@@ -136,6 +139,8 @@ public sealed partial class ProjectMerge
                 }
                 else json[domain] = side[domain]?.DeepClone();
             }
+            foreach (var (file, bytes) in code)
+                if (HasCodeMarkers(bytes)) _codeConflicts.Add(file);
             var assembly = AssemblyJson.Read(json.ToJsonString());
             foreach (var (file, bytes) in _files)
                 if (_meshFiles.Contains(file)) assembly.Mechanics.Meshes[file] = PartMesh.FromStl(bytes);
@@ -155,10 +160,20 @@ public sealed partial class ProjectMerge
         }
     }
 
-    private static JsonObject Normalize(ProjectSnapshot snapshot)
+    private static bool HasCodeMarkers(byte[] bytes)
+    {
+        string text = Encoding.UTF8.GetString(bytes);
+        return text.Contains("<<<<<<<", StringComparison.Ordinal) || text.Contains("=======", StringComparison.Ordinal)
+            || text.Contains(">>>>>>>", StringComparison.Ordinal);
+    }
+
+    private static JsonObject Normalize(ProjectSnapshot snapshot, params ProjectSnapshot[] parents)
     {
         var root = (JsonObject)JsonNode.Parse(AssemblyJson.Write(snapshot.Assembly))!;
         var names = snapshot.Assembly.Circuit.Components.ToDictionary(c => c.Reference, c => c.Uid, StringComparer.Ordinal);
+        // Git une archivos por separado: una referencia nueva puede conservar el nombre anterior de un Uid renombrado.
+        foreach (var aliases in parents.SelectMany(p => p.Assembly.Circuit.Components).GroupBy(c => c.Reference, StringComparer.Ordinal))
+            if (aliases.Select(c => c.Uid).Distinct(StringComparer.Ordinal).Count() == 1) names.TryAdd(aliases.Key, aliases.First().Uid);
         Translate(root, names, "");
         var components = (JsonArray)root["circuit"]!["components"]!;
         foreach (var component in components)

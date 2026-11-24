@@ -24,6 +24,20 @@ public sealed class ProjectMergeRoundsTests
         return a;
     }
 
+    [Theory]
+    [InlineData("<<<<<<< HEAD\n")]
+    [InlineData("=======\n")]
+    [InlineData(">>>>>>> otra\n")]
+    public void Correction5_markers_in_code_block_acceptance_even_in_an_unchanged_parent(string marker)
+    {
+        var side = Snapshot(Simple(), marker);
+        var merge = new ProjectMerge(side, side, side, EstacionMeteoTests.Catalog);
+        Assert.False(merge.CanAccept);
+        Assert.Contains("codigo/U1/main.ino", merge.CodeConflicts);
+        merge.ResolveCode("codigo/U1/main.ino", MergeChoice.Theirs);
+        Assert.False(merge.CanAccept);
+    }
+
     [Fact]
     public void Imported_mesh_survives_merging_and_a_binary_collision_requires_a_choice()
     {

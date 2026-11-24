@@ -83,7 +83,7 @@ internal sealed partial class TeamView
                 if (FlushCodeAsync is not null) await FlushCodeAsync();
                 if (_closed || !SameDocument(generation, "No se ejecutó Git") || Folder != folder) return false;
                 if (!checkSaved && DocumentHasChanges?.Invoke() == true) throw new IOException("Guarda los cambios del documento antes de revisar la unión.");
-                if (MergeWriteAsync is null || MergeReadAsync is null) throw new InvalidOperationException("No está disponible la cola del documento.");
+                if (MergeWriteAsync is null) throw new InvalidOperationException("No está disponible la cola del documento.");
                 var write = _services!.Session.PrepareSave(null);
                 var views = _services.Session.Views;
                 var version = (views.ElectricalVersion, views.VisualVersion, _services.Session.Code.Version);
@@ -93,20 +93,27 @@ internal sealed partial class TeamView
                 var git = new ProjectGit(folder);
                 GitMerge? merge = null;
                 ProjectMerge? proposal = null;
-                if (!await MergeReadAsync(generation, Current, () =>
+                ProjectSnapshot? before = null;
+                if (!await MergeWriteAsync(generation, Current, () =>
                 {
+                    using var memory = new MemoryStream(); write(memory);
+                    before = ProjectSnapshot.FromZip(memory.ToArray());
                     if (checkSaved)
                     {
                         using var disk = UnicompFolder.OpenAsZip(git.Folder);
-                        using var memory = new MemoryStream(); write(memory);
-                        if (ProjectDiff.Compare(ProjectSnapshot.FromZip(disk.ToArray()), ProjectSnapshot.FromZip(memory.ToArray())).Count > 0)
+                        if (ProjectDiff.Compare(ProjectSnapshot.FromZip(disk.ToArray()), before).Count > 0)
                             throw new IOException("Guarda el proyecto antes de ejecutar Git.");
                     }
                     merge = new GitMerge(git, catalog, MergeLibrary());
                     proposal = action(git, merge);
-                }, static () => { }))
+                }, () =>
+                {
+                    // Pull ya modificó el disco: el documento debe incorporar lo recibido antes del siguiente guardado.
+                    if (proposal?.Snapshot is not null) ApplyProposal(proposal);
+                    version = (views.ElectricalVersion, views.VisualVersion, _services.Session.Code.Version);
+                }))
                     throw new IOException("El documento cambió durante la preparación. Guarda los cambios y vuelve a revisar el proyecto actualizado.");
-                if (proposal is not null && await MergeDialogAsync(proposal))
+                if (proposal is not null && await MergeDialogAsync(proposal, before))
                 {
                     if (!Writable()) return false;
                     if (!await MergeWriteAsync(generation, Current, () => merge!.Accept(proposal), () => ApplyProposal(proposal)))
@@ -178,11 +185,11 @@ internal sealed partial class TeamView
         CodeReplaced?.Invoke();
     }
 
-    private async Task<bool> MergeDialogAsync(ProjectMerge proposal)
+    private async Task<bool> MergeDialogAsync(ProjectMerge proposal, ProjectSnapshot? before = null)
     {
         int generation = DocumentGeneration?.Invoke() ?? 0;
         var write = _services!.Session.PrepareSave(null);
-        var now = await Task.Run(() =>
+        var now = before ?? await Task.Run(() =>
         {
             using var memory = new MemoryStream(); write(memory);
             return ProjectSnapshot.FromZip(memory.ToArray());

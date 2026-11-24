@@ -5,6 +5,14 @@ namespace Unicomp.App.Tests.Views;
 public sealed class TeamGitThreadTests
 {
     [Fact]
+    public void Correction5_git_preparation_that_writes_disk_uses_the_document_write_queue()
+    {
+        string source = File.ReadAllText(Path.Combine(NoLooseColorsTest.AppDirectory(), "Views", "Team", "TeamView.Git.cs"));
+        Assert.DoesNotContain("await MergeReadAsync", source, StringComparison.Ordinal);
+        Assert.Contains("ApplyProposal(proposal)", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Correction3_merge_awaits_E1_flush_and_document_queue()
     {
         string source = File.ReadAllText(Path.Combine(NoLooseColorsTest.AppDirectory(), "Views", "Team", "TeamView.Git.cs"));

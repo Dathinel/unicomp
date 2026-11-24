@@ -18,13 +18,13 @@ public sealed class MergeResult
     public List<string> Notices { get; } = [];
     public bool CanAccept => Conflicts.Count == 0;
 
-    internal MergeResult(JsonNode? original, JsonNode? mine, JsonNode? theirs, string domain, JsonNode? working = null)
+    internal MergeResult(JsonNode? original, JsonNode? mine, JsonNode? theirs, string domain, JsonNode? working = null, bool hasWorking = false)
     {
         (_base, _mine, _theirs, _domain) = (original?.DeepClone(), mine?.DeepClone(), theirs?.DeepClone(), domain);
         Rebuild();
-        if (working is not null)
+        if (hasWorking)
         {
-            (_workingBase, _working, _hasWorking) = (Value?.DeepClone(), working.DeepClone(), true);
+            (_workingBase, _working, _hasWorking) = (Value?.DeepClone(), working?.DeepClone(), true);
             Rebuild();
         }
     }
@@ -48,7 +48,10 @@ public sealed class MergeResult
 /// <summary>Unión por identidad y propiedad; las listas sin identidad se tratan como un valor indivisible.</summary>
 public static class Merge
 {
-    public static MergeResult Json(JsonNode? original, JsonNode? mine, JsonNode? theirs, string domain, JsonNode? working = null) => new(original, mine, theirs, domain, working);
+    public static MergeResult Json(JsonNode? original, JsonNode? mine, JsonNode? theirs, string domain) => new(original, mine, theirs, domain);
+
+    /// <summary>Un árbol proporcionado como null representa el borrado del documento.</summary>
+    public static MergeResult Json(JsonNode? original, JsonNode? mine, JsonNode? theirs, string domain, JsonNode? working) => new(original, mine, theirs, domain, working, hasWorking: true);
 
     internal static JsonNode? Walk(JsonNode? b, JsonNode? m, JsonNode? t, string path, IReadOnlyDictionary<string, MergeChoice> choices, List<MergeConflict> conflicts, List<string> notices)
     {

@@ -50,6 +50,73 @@ public sealed class GitRoundsTests : IDisposable
         UnicompFolder.Save(git.Folder, a, null);
     }
 
+    [Fact]
+    public void Correction5_git_tree_cannot_undo_semantic_reference_translation()
+    {
+        var git = Repository();
+        var original = new Assembly();
+        original.Circuit.Components.Add(new("U1", "ESP32_DevKit_38P") { Uid = "micro" });
+        UnicompFolder.Save(git.Folder, original, null); Commit(git, "Base mínima");
+        git.Run("switch", "-c", "ana").RequireSuccess();
+        original.Circuit.Components[0] = original.Circuit.Components[0] with { Reference = "U2" };
+        UnicompFolder.Save(git.Folder, original, null); Commit(git, "Renombrar");
+        git.Run("switch", "main").RequireSuccess();
+        var other = UnicompFolder.Load(git.Folder);
+        other.Mechanics.Loads.Add(new MechLoad("L1", LoadKind.Mass, 1) { BodyReference = "U1" });
+        UnicompFolder.Save(git.Folder, other, null); Commit(git, "Carga nueva");
+        git.Run("merge", "--no-commit", "ana").RequireSuccess();
+        var merger = new GitMerge(git, EstacionMeteoTests.Catalog);
+        var proposal = merger.Resume();
+        Assert.Equal("U2", Assert.Single(proposal.Snapshot!.Assembly.Mechanics.Loads).BodyReference);
+        Assert.True(proposal.CanAccept);
+        merger.Accept(proposal);
+        Assert.Equal("U2", Assert.Single(UnicompFolder.Load(git.Folder).Mechanics.Loads).BodyReference);
+    }
+
+    [Fact]
+    public void Correction5_adjacent_code_edits_never_accept_git_markers()
+    {
+        var git = Repository();
+        string file = Path.Combine(git.Folder, "codigo", "U1", "main.ino");
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        File.WriteAllText(file, "int a = 0;\nint b = 0;\n"); Commit(git, "Código base");
+        git.Run("switch", "-c", "ana").RequireSuccess();
+        File.WriteAllText(file, "int a = 1;\nint b = 0;\n"); Commit(git, "Primera línea");
+        git.Run("switch", "main").RequireSuccess();
+        File.WriteAllText(file, "int a = 0;\nint b = 2;\n"); Commit(git, "Segunda línea");
+        Assert.Equal(1, git.Run("merge", "--no-commit", "ana").ExitCode);
+        Assert.Contains("<<<<<<<", File.ReadAllText(file));
+        var merger = new GitMerge(git, EstacionMeteoTests.Catalog);
+        var proposal = merger.Resume();
+        Assert.Equal("int a = 1;\nint b = 2;\n", Encoding.UTF8.GetString(proposal.Snapshot!.Code["codigo/U1/main.ino"]));
+        Assert.True(proposal.CanAccept);
+        merger.Accept(proposal);
+        Assert.Equal("int a = 1;\nint b = 2;\n", File.ReadAllText(file));
+        Assert.Empty(git.Run("diff", "--name-only", "--diff-filter=U").Text);
+    }
+
+    [Fact]
+    public void Correction5_team_document_deleted_after_merge_stays_deleted()
+    {
+        var git = Repository();
+        string path = Path.Combine(git.Folder, "equipo", "tareas.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, """{"items":[{"id":"a","value":0},{"id":"b","value":0}]}"""); Commit(git, "Tareas base");
+        git.Run("switch", "-c", "ana").RequireSuccess();
+        File.WriteAllText(path, """{"items":[{"id":"a","value":1},{"id":"b","value":0}]}"""); Commit(git, "Tarea de Ana");
+        git.Run("switch", "main").RequireSuccess();
+        File.WriteAllText(path, """{"items":[{"id":"a","value":0},{"id":"b","value":2}]}"""); Commit(git, "Tarea de Luis");
+        git.Run("merge", "--no-commit", "ana").RequireSuccess();
+        git.Run("rm", "-f", "equipo/tareas.json").RequireSuccess();
+        var merger = new GitMerge(git, EstacionMeteoTests.Catalog);
+        var proposal = merger.Resume();
+        Assert.Null(proposal.ExtraDocuments["equipo/tareas.json"].Value);
+        Assert.True(proposal.CanAccept);
+        merger.Accept(proposal);
+        Assert.False(File.Exists(path));
+        Assert.DoesNotContain("equipo/tareas.json", git.Run("ls-files").Text);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

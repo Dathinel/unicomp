@@ -58,7 +58,7 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     public Task<bool> MergeReadAsync(int generation, Func<bool> current, Action read, Action apply) =>
         MergeAsync(generation, current, read, apply, background: true);
 
-    /// <summary>Aceptar ocupa un turno indivisible del hilo de interfaz: ninguna edición ni guardado se intercala entre escribir y aplicar.</summary>
+    /// <summary>Traer o aceptar ocupa un turno indivisible de la interfaz: ninguna edición ni guardado se intercala entre escribir y aplicar.</summary>
     public Task<bool> MergeWriteAsync(int generation, Func<bool> current, Action write, Action apply) =>
         MergeAsync(generation, current, write, apply, background: false);
 
