@@ -76,15 +76,18 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     public Task<bool> MergePrepareAsync(int generation, Func<bool> current, Action write, Action apply) =>
         MergeAsync(generation, current, write, apply, touchesDisk: true, reload: false);
 
-    /// <remarks><paramref name="before"/> corre en el trabajador antes de escribir la copia: guardar lo de ahora como versión y abandonar la unión de Git.</remarks>
-    public Task<bool> RestoreBeforeMergeAsync(Action? before = null)
+    /// <remarks>
+    /// <paramref name="pick"/> da el número de la copia (la de la unión pendiente) y <paramref name="before"/> guarda lo de ahora y
+    /// abandona la unión; los dos corren en el trabajador. Sin <paramref name="pick"/>, la última «Antes de unir».
+    /// </remarks>
+    public Task<bool> RestoreBeforeMergeAsync(Action? before = null, Func<int>? pick = null)
     {
         string folder = Path ?? throw new IOException("No hay proyecto abierto.");
         return MergeWriteAsync(Generation, () => Path == folder, () =>
         {
-            var version = ProjectHistory.List(folder).LastOrDefault(v => v.Name == "Antes de unir")
-                ?? throw new IOException("No hay una copia «Antes de unir» en este proyecto.");
-            byte[] copy = ProjectHistory.Read(folder, version.Number);
+            int number = pick?.Invoke() ?? (ProjectHistory.List(folder).LastOrDefault(v => v.Name == "Antes de unir")
+                ?? throw new IOException("No hay una copia «Antes de unir» en este proyecto.")).Number;
+            byte[] copy = ProjectHistory.Read(folder, number);
             before?.Invoke();
             using var stream = new MemoryStream(copy);
             UnicompFolder.FromZip(stream, folder);

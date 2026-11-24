@@ -65,7 +65,7 @@ internal sealed partial class MainWindow
         Team.DocumentHasChanges = () => _document?.HasChanges == true;
         Team.DocumentDiskStale = () => _document?.DiskStale == true;
         Team.ReloadDocumentAsync = path => _document?.OpenAsync(path, acceptDisk: true) ?? Task.FromResult(false);
-        Team.RestoreBeforeMergeAsync = before => _document?.RestoreBeforeMergeAsync(before) ?? Task.FromResult(false);
+        Team.RestoreBeforeMergeAsync = (before, pick) => _document?.RestoreBeforeMergeAsync(before, pick) ?? Task.FromResult(false);
         Team.MarkDiskStale = () => _document?.MarkDiskStale();
         Team.DocumentGeneration = () => _document?.Generation ?? 0;
         Team.CodeReplaced = Canvas.Code.Reopen;

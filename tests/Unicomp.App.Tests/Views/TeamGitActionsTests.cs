@@ -31,7 +31,7 @@ public sealed class TeamGitActionsTests
         editor.Views.Assembly.Notes = "Antes";
         UnicompFolder.Save(folder, editor.Views.Assembly, null);
         using (var zip = UnicompFolder.OpenAsZip(folder))
-            ProjectHistory.Create(folder, zip.ToArray(), "Antes de unir", "", TeamIdentity.From("Ana", null, null)!, DateTimeOffset.Now);
+            PendingBeforeMerge(folder, ProjectHistory.Create(folder, zip.ToArray(), "Antes de unir", "", TeamIdentity.From("Ana", null, null)!, DateTimeOffset.Now));
         await document.OpenAsync(folder);
         Assert.True(await document.MergePrepareAsync(document.Generation, () => true, () =>
             UnicompFolder.Save(folder, new Assembly { Notes = "Recibido" }, null), () => { }));
@@ -205,7 +205,7 @@ public sealed class TeamGitActionsTests
         var (dir, folder, document) = Project("volver.unicompdir", "Antes");
         using var temp = dir;
         using (var zip = UnicompFolder.OpenAsZip(folder))
-            ProjectHistory.Create(folder, zip.ToArray(), "Antes de unir", "", TeamIdentity.From("Ana", null, null)!, DateTimeOffset.Now);
+            PendingBeforeMerge(folder, ProjectHistory.Create(folder, zip.ToArray(), "Antes de unir", "", TeamIdentity.From("Ana", null, null)!, DateTimeOffset.Now));
         await document.OpenAsync(folder);
         await RunOnUi(_ =>
         {
@@ -371,6 +371,72 @@ public sealed class TeamGitActionsTests
                 Assert.True(await document.DrainAsync(TimeSpan.FromSeconds(20)));
             });
             Assert.True(document.DiskStale);
+        }
+        finally { Writable(dir); }
+    }
+
+    // Lo que deja una unión de Git al empezar: el número de su copia «Antes de unir».
+    private static void PendingBeforeMerge(string folder, ProjectVersion version)
+    {
+        Directory.CreateDirectory(Path.Combine(folder, GitMerge.PendingFolder));
+        File.WriteAllText(Path.Combine(folder, GitMerge.PendingFolder, GitMerge.BeforeMergeFile), version.Number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Tercera revisión del cierre (1): sin unión de Git pendiente, «Volver» no restaura una «Antes de unir» vieja del Historial.</summary>
+    [Fact]
+    public async Task Review9_going_back_without_a_pending_merge_restores_nothing()
+    {
+        var (dir, folder, document) = Project("vieja.unicompdir", "Viejo");
+        using var temp = dir;
+        using (var zip = UnicompFolder.OpenAsZip(folder))
+            ProjectHistory.Create(folder, zip.ToArray(), "Antes de unir", "", TeamIdentity.From("Ana", null, null)!, DateTimeOffset.Now);
+        UnicompFolder.Save(folder, new Assembly { Notes = "Ahora" }, null);
+        await document.OpenAsync(folder);
+        // Un «Traer cambios» que falló antes de unir (sin red): marcado, sin unión.
+        await Assert.ThrowsAsync<IOException>(() => document.MergePrepareAsync(document.Generation, () => true, () => throw new IOException("sin red"), () => { }));
+        Assert.True(document.DiskStale);
+        TeamView? view = null;
+        await RunOnUi(ui =>
+        {
+            ContentDialog.Answer = _ => ContentDialogResult.Primary;
+            view = new TeamView(document, folder);
+            Click(view, "Volver a Antes de unir");
+            ui.RunWhile(() => view.Errors.Count == 0);
+            return document.DrainAsync(TimeSpan.FromSeconds(10));
+        });
+        Assert.NotEmpty(view!.Errors);
+        Assert.Equal("Ahora", UnicompFolder.Load(folder).Notes);
+        Assert.True(document.DiskStale);
+    }
+
+    /// <summary>
+    /// Tercera revisión del cierre (3): una acción de Git pulsada mientras otra trabaja no se traga en silencio. Enviar recarga (otra
+    /// generación), así que «Crear rama», pedida sobre el documento de antes, no se hace y se avisa.
+    /// </summary>
+    [Fact]
+    public async Task Review9_a_git_action_pressed_during_another_one_is_not_swallowed()
+    {
+        var (dir, folder, document) = Project("dos.unicompdir", "Base");
+        using var temp = dir;
+        var git = PendingRepository(dir, folder);
+        try
+        {
+            await document.OpenAsync(folder, acceptDisk: true);
+            using var gate = new ManualResetEventSlim();
+            await RunOnUi(async ui =>
+            {
+                var view = new TeamView(document, folder) { WorkStarting = () => gate.Wait(TimeSpan.FromSeconds(20)) };
+                foreach (var input in view.Controls.OfType<TextBox>())
+                    if (input.Header.StartsWith("Rama", StringComparison.Ordinal)) input.Text = "persona";
+                Click(view, "Enviar mis cambios");
+                ui.RunWhile(() => !document.DiskStale);
+                Click(view, "Crear rama");
+                gate.Set();
+                Assert.True(await view.DrainAsync());
+                Assert.True(await document.DrainAsync(TimeSpan.FromSeconds(20)));
+                Assert.Contains(view.Errors, e => e.StartsWith("No se ejecutó Git", StringComparison.Ordinal));
+            });
+            Assert.NotEqual(0, git.Run("rev-parse", "--verify", "persona").ExitCode);
         }
         finally { Writable(dir); }
     }

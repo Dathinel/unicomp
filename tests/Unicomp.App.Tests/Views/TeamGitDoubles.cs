@@ -58,7 +58,7 @@ namespace Unicomp.App.Views.Team
         public Func<bool>? DocumentHasChanges { get; set; }
         public Func<bool>? DocumentDiskStale { get; set; }
         public Func<string, Task<bool>>? ReloadDocumentAsync { get; set; }
-        public Func<Action?, Task<bool>>? RestoreBeforeMergeAsync { get; set; }
+        public Func<Action?, Func<int>?, Task<bool>>? RestoreBeforeMergeAsync { get; set; }
         public Action? MarkDiskStale { get; set; }
         public Func<int>? DocumentGeneration { get; set; }
         public Action? CodeReplaced { get; set; }
@@ -88,7 +88,13 @@ namespace Unicomp.App.Views.Team
         private static bool HasIdentity() => true;
         public bool CanWrite { get; set; } = true;
         private bool Writable() => CanWrite;
-        private bool SameDocument(int generation, string message) => DocumentGeneration!() == generation;
+        private bool SameDocument(int generation, string message)
+        {
+            // Como en la vista real: lo que no se hace por ser de otro documento se avisa.
+            if (DocumentGeneration!() == generation) return true;
+            _services.Shell.Notify(NotificationSeverity.Warning, message, "otro documento");
+            return false;
+        }
         private static TextBlock TeamText(string text) => new() { Text = text };
         private static TextBox TeamInput(string label, string text = "") => new() { Header = label, Text = text };
         private static Button Button(string label, Action action) => new(label, action);

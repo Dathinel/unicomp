@@ -88,13 +88,13 @@ internal sealed partial class TeamView
     {
         if (Folder is not { } folder) return;
         // Mirar si hay algo que revisar no toca el árbol: sin unión pendiente (o sin Git) no se marca ni se recarga nada.
-        UiTask.Run(GitActionAsync(folder, static (_, merge) => merge.Resume(), checkSaved: false, needed: PendingReview));
+        UiTask.Run(GitActionAsync(folder, static (_, merge) => merge.Resume(), checkSaved: false, needed: PendingReview, key: "comprobar-git|" + folder));
     }
 
     private static bool PendingReview(ProjectGit git) =>
         (Directory.Exists(Path.Combine(git.Folder, ".git")) || File.Exists(Path.Combine(git.Folder, ".git"))) && git.NeedsProjectReview();
 
-    private Task<bool> GitActionAsync(string folder, Func<ProjectGit, GitMerge, ProjectMerge?> action, bool checkSaved = true, Func<ProjectGit, bool>? needed = null)
+    private Task<bool> GitActionAsync(string folder, Func<ProjectGit, GitMerge, ProjectMerge?> action, bool checkSaved = true, Func<ProjectGit, bool>? needed = null, string? key = null)
     {
         int generation = DocumentGeneration?.Invoke() ?? 0;
         return _queue.Enqueue(async () =>
@@ -152,7 +152,7 @@ internal sealed partial class TeamView
                     + (DocumentDiskStale?.Invoke() == true ? "\n" + Services.Documents.DocumentSession.DiskStaleMessage : ""));
                 return false;
             }
-        }, "git|" + folder);
+        }, key);
     }
 
     private string StaleOrChanged() => DocumentDiskStale?.Invoke() == true ? Services.Documents.DocumentSession.DiskStaleMessage
@@ -190,7 +190,8 @@ internal sealed partial class TeamView
                         ProjectHistory.Create(folder, now.ToArray(), "Antes de volver a Antes de unir", "", who, DateTimeOffset.Now, ProjectHistory.BeforeRestore);
                     var git = new ProjectGit(folder);
                     if (Directory.Exists(Path.Combine(folder, ".git")) || File.Exists(Path.Combine(folder, ".git"))) new GitMerge(git, catalog).Abandon();
-                })) return;
+                    // Solo la «Antes de unir» de la unión de Git pendiente, nunca una vieja del Historial.
+                }, () => GitMerge.PendingBeforeMerge(folder) ?? throw new IOException("No hay una unión de Git pendiente con su copia «Antes de unir». Usa «Recargar desde disco», o restaura una versión desde Historial."))) return;
             }
             else
             {
@@ -207,7 +208,7 @@ internal sealed partial class TeamView
             _services!.Shell.Refresh("Proyecto recargado desde disco.");
             Refresh(force: true);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException)
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException)
         {
             _services!.Shell.Notify(NotificationSeverity.Error, "No se pudo recargar", e.Message);
         }

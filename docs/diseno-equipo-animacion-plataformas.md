@@ -1134,6 +1134,18 @@ Otra revisión con ojos nuevos: 1 alto, 5 medios y 5 bajos. Las pruebas `Review8
 
 Bajos atendidos: recargar un árbol inválido avisa (`InvalidDataException`) en vez de caer como fallo; el catálogo se toma en la interfaz; volver busca la copia antes de abandonar la unión; la unión local se niega con el documento desfasado. Bajos que quedan: el instante entre recargar y volver a marcar con una unión pendiente (corre seguido en la interfaz y no se cuela nada de la cola, pero no tiene prueba propia); los nombres repetidos en archivos antiguos se resuelven por nombre en la unión (regla de compatibilidad, y una referencia ambigua se rechaza); la prueba de los botones de Git no detectaría Git movido fuera de los ganchos que mide.
 
+#### Tercera revisión de lectura (Claude, 23-nov, sobre `559a0f1`)
+
+Sin altos; 3 medios, arreglados. Las pruebas `Review9_*` se vieron fallar quitando cada arreglo.
+
+| # | Hallazgo | Arreglo | Prueba |
+|---|---|---|---|
+| M1 | «Volver a Antes de unir» con el documento desfasado pero sin unión (un «Traer cambios» sin red) restauraba la última «Antes de unir» del Historial, quizá de hace días | Cada unión de Git apunta en `.unicomp-union/antes-de-unir.txt` el número de su copia; «Volver» solo restaura esa, y sin unión pendiente avisa y no toca nada | `Review9_going_back_without_a_pending_merge_restores_nothing` |
+| M2 | `Abandon` devolvía a HEAD también lo que la persona cambió encima de la unión (un comentario escrito durante la revisión, un LEEME) | Antes de abortar se copia cada archivo tocado a `.unicomp-union/antes-de-abandonar/` (fuera de Git); `git add` con `--literal-pathspecs` | `Review9_abandon_keeps_a_copy_of_what_was_edited_over_the_merge` (Core, Git real) |
+| M3 | Todas las acciones de Git compartían la clave de cola `git|carpeta`: una pulsada mientras otra trabajaba se tragaba sin aviso (y una comprobación tras reabrir podía perderse) | Sin clave para las acciones; solo la comprobación al abrir se agrupa consigo misma. Una acción pedida sobre el documento de antes de una recarga no se hace y se avisa | `Review9_a_git_action_pressed_during_another_one_is_not_swallowed` |
+
+Bajos atendidos: recargar o volver sobre un árbol inválido avisa; `Accept` lista los conflictos con `-z` (rutas con tildes). Queda: si `merge --abort` falla a medias, reintentar «Volver» falla igual (los archivos ya están copiados y en Historial).
+
 ## 11. Preguntas para Daniel
 
 Todo lo demás se decide con la opción recomendada de cada apartado (modelo de Blender, PNG y Media Foundation con «Editar en Rodaje», Render final por acumulación, panel común con chinchetas, carpeta y Git, sala entre pares con iroh y sin CRDT, alias sin correo, motor con API en C ya y apps nativas después). Queda una que depende de dinero y de hardware, no de un criterio:

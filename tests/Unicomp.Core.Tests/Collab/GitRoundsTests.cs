@@ -548,4 +548,24 @@ public sealed class GitRoundsTests : IDisposable
         new GitMerge(git, EstacionMeteoTests.Catalog).Abandon();
         Assert.False(git.NeedsProjectReview());
     }
+
+    /// <summary>Tercera revisión del cierre (2): lo que la persona cambió encima de la unión (un comentario, un LEEME) queda copiado al abandonarla.</summary>
+    [Fact]
+    public void Review9_abandon_keeps_a_copy_of_what_was_edited_over_the_merge()
+    {
+        var git = Repository();
+        string readme = Path.Combine(git.Folder, "LEEME.md");
+        File.WriteAllText(readme, "base\n"); Commit(git, "Léeme");
+        git.Run("switch", "-c", "ana").RequireSuccess();
+        File.WriteAllText(readme, "de Ana\n"); Commit(git, "Ana");
+        git.Run("switch", "main").RequireSuccess();
+        var resistors = UnicompFolder.Load(git.Folder).Circuit.Components.Where(c => c.Reference.StartsWith('R')).Take(1).ToArray();
+        Change(git, resistors[0].Reference, 2200); Commit(git, "Main");
+        git.Run("merge", "--no-commit", "ana").RequireSuccess();
+        File.WriteAllText(readme, "de Ana y lo mío\n");
+        new GitMerge(git, EstacionMeteoTests.Catalog).Abandon();
+        string kept = Path.Combine(git.Folder, GitMerge.PendingFolder, GitMerge.AbandonedFolder, "LEEME.md");
+        Assert.True(File.Exists(kept));
+        Assert.Equal("de Ana y lo mío\n", File.ReadAllText(kept));
+    }
 }

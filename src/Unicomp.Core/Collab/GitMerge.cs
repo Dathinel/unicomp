@@ -119,9 +119,22 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
             throw new IOException("El proyecto cambió después de iniciar la revisión. Vuelve a revisar la unión para calcularla sobre esos cambios y elegir de nuevo.");
     }
 
-    private void BeforeMerge() => ProjectHistory.Create(git.Folder, File.ReadAllBytes(Path.Combine(Pending, "mio.unicomp")), "Antes de unir", "",
-        TeamIdentity.From(git.Run("config", "user.name").Text, null, null) ?? TeamIdentity.From("Equipo", null, null)!,
-        DateTimeOffset.Now, ProjectHistory.BeforeRestore);
+    private void BeforeMerge()
+    {
+        var version = ProjectHistory.Create(git.Folder, File.ReadAllBytes(Path.Combine(Pending, "mio.unicomp")), "Antes de unir", "",
+            TeamIdentity.From(git.Run("config", "user.name").Text, null, null) ?? TeamIdentity.From("Equipo", null, null)!,
+            DateTimeOffset.Now, ProjectHistory.BeforeRestore);
+        AtomicFile.Write(Path.Combine(Pending, BeforeMergeFile), Encoding.UTF8.GetBytes(version.Number.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    public const string BeforeMergeFile = "antes-de-unir.txt";
+
+    /// <summary>El número de la copia «Antes de unir» de la unión de Git pendiente en esa carpeta, o null si no hay ninguna.</summary>
+    public static int? PendingBeforeMerge(string folder)
+    {
+        string file = Path.Combine(folder, PendingFolder, BeforeMergeFile);
+        return File.Exists(file) && int.TryParse(File.ReadAllText(file), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int number) ? number : null;
+    }
 
     private void SaveSnapshot(string name, string revision)
     {
@@ -152,8 +165,7 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
     {
         ArgumentNullException.ThrowIfNull(proposal);
         if (!proposal.CanAccept || proposal.Snapshot is not { } snapshot) throw new InvalidOperationException("Quedan conflictos o comprobaciones pendientes.");
-        var unmerged = git.Run("diff", "--name-only", "--diff-filter=U"); unmerged.RequireSuccess();
-        foreach (string path in unmerged.Text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        foreach (string path in Names(git.Run("diff", "--name-only", "--diff-filter=U", "-z")))
             if (!ProjectPath(path)
                 && !proposal.ExtraDocuments.ContainsKey(path))
                 throw new IOException("Resuelve también el conflicto de Git en " + path + " antes de aceptar.");
@@ -205,7 +217,17 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
             // Lo que la unión trajo y la revisión reescribió se añade, para que «merge --abort» lo devuelva a HEAD sin negarse; lo
             // demás que tuviera la persona sin confirmar (no lo tocó la unión) se queda como estaba. Lo de la carpeta ya está en Historial.
             var touched = Names(git.Run("diff", "--name-only", "-z")).Intersect(Names(git.Run("diff", "--cached", "--name-only", "-z")), StringComparer.Ordinal).ToArray();
-            if (touched.Length > 0) git.Run(["add", "--", .. touched]).RequireSuccess();
+            // Nada se pierde: lo que la persona cambió encima de la unión queda copiado en la carpeta de la unión (fuera de Git).
+            string kept = Path.Combine(Pending, AbandonedFolder);
+            foreach (string path in touched)
+                if (File.Exists(Path.Combine(git.Folder, path)))
+                {
+                    string copy = Path.GetFullPath(Path.Combine(kept, path));
+                    if (!copy.StartsWith(Path.GetFullPath(kept) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
+                    Directory.CreateDirectory(Path.GetDirectoryName(copy)!);
+                    File.Copy(Path.Combine(git.Folder, path), copy, overwrite: true);
+                }
+            if (touched.Length > 0) git.Run(["--literal-pathspecs", "add", "--", .. touched]).RequireSuccess();
             git.Run("merge", "--abort").RequireSuccess();
         }
         else if (git.Run("rev-list", "--first-parent", "--merges", "-1", "HEAD") is { ExitCode: 0, Text.Length: > 0 } merged
@@ -222,8 +244,12 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
         {
             foreach (string name in new[] { "base", "mio", "suyo" }) File.Delete(Path.Combine(Pending, name + ".unicomp"));
             File.Delete(WorktreeState);
+            File.Delete(Path.Combine(Pending, BeforeMergeFile));
         }
     }
+
+    /// <summary>Dentro de la carpeta de la unión: lo cambiado encima de una unión abandonada.</summary>
+    public const string AbandonedFolder = "antes-de-abandonar";
 
     private static string[] Names(GitResult result)
     {
