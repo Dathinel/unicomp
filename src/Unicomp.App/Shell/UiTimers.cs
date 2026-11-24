@@ -50,6 +50,24 @@ internal static class UiTimers
         }
     };
 
+    /// <summary>
+    /// Lo mismo para lo que se pone en la cola con <c>TryEnqueue</c>: lo que lance va al informe de fallos, porque salir de un manejador
+    /// de la cola cierra la app con 0xC000027B (como el menú Editar abierto con una ráfaga de Ctrl+Z, semilla 102).
+    /// </summary>
+    public static DispatcherQueueHandler Guard(Action work) => () =>
+    {
+        try
+        {
+            work();
+        }
+#pragma warning disable CA1031 // Lo que lance la cola va al informe de fallos; la app sigue.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            UiTask.Report(ex);
+        }
+    };
+
     /// <summary>Al cerrar la ventana: se paran todos.</summary>
     public static void StopAll()
     {

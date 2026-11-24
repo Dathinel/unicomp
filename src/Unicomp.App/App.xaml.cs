@@ -116,7 +116,7 @@ public partial class App : Application
             }
             else
             {
-                window.DispatcherQueue.TryEnqueue(() => window.ReportUnexpectedError(path));
+                window.DispatcherQueue.TryEnqueue(Unicomp.App.Shell.UiTimers.Guard(() => window.ReportUnexpectedError(path)));
             }
         }
 

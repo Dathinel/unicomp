@@ -281,6 +281,7 @@ internal sealed partial class MainWindow
 
         private async Task PrepareAsync()
         {
+            var clock = Stopwatch.StartNew();
             string folder = Path.Combine(root, "proyecto");
             Directory.CreateDirectory(folder);
             string? path = options.Project switch
@@ -290,11 +291,12 @@ internal sealed partial class MainWindow
                 var given => CopyProject(given, folder),
             };
             if (path is not null && options.Project != ChaosOptions.Station) await w.OpenFileAsync(path);
+            log.Line(string.Create(CultureInfo.InvariantCulture, $"caos: proyecto abierto en {clock.Elapsed.TotalSeconds:0.0} s"));
             byte[] template = path is null ? EmptyProject()
                 : UnicompFolder.IsFolderPath(path) ? FolderBytes(path)
                 : File.ReadAllBytes(path);
             _corpus = ChaosCorpus.Generate(_corpusFolder, template, Session.Views.Catalog, options.Seed);
-            log.Line($"caos: proyecto {(path is null ? "vacío" : Path.GetFileName(path))}, corpus de {_corpus.Count} archivos");
+            log.Line(string.Create(CultureInfo.InvariantCulture, $"caos: proyecto {(path is null ? "vacío" : Path.GetFileName(path))} listo en {clock.Elapsed.TotalSeconds:0.0} s, corpus de {_corpus.Count} archivos"));
             _started = DateTime.UtcNow;
             w.Refresh();
         }

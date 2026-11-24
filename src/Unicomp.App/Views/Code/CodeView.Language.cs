@@ -90,15 +90,15 @@ internal sealed partial class CodeView
 
         _server = server;
         var queue = DispatcherQueue;
-        server.Client.Diagnostics += (file, list) => queue.TryEnqueue(() => ApplyLanguageDiagnostics(file, list));
-        server.Client.Closed += _ => queue.TryEnqueue(() =>
+        server.Client.Diagnostics += (file, list) => queue.TryEnqueue(Unicomp.App.Shell.UiTimers.Guard(() => ApplyLanguageDiagnostics(file, list)));
+        server.Client.Closed += _ => queue.TryEnqueue(Unicomp.App.Shell.UiTimers.Guard(() =>
         {
             if (!ReferenceEquals(_server, server)) return;
             _hub.Lsp = null;
             _server = null;
             _serverKey = null;
             _languageText.Text = "Autocompletado: el servidor se cerró; vuelve a arrancar al cambiar de micro o de placa";
-        });
+        }));
         foreach (var f in c.Files) server.Client.Open(f.Path, f.Document);
         _hub.Lsp = server.Client;
         _languageText.Text = $"Autocompletado: clangd ({server.StartupTime.TotalSeconds:0} s en arrancar)";

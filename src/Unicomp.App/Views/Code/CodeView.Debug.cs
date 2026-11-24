@@ -251,7 +251,7 @@ internal sealed partial class CodeView
             if (_debug is null) return;
             FillPinBox(_debug.Family);
             BuildPeripheralTree();   // el mapa de la familia del micro (ESP32, 328P o 2560)
-            _debug.Debugger.Changed += () => DispatcherQueue.TryEnqueue(OnDebugChanged);
+            _debug.Debugger.Changed += () => DispatcherQueue.TryEnqueue(Unicomp.App.Shell.UiTimers.Guard(OnDebugChanged));
             _gdbBreaks.Clear();
             _lastBreakError = null;
             // Los puntos de parada del margen de todos los archivos del sketch, con su condición y su contador.

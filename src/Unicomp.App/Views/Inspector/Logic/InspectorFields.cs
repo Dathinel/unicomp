@@ -7,6 +7,21 @@ namespace Unicomp.App.Views.Inspector.Logic;
 /// <summary>Lo del inspector que no necesita WinUI: lo común de varias piezas, los dígitos de la edición directa, los modelos intercambiables y los textos.</summary>
 public static class InspectorFields
 {
+    /// <summary>Las notas más largas que esto no van a un cuadro de texto editable (ver <see cref="NotesForBox"/>).</summary>
+    public const int MaxEditableNotes = 100_000;
+
+    /// <summary>
+    /// Lo que enseña el cuadro de notas y si se puede editar: unas notas de megas (un montaje dañado o pegado sin querer) dejaban la
+    /// interfaz decenas de segundos maquetándolas (modo caos, semilla 102); se dice cuántos caracteres son y se conservan sin tocarlas.
+    /// </summary>
+    public static (string Text, bool Editable) NotesForBox(string notes)
+    {
+        ArgumentNullException.ThrowIfNull(notes);
+        return notes.Length <= MaxEditableNotes
+            ? (notes, true)
+            : ($"Las notas tienen {notes.Length.ToString("N0", System.Globalization.CultureInfo.InvariantCulture).Replace(",", " ", StringComparison.Ordinal)} caracteres: son demasiadas para editarlas aquí. Se conservan tal cual al guardar.", false);
+    }
+
     /// <summary>Lo que se muestra cuando las piezas seleccionadas no coinciden (diseno.md §3.4).</summary>
     public const string Mixed = "—";
 

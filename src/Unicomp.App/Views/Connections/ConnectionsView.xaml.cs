@@ -32,7 +32,7 @@ internal sealed partial class ConnectionsView : UserControl, IEditorView
         // interfaz se quedaba más de 10 s sin atender (modo caos, semilla 101).
         if (_model.Refresh(services.Session) && !_rebuildPending)
         {
-            _rebuildPending = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Rebuild);
+            _rebuildPending = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Unicomp.App.Shell.UiTimers.Guard(Rebuild));
             if (_rebuildPending) return;
         }
 

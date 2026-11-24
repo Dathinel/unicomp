@@ -138,7 +138,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _firstFrame = true;
         StartupSplash.Reveal(_hwnd);
         // En baja prioridad: XAML compone este cuadro antes de que el catálogo ocupe el hilo.
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FinishStartup);
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Unicomp.App.Shell.UiTimers.Guard(FinishStartup));
     }
 
     /// <summary>Lo que el primer cuadro no necesita (experimentos.md §9): las 150 celdas del catálogo con el hash de sus GLB, el menú de guías y el aviso de versión.</summary>
@@ -290,7 +290,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         AttachTeam();
 
         // Los avisos y la guía se calculan en otro hilo; cuando llegan, se repinta lo que depende de ellos.
-        _services.Session.Analyzed += () => DispatcherQueue.TryEnqueue(RefreshAnalysis);
+        _services.Session.Analyzed += () => DispatcherQueue.TryEnqueue(Unicomp.App.Shell.UiTimers.Guard(RefreshAnalysis));
         ApplySimulationSettings();
     }
 
