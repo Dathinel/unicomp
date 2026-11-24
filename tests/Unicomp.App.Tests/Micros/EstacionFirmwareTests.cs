@@ -21,9 +21,9 @@ public sealed class EstacionFirmwareTests(ITestOutputHelper output)
 {
     private const string Micro = "M1";
 
-    private static (LiveSimulation Live, ModuleMcuHost Host) Start(Circuit? circuit = null, ComponentCatalog? catalog = null, bool trace = false)
+    private static (LiveSimulation Live, ModuleMcuHost Host) Start(Circuit? circuit = null, ComponentCatalog? catalog = null, bool trace = false, string? module = null)
     {
-        var host = new ModuleMcuHost(() => QemuBench.Module);
+        var host = new ModuleMcuHost(() => module ?? QemuBench.Module);
         // Como «Compilar y cargar»: la clave del softAP sale del sketch («sensores26»), para entrar en su red WPA2.
         host.Load(Micro, QemuBench.StationImage, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "flash"), ArduinoCli.SoftApPassword(QemuBench.Sketch!));
         // La traza, con la red aislada (sin SLIRP ni el reenvío del 3333): la red del PC no es determinista (§2.4.2).
@@ -78,14 +78,18 @@ public sealed class EstacionFirmwareTests(ITestOutputHelper output)
         }
     }
 
-    [QemuFact]
-    public void F1_4_el_escaneo_encuentra_0x38_y_0x77_y_las_medidas_siguen_al_estimulo()
+    [QemuStationModulesTheory]
+    [InlineData("modulo", false)] [InlineData("modulo-scl", true)]
+    public void F1_4_el_escaneo_encuentra_0x38_y_0x77_y_las_medidas_siguen_al_estimulo(string moduleName, bool stretch)
     {
-        var (live, host) = Start();
+        string module = StationModule(moduleName);
+        Assert.True(File.Exists(module), $"Falta el módulo requerido: {module}");
+        var (live, host) = Start(module: module);
         using (host)
         using (live)
         {
             QemuBench.UntilFrames(live, Micro, 1);
+            Assert.Equal(stretch, host.Micro(Micro)!.SupportsI2cStretch);
             var serial = SerialFrames.Parse(live.Serial(Micro));
             Assert.Contains("I2C: 0x38 0x77", serial.Comments);
             Assert.Contains("BMP280 en 0x77, chip-ID 0x58", serial.Comments);
@@ -256,8 +260,9 @@ public sealed class EstacionFirmwareTests(ITestOutputHelper output)
     }
 
     /// <summary>F1.4, tercera parte: el módulo AHT20+BMP280 sin sus resistencias de pull-up, con el firmware real.</summary>
-    [QemuFact]
-    public void Sin_pull_ups_el_firmware_real_no_encuentra_los_sensores_y_el_bus_dice_la_causa()
+    [QemuStationModulesTheory]
+    [InlineData("modulo", false)] [InlineData("modulo-scl", true)]
+    public void Sin_pull_ups_el_firmware_real_no_encuentra_los_sensores_y_el_bus_dice_la_causa(string moduleName, bool stretch)
     {
         var bare = QemuBench.Catalog with
         {
@@ -266,11 +271,14 @@ public sealed class EstacionFirmwareTests(ITestOutputHelper output)
                 Electrical = d.Electrical with { Params = new Dictionary<string, double>(d.Electrical!.Params!) { ["pullup"] = 0 } },
             })],
         };
-        var (live, host) = Start(catalog: bare);
+        string module = StationModule(moduleName);
+        Assert.True(File.Exists(module), $"Falta el módulo requerido: {module}");
+        var (live, host) = Start(catalog: bare, module: module);
         using (host)
         using (live)
         {
             QemuBench.UntilFrames(live, Micro, 1);
+            Assert.Equal(stretch, host.Micro(Micro)!.SupportsI2cStretch);
             var serial = SerialFrames.Parse(live.Serial(Micro));
             output.WriteLine(string.Join("\n", serial.Comments));
             Assert.Contains("I2C: ningun dispositivo", serial.Comments);
@@ -289,4 +297,13 @@ public sealed class EstacionFirmwareTests(ITestOutputHelper output)
             Assert.Null(host.Micro(Micro)!.Fault);
         }
     }
+
+    private static string StationModule(string name) => Path.Combine(
+        Path.GetDirectoryName(Path.GetDirectoryName(QemuBench.Module))!, name, McuModuleLocator.Esp32Exe);
+}
+
+[SupportedOSPlatform("windows")]
+public sealed class QemuStationModulesTheoryAttribute : TheoryAttribute
+{
+    public QemuStationModulesTheoryAttribute() => Skip = QemuBench.Missing;
 }

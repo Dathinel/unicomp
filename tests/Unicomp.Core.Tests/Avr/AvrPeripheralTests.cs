@@ -135,7 +135,7 @@ public sealed class AvrPeripheralTests(ITestOutputHelper output)
         chip.Run(Ms);
         chip.Usart0.Receive(chip.Core.Cycle, "12345"u8);
         chip.Run(20 * Ms);
-        Assert.Equal(3, chip.Usart0.Dropped);
+        Assert.Equal(2, chip.Usart0.Dropped); // 1 y 2 en FIFO; 5 espera en el desplazador. Los START de 4 y 5 destruyeron 3 y 4.
         // DOR (bit 3) y RXC (bit 7) de UCSR0A.
         Assert.Equal(0x88, chip.Core.ReadIo(0xC0) & 0x88);
     }

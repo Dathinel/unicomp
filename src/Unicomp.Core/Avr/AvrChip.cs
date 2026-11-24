@@ -55,11 +55,19 @@ public sealed class AvrChip
     private AvrChip(IAvrHost host, string name, AvrCore core)
     {
         (_host, Name, Core) = (host, name, core);
+        Spm = new AvrSpm(core, core.Vectors == 26 ? VSpmReady : 40);
+        core.SelfProgramming = Spm;
+        core.Attach(Spm);
+        core.MapIo(0x54, _ => _resetFlags, (_, v) => _resetFlags &= v);
     }
+
+    private byte _resetFlags = 1; // PORF; las demás causas se acumulan hasta escribir cero.
 
     public string Name { get; }
 
     public AvrCore Core { get; }
+
+    public AvrSpm Spm { get; }
 
     public AvrPorts Ports { get; private set; } = null!;
 
@@ -189,6 +197,7 @@ public sealed class AvrChip
     private void Build2560()
     {
         var c = Core;
+        c.MapIo(0x5B, a => c.Data[a], (a, v) => c.Data[a] = (byte)(v & 3));
         SupplyRow = 16;
         // Los pines de la placa Mega 2560 (variants/mega/pins_arduino.h): D0–D53 y A0–A15 = 54–69, por puerto y bit.
         static int[] P(params int[] gpios) => gpios;
@@ -290,7 +299,11 @@ public sealed class AvrChip
                 else if (!Runs(p, sm)) p.Freeze();
             }
             // El detector de flanco de INT vuelve a muestrear con clkI/O: un flanco que pasó parado se ve ahora.
-            if (!asleep) Ports.IoClockResumed();
+            if (!asleep)
+            {
+                Ports.IoClockResumed();
+                Spm.CpuResumed();
+            }
             if (asleep && sm is 4 or 5) Note($"SMCR: el modo de reposo SM = {sm} está reservado en la hoja; se trata como Idle");
             // «If the ADC is enabled, a conversion starts automatically when this mode is entered» (ADC Noise Reduction Mode); con una
             // fuente de despertar ya pendiente el SLEEP no llega a dormir y no entra en el modo.
@@ -304,9 +317,9 @@ public sealed class AvrChip
     /// nada con reloj de la tabla. Siempre: los puertos (INT y PCINT no tienen reloj) y la EEPROM, que se temporiza con su oscilador
     /// («When entering Power-down sleep mode while an EEPROM write operation is active, the EEPROM write operation will continue, and
     /// will complete before the Write Access time has passed»), y el Timer2 asíncrono (AS2) donde corre clkASY: ADC Noise Reduction,
-    /// Power-save y Extended Standby. La TWI como esclava reconoce su dirección sin reloj (no pasa por aquí: el bus la llama).
+    /// Power-save y Extended Standby. La cola de entrada de la TWI esclava también corre sin clkI/O: presenta la dirección en su sello.
     /// </summary>
-    private static bool Runs(AvrPeripheral p, int sm) => sm is 0 or 4 or 5 || p is AvrPorts or AvrEeprom || (sm == 1 && p is AvrAdc)
+    private static bool Runs(AvrPeripheral p, int sm) => sm is 0 or 4 or 5 || p is AvrPorts or AvrEeprom or AvrSpm or AvrTwi.SlaveInput || (sm == 1 && p is AvrAdc)
         || (sm is 1 or 3 or 7 && p is AvrTimer { Asynchronous: true });
 
     private byte _gtccr;
@@ -346,13 +359,24 @@ public sealed class AvrChip
         foreach (var u in _usarts) u.Reset();
         Twi.Reset();
         Spi.Reset();
-        Eeprom.Reset();
+        Eeprom.Reset(_host.Vcc >= 2.7);
+        Spm.Reset(_host.Vcc >= 2.7);
         Core.Reschedule();
     }
 
     /// <summary>El nivel del pin RESET de la placa: bajo para la CPU; al subir, el chip arranca de cero.</summary>
-    public void SetResetPin(bool level)
+    public void SetResetPin(bool level, bool? brownout = null)
     {
+        if (!level)
+        {
+            bool powerLost = brownout ?? _host.Vcc < 2.7;
+            _resetFlags |= powerLost ? (byte)4 : (byte)2;
+            if (powerLost)
+            {
+                Eeprom.Reset(powered: false);
+                Spm.Reset(powered: false);
+            }
+        }
         if (!level && !HeldInReset)
         {
             HeldInReset = true;
@@ -370,8 +394,25 @@ public sealed class AvrChip
     {
         if (HeldInReset)
         {
+            if (_host.Vcc < 2.7)
+            {
+                Eeprom.Reset(powered: false);
+                Spm.Reset(powered: false);
+            }
             // Con RESET bajo el pin sigue al mundo en su ciclo (sin banderas: IoClock y InReset lo impiden), no de golpe al soltarlo.
             Ports.ApplyInputs(until);
+            if (Eeprom.Next <= until)
+            {
+                Core.Hold(Eeprom.Next);
+                Eeprom.OnEvent(Eeprom.Next);
+                Core.Reschedule();
+            }
+            if (Spm.Next <= until)
+            {
+                Core.Hold(Spm.Next);
+                Spm.OnEvent(Spm.Next);
+                Core.Reschedule();
+            }
             Core.Hold(until);
             return;
         }
