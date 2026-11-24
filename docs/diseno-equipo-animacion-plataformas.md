@@ -1157,6 +1157,8 @@ Sin altos; 2 medios, arreglados. Las pruebas `Review10_*` se vieron fallar quita
 
 Bajos atendidos: `.unicomp-union/` va en el `.gitignore` que escribe Unicomp (también en un repositorio creado fuera); cada abandono copia en su propia subcarpeta con fecha. Bajos que quedan: pulsar dos veces «Revisar unión pendiente» justo tras aceptar puede abrir otra revisión (la unión de Git no se confirma hasta «Enviar»); un «Volver» pulsado dos veces deja la marca puesta y se sale con «Recargar»; un `git add` con miles de rutas podría pasar el límite de la línea de órdenes de Windows.
 
+Una quinta revisión de lectura (sobre `c7816e8`) no encontró altos ni medios. Bajos que quedan: en un repositorio cuyo `.gitignore` no traía `.unicomp-union/`, el primer guardado lo añade y «Traer cambios» pide confirmarlo una vez; una comprobación automática que se queda vieja tras reabrir avisa «No se ejecutó Git» de sobra (la nueva sí corre); `antes-de-abandonar/` no se limpia sola.
+
 ## 11. Preguntas para Daniel
 
 Todo lo demás se decide con la opción recomendada de cada apartado (modelo de Blender, PNG y Media Foundation con «Editar en Rodaje», Render final por acumulación, panel común con chinchetas, carpeta y Git, sala entre pares con iroh y sin CRDT, alias sin correo, motor con API en C ya y apps nativas después). Queda una que depende de dinero y de hardware, no de un criterio:
