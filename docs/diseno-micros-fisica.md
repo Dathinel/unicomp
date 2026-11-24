@@ -2630,7 +2630,7 @@ Revisión de lectura con ChatGPT (trabajo `codex-ucrevf10e-20261123-170255`), co
 | 15 | Con CRC-16, OUT_REV y OUT_INV se quedaban en 16 bits | van sobre los 32 bits del registro (§2.5.7) |
 | 16 | La alarma semanal miraba el día de la semana del calendario | el RTC lleva el DOTW que cargó el programa y lo cuenta día a día (§4.8.3) |
 
-{CIERRE}
+**Cierre de la quinta tanda (23-nov):** `main` (55735f9) unida al empezar; `build\probar.ps1` (compila con `-warnaserror` sin advertencias): Core 3242 superadas, 1 omitida a propósito y 1 fallo ajeno a F10, el intermitente de E1 (`CollabReviewTests6.A_save_that_finishes_while_reading_is_read_whole`, con el equipo cargado por otras tandas); App 594 superadas y 1 omitida (la placa real de MicroPython); los grupos Rp2040 y Cosim, 206 de 206. `build\app.ps1 -Autoprueba` en verde con todas sus líneas: «rp2040: … ×6.48 del tiempo real con el MNA; MicroPython en la Pico: REPL a los 1.3 s …», «rp2040-depurador: … parado en loop (autoprueba_rp2040.ino:5) …», «stm32: Blue Pill compilada y cargada …» y «stm32-depurador: … parado en loop (autoprueba_stm32.ino:13) …».
 
 ## Resultado de F11 (STM32): hecha el 23-nov en `ronda/f11`
 
