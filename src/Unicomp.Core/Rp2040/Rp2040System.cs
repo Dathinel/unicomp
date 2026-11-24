@@ -48,6 +48,9 @@ public sealed class RpClocks : RpPeripheral
 
     public ulong PeriHz => (_ctrl[Peri] & 1u << 11) == 0 ? 0 : AuxPeri();
 
+    /// <summary>clk_rtc de un GPIN (CLK_RTC_CTRL.AUXSRC 4 o 5): un reloj de fuera del chip, que sigue en DORMANT.</summary>
+    public bool RtcExternal => (_ctrl[Rtc] >> 5 & 7) is 4 or 5;
+
     public ulong UsbHz => (_ctrl[Usb] & 1u << 11) == 0 ? 0 : Divide(AuxUsbLike(_ctrl[Usb]), _div[Usb] >> 8 & 3);
 
     public ulong AdcHz => (_ctrl[Adc] & 1u << 11) == 0 ? 0 : Divide(AuxUsbLike(_ctrl[Adc]), _div[Adc] >> 8 & 3);
@@ -461,7 +464,6 @@ public class RpScratch(Rp2040Chip chip, uint baseAddress, params uint[] resetVal
     public override void Write(uint offset, uint value, uint mask)
     {
         if (offset / 4 < _regs.Length) _regs[offset / 4] = Merge(_regs[offset / 4], value, mask);
-        if (offset == 0x0C && _regs[3] == Rp2040Chip.DormantComa) Chip.EnterDormant();
     }
 }
 
@@ -549,6 +551,8 @@ public sealed class RpRosc(Rp2040Chip chip) : RpPeripheral(chip)
     public override void Write(uint offset, uint value, uint mask)
     {
         if (offset / 4 < _regs.Length) _regs[offset / 4] = Merge(_regs[offset / 4], value, mask);
+        // ROSC.DORMANT (§2.17.8): «coma» lo para (y con él lo que vaya a su reloj).
+        if (offset == 0x0C && _regs[3] == Rp2040Chip.DormantComa) Chip.EnterDormant();
     }
 }
 
@@ -595,6 +599,7 @@ public sealed class RpRtc(Rp2040Chip chip) : RpPeripheral(chip)
     public override void Reset()
     {
         (_clkdiv, _setup0, _setup1, _ctrl, _irq0, _irq1, _inte, _intf) = (0, 0, 0, 0, 0, 0, 0, 0);
+        _frozen = false;
         Update();
     }
 
@@ -613,7 +618,7 @@ public sealed class RpRtc(Rp2040Chip chip) : RpPeripheral(chip)
         return ((_irq0 & 1u << 26) == 0 || t.Year == (int)(_irq0 >> 12 & 0xFFF))
             && ((_irq0 & 1u << 25) == 0 || t.Month == (int)(_irq0 >> 8 & 0xF))
             && ((_irq0 & 1u << 24) == 0 || t.Day == (int)(_irq0 & 0x1F))
-            && ((_irq1 & 1u << 31) == 0 || (int)t.DayOfWeek == (int)(_irq1 >> 24 & 7))
+            && ((_irq1 & 1u << 31) == 0 || Dotw(t) == (int)(_irq1 >> 24 & 7))
             && ((_irq1 & 1u << 30) == 0 || t.Hour == (int)(_irq1 >> 16 & 0x1F))
             && ((_irq1 & 1u << 29) == 0 || t.Minute == (int)(_irq1 >> 8 & 0x3F))
             && ((_irq1 & 1u << 28) == 0 || t.Second == (int)(_irq1 & 0x3F));
@@ -625,7 +630,12 @@ public sealed class RpRtc(Rp2040Chip chip) : RpPeripheral(chip)
     private void Update()
     {
         Chip.SetIrq(Rp2040Chip.IrqRtc, ((Intr & _inte) | _intf) != 0);
-        if (Intr != 0 && Chip.Dormant) Chip.WakeFromDormant();
+        if (Intr != 0 && Chip.Dormant && Chip.Clocks.RtcExternal) Chip.WakeFromDormant();
+        if (_frozen)
+        {
+            _second?.Cancel();
+            return;
+        }
         if ((_irq0 & 1u << 28) == 0 || !Running)
         {
             _second?.Cancel();
@@ -636,7 +646,35 @@ public sealed class RpRtc(Rp2040Chip chip) : RpPeripheral(chip)
         _second.Arm(_basePs + (elapsed / sec + 1) * sec);
     }
 
-    private DateTime Now => (_ctrl & 1) == 0 ? _base : _base.AddTicks((long)((Chip.NowPs - _basePs) / 100_000_000) * 1000);
+    private DateTime Now => (_ctrl & 1) == 0 || _frozen ? _base : _base.AddTicks((long)((Chip.NowPs - _basePs) / 100_000_000) * 1000);
+
+    private bool _frozen;
+
+    /// <summary>
+    /// DORMANT: con clk_rtc de un oscilador del chip, el RTC se para con él; solo con un reloj externo (GPIN) sigue y su alarma despierta
+    /// (§2.11.5.2).
+    /// </summary>
+    internal void Freeze(bool on)
+    {
+        if (on && !_frozen && !Chip.Clocks.RtcExternal)
+        {
+            _base = Now;
+            _frozen = true;
+            _second?.Cancel();
+        }
+        else if (!on && _frozen)
+        {
+            _frozen = false;
+            _basePs = Chip.NowPs;
+            Update();
+        }
+    }
+
+    // El día de la semana es el DOTW que cargó el programa y cuenta el RTC un día tras otro (§4.8.3), no el del calendario.
+    private DateTime _dotwDate = new(2021, 1, 1);
+    private int _dotw = (int)new DateTime(2021, 1, 1).DayOfWeek;
+
+    private int Dotw(DateTime t) => ((_dotw + (t.Date - _dotwDate.Date).Days) % 7 + 7) % 7;
 
     public override uint Read(uint offset)
     {
@@ -652,7 +690,7 @@ public sealed class RpRtc(Rp2040Chip chip) : RpPeripheral(chip)
                 return (uint)(_latched.Year << 12 | _latched.Month << 8 | _latched.Day);
             case 0x1C:
                 _latched = Now;
-                return (uint)((int)_latched.DayOfWeek << 24 | _latched.Hour << 16 | _latched.Minute << 8 | _latched.Second);
+                return (uint)(Dotw(_latched) << 24 | _latched.Hour << 16 | _latched.Minute << 8 | _latched.Second);
             case 0x20: return Intr;
             case 0x24: return _inte;
             case 0x28: return _intf;
@@ -661,7 +699,7 @@ public sealed class RpRtc(Rp2040Chip chip) : RpPeripheral(chip)
         }
     }
 
-    public override uint Peek(uint offset) => offset == 0x1C ? (uint)((int)Now.DayOfWeek << 24 | Now.Hour << 16 | Now.Minute << 8 | Now.Second) : Read(offset);
+    public override uint Peek(uint offset) => offset == 0x1C ? (uint)(Dotw(Now) << 24 | Now.Hour << 16 | Now.Minute << 8 | Now.Second) : Read(offset);
 
     public override void Write(uint offset, uint value, uint mask)
     {
@@ -681,6 +719,7 @@ public sealed class RpRtc(Rp2040Chip chip) : RpPeripheral(chip)
                     try
                     {
                         _base = new DateTime(Math.Max(1, year), Math.Clamp(month, 1, 12), Math.Clamp(day, 1, DateTime.DaysInMonth(Math.Max(1, year), Math.Clamp(month, 1, 12))), Math.Min(hour, 23), Math.Min(minute, 59), Math.Min(second, 59));
+                        (_dotwDate, _dotw) = (_base, (int)(_setup1 >> 24 & 7));
                     }
                     catch (ArgumentOutOfRangeException) { }
                 }

@@ -84,6 +84,7 @@ public sealed partial class Rp2040Chip : IArmBus
         Dma = new RpDma(this);
         Ssi = new RpSsi(this);
         Xip = new RpXip(this);
+        _xipAux = new RpXipAux(this);
         IoQspi = new RpIoQspi(this);
         Rom2 = new Rp2040Rom(this);
         Map(0, new RpSysInfo(this));
@@ -132,16 +133,19 @@ public sealed partial class Rp2040Chip : IArmBus
     /// <summary>Lo copia el DMA: los fallos de la caché de XIP no esperan en un núcleo.</summary>
     internal bool InDma { get; set; }
 
-    public int FetchStall(uint a) => Xip.Fetch(a);
+    private readonly RpXipAux _xipAux;
+
+    public ushort FetchFlash(CortexM0 core, uint pc, out int stall) => Xip.Fetch16(pc, out stall);
 
     public bool WriteFaults(uint a) => Faults(a) || Xip.BadWrite(a);
 
     // Una lectura de datos de la flash pasa por la caché: el núcleo espera lo que cueste un fallo.
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void XipData(CortexM0 core, uint a)
+    private uint XipData(CortexM0 core, uint a)
     {
-        int stall = Xip.Access(a);
+        uint w = Xip.Load(a, out int stall);
         if (stall > 0 && !InDma) core.Cycle += (ulong)stall;
+        return w;
     }
 
     public byte[] Sram { get; }
@@ -345,8 +349,13 @@ public sealed partial class Rp2040Chip : IArmBus
         if (Dormant) return;
         Dormant = true;
         Timer.Freeze(true);
+        // Lo que va a clk_sys (el PIO) se para; el RTC, si su reloj es de dentro.
+        foreach (var pio in Pios) pio.Freeze(true);
+        Rtc.Freeze(true);
         // El núcleo que escribió acaba su instrucción y no sigue.
         foreach (var c in _cores) c.RunLimit = Math.Min(c.RunLimit, c.Cycle);
+        // Un suceso de despertar que ya está (un nivel, un flanco sin borrar) despierta en el acto (§2.11.5.2).
+        Gpio.DormantWakeCheck();
     }
 
     internal void WakeFromDormant()
@@ -354,6 +363,8 @@ public sealed partial class Rp2040Chip : IArmBus
         if (!Dormant) return;
         Dormant = false;
         Timer.Freeze(false);
+        foreach (var pio in Pios) pio.Freeze(false);
+        Rtc.Freeze(false);
         _xosc.Woke();
         _rosc.Woke();
         foreach (var c in _cores) Woke(c);
@@ -450,6 +461,8 @@ public sealed partial class Rp2040Chip : IArmBus
     public void Reset(bool warm = false)
     {
         (uint magic, uint check, uint pc, uint sp) = (Watchdog.Scratch[4], Watchdog.Scratch[5], Watchdog.Scratch[6], Watchdog.Scratch[7]);
+        // Un reinicio arranca los osciladores: se sale de DORMANT (cada periférico deshace su parada en su Reset).
+        Dormant = false;
         // Los eventos de los periféricos los cancela su Reset; los del mundo (entradas, 1-Wire, depurador) siguen en la cola.
         foreach (var e in _sysTick) e?.Cancel();
         foreach (var p in _apb) p?.Reset();
@@ -528,8 +541,7 @@ public sealed partial class Rp2040Chip : IArmBus
         if (a - SramBase < SramSize) return BinaryPrimitives.ReadUInt32LittleEndian(Sram.AsSpan((int)(a - SramBase)));
         if (a - XipBase < 0x04000000)
         {
-            XipData(core, a);
-            return FlashRead32(a);
+            return XipData(core, a);
         }
         return ReadSlow(a & ~3u);
     }
@@ -547,8 +559,7 @@ public sealed partial class Rp2040Chip : IArmBus
         if (a - SramBase < SramSize) return BinaryPrimitives.ReadUInt16LittleEndian(Sram.AsSpan((int)(a - SramBase)));
         if (a - XipBase < 0x04000000)
         {
-            XipData(core, a);
-            return BinaryPrimitives.ReadUInt16LittleEndian(Flash.AsSpan((int)(a & 0xFFFFFE) % Flash.Length));
+            return (ushort)(XipData(core, a) >> (int)(8 * (a & 2)));
         }
         // Fuera de todo, la búsqueda de instrucción da UDF: un HardFault como el del bus.
         if (Faults(a)) return 0xDEFE;
@@ -560,8 +571,7 @@ public sealed partial class Rp2040Chip : IArmBus
         if (a - SramBase < SramSize) return Sram[a - SramBase];
         if (a - XipBase < 0x04000000)
         {
-            XipData(core, a);
-            return Flash[(int)(a & 0xFFFFFF) % Flash.Length];
+            return (byte)(XipData(core, a) >> (int)(8 * (a & 3)));
         }
         return (byte)(ReadSlow(a & ~3u) >> (int)(8 * (a & 3)));
     }
@@ -603,6 +613,7 @@ public sealed partial class Rp2040Chip : IArmBus
         0x501 when (a & 0xF0000) == 0x10000 => Set(Usb, out aliased, true),
         0x502 => Set(Pios[0], out aliased, true),
         0x503 => Set(Pios[1], out aliased, true),
+        0x504 => Set(_xipAux, out aliased, false),
         _ => Set(null, out aliased, false),
     };
 
@@ -762,6 +773,7 @@ public sealed partial class Rp2040Chip : IArmBus
         if (a - XipBase < 0x04000000)
         {
             Flash[(int)(a & 0xFFFFFF) % Flash.Length] = v;
+            Xip.Written(0x10000000 | (a & 0xFFFFFF));
             return;
         }
         Write8(_cores[0], a, v);

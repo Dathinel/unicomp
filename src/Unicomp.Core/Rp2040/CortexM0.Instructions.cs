@@ -48,6 +48,14 @@ public sealed partial class CortexM0
         _r[15] = target & ~1u;
     }
 
+    /// <summary>La instrucción de la flash por la caché de XIP: lo que espera un fallo va aparte de lo que cuesta la instrucción.</summary>
+    private ushort FetchFlash(uint pc)
+    {
+        ushort op = _bus.FetchFlash(this, pc, out int stall);
+        Cycle += (ulong)stall;
+        return op;
+    }
+
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void Step()
     {
@@ -64,15 +72,14 @@ public sealed partial class CortexM0
         }
         // La búsqueda de instrucciones va directa a la SRAM y a la flash (lo de cada ciclo); el resto, por el bus.
         ushort op = pc - 0x20000000u < (uint)Sram.Length ? System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(Sram.AsSpan((int)(pc - 0x20000000u)))
-            : pc - 0x10000000u < 0x01000000u && (int)(pc & 0xFFFFFF) < Flash.Length - 1 ? System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(Flash.AsSpan((int)(pc & 0xFFFFFF)))
+            : pc - 0x10000000u < 0x01000000u ? FetchFlash(pc)
             : pc >= 0x40000000u ? (ushort)0xDEFE : _bus.Read16(this, pc);
         // Las zonas de periféricos, SIO y PPB son XN (B3.1): buscar ahí una instrucción es un UDF, un HardFault.
         Tracer?.Invoke(this, pc, op);
         uint next = pc + 2;
         _r[15] = next;
         Instructions++;
-        // Lo que tarda la caché de XIP en traer la instrucción si no la tenía.
-        ulong cycles = pc - 0x10000000u < 0x04000000u ? 1 + (ulong)_bus.FetchStall(pc) : 1;
+        ulong cycles = 1;
         // R15 leído en una instrucción vale la dirección de la instrucción + 4.
         uint pcRead = pc + 4;
         switch (op >> 11)
