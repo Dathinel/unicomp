@@ -21,6 +21,9 @@ internal sealed partial class ConnectionsView : UserControl, IEditorView
     {
         InitializeComponent();
         FillCells(Header, ConnectionTable.Header, true);
+        // Filas de datos y su celda armada al hacerse visibles: la lista virtualiza. Con un ListViewItem armado por fila, 1500 piezas
+        // eran miles de celdas creadas (y borradas) de una vez en el hilo de la interfaz (modo caos, semillas 31 y 32).
+        Rows.ContainerContentChanging += OnContainerContentChanging;
     }
 
     public void Attach(EditorServices services) => _services = services;
@@ -54,15 +57,7 @@ internal sealed partial class ConnectionsView : UserControl, IEditorView
         {
             if (rebuild)
             {
-                Rows.Items.Clear();
-                foreach (var row in _model.Rows)
-                {
-                    var cells = new Grid();
-                    FillCells(cells, row.Cells, false);
-                    var item = new ListViewItem { Content = cells, Tag = row, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-                    AutomationProperties.SetName(item, string.Join(" · ", row.Cells));
-                    Rows.Items.Add(item);
-                }
+                Rows.ItemsSource = _model.Rows.ToList();
             }
             if (services.Session.SelectedConnection is null) Rows.SelectedItem = null;
             Empty.Visibility = _model.Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -83,9 +78,20 @@ internal sealed partial class ConnectionsView : UserControl, IEditorView
         }
     }
 
+    private static void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs e)
+    {
+        if (e.InRecycleQueue || e.Item is not ConnectionRow row) return;
+        var cells = new Grid();
+        FillCells(cells, row.Cells, false);
+        e.ItemContainer.Content = cells;
+        e.ItemContainer.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        AutomationProperties.SetName(e.ItemContainer, string.Join(" · ", row.Cells));
+        e.Handled = true;
+    }
+
     private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_refreshing || _services is not { } services || Rows.SelectedItem is not ListViewItem { Tag: ConnectionRow row }) return;
+        if (_refreshing || _services is not { } services || Rows.SelectedItem is not ConnectionRow row) return;
         services.Session.SelectConnection(row.Target);
         services.Shell.Refresh($"Red {row.Net}: {row.From} → {row.To}.");
     }
