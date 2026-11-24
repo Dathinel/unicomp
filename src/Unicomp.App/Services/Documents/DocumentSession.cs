@@ -45,6 +45,9 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     public bool HasChanges => Version != _savedVersion;
     public bool DiskStale { get; private set; }
     public const string DiskStaleMessage = "El documento está desfasado respecto al disco. Recarga el proyecto desde disco antes de guardar o vuelve a la copia «Antes de unir».";
+
+    /// <summary>Lo que hay en disco no se puede guardar encima (una unión de Git pendiente de revisar): solo recargar o volver.</summary>
+    public void MarkDiskStale() => DiskStale = true;
     // Los programas de dentro del montaje (F2.4) cuentan como cambio visual: no rearman nada, pero hay que guardarlos.
     private (int Electrical, int Visual) Version => (editor.Views.ElectricalVersion, editor.Views.VisualVersion + editor.Code.Version);
 
@@ -73,11 +76,13 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     public Task<bool> MergePrepareAsync(int generation, Func<bool> current, Action write, Action apply) =>
         MergeAsync(generation, current, write, apply, touchesDisk: true, reload: false);
 
-    public Task<bool> RestoreBeforeMergeAsync()
+    /// <remarks><paramref name="before"/> corre en el trabajador antes de escribir la copia: guardar lo de ahora como versión y abandonar la unión de Git.</remarks>
+    public Task<bool> RestoreBeforeMergeAsync(Action? before = null)
     {
         string folder = Path ?? throw new IOException("No hay proyecto abierto.");
         return MergeWriteAsync(Generation, () => Path == folder, () =>
         {
+            before?.Invoke();
             var version = ProjectHistory.List(folder).LastOrDefault(v => v.Name == "Antes de unir")
                 ?? throw new IOException("No hay una copia «Antes de unir» en este proyecto.");
             using var stream = new MemoryStream(ProjectHistory.Read(folder, version.Number));
@@ -94,7 +99,7 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
         return _queue.Enqueue(async () =>
         {
             if (!Current()) return false;
-            if (touchesDisk) DiskStale = true;
+            if (touchesDisk) MarkDiskStale();
             await Task.Run(write);
             if (!Current()) return false;
             bool reloaded = false;
@@ -108,6 +113,8 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
                 });
                 if (!Current()) return false;
                 load();
+                // Otro montaje en memoria: lo pedido sobre el de antes (restaurar, versiones) ya no vale.
+                Generation++;
                 reloaded = true;
             }
             apply();

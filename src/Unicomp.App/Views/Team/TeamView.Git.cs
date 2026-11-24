@@ -33,7 +33,9 @@ internal sealed partial class TeamView
         }));
         TeamTasks.Children.Add(Button("Revisar unión pendiente", () => UiTask.Run(GitActionAsync(folder, static (_, merge) => merge.Resume(), checkSaved: false))));
         TeamTasks.Children.Add(Button("Recargar desde disco", () => UiTask.Run(ReloadDiskAsync(folder))));
-        TeamTasks.Children.Add(Button("Volver a Antes de unir", () => UiTask.Run(ReloadDiskAsync(folder, restore: true))));
+        // Solo con el documento desfasado: fuera de una unión, volver a una copia vieja se hace desde Historial (con su copia previa).
+        if (DocumentDiskStale?.Invoke() == true)
+            TeamTasks.Children.Add(Button("Volver a Antes de unir", () => UiTask.Run(ReloadDiskAsync(folder, restore: true))));
         IReadOnlyList<ProjectVersion> versions = [];
         var original = new ComboBox { Header = "Versión base común (unión local)", SelectedIndex = 0 };
         var other = new ComboBox { Header = "Versión de la otra rama", SelectedIndex = -1 };
@@ -85,19 +87,23 @@ internal sealed partial class TeamView
     public void CheckGitConflicts()
     {
         if (Folder is not { } folder) return;
-        UiTask.Run(GitActionAsync(folder, static (git, merge) =>
-            (Directory.Exists(Path.Combine(git.Folder, ".git")) || File.Exists(Path.Combine(git.Folder, ".git"))) && git.NeedsProjectReview()
-                ? merge.Resume() : null, checkSaved: false));
+        // Mirar si hay algo que revisar no toca el árbol: sin unión pendiente (o sin Git) no se marca ni se recarga nada.
+        UiTask.Run(GitActionAsync(folder, static (_, merge) => merge.Resume(), checkSaved: false, needed: PendingReview));
     }
 
-    private Task<bool> GitActionAsync(string folder, Func<ProjectGit, GitMerge, ProjectMerge?> action, bool checkSaved = true)
+    private static bool PendingReview(ProjectGit git) =>
+        (Directory.Exists(Path.Combine(git.Folder, ".git")) || File.Exists(Path.Combine(git.Folder, ".git"))) && git.NeedsProjectReview();
+
+    private Task<bool> GitActionAsync(string folder, Func<ProjectGit, GitMerge, ProjectMerge?> action, bool checkSaved = true, Func<ProjectGit, bool>? needed = null)
     {
         int generation = DocumentGeneration?.Invoke() ?? 0;
         return _queue.Enqueue(async () =>
         {
-            if (_closed || !SameDocument(generation, "No se ejecutó Git") || Folder != folder || !Writable()) return false;
+            if (_closed || !SameDocument(generation, "No se ejecutó Git") || Folder != folder) return false;
             try
             {
+                if (needed is not null && !await Task.Run(() => needed(new ProjectGit(folder)))) return false;
+                if (!Writable()) return false;
                 if (DocumentDiskStale?.Invoke() == true && checkSaved) throw new IOException(Services.Documents.DocumentSession.DiskStaleMessage);
                 if (DocumentDiskStale?.Invoke() != true && FlushCodeAsync is not null) await FlushCodeAsync();
                 if (_closed || !SameDocument(generation, "No se ejecutó Git") || Folder != folder) return false;
@@ -119,7 +125,7 @@ internal sealed partial class TeamView
                     merge = new GitMerge(git, catalog, MergeLibrary());
                     proposal = action(git, merge);
                 }, () => { }))
-                    throw new IOException(Services.Documents.DocumentSession.DiskStaleMessage);
+                    throw new IOException(StaleOrChanged());
                 if (proposal is null)
                 {
                     if (ReloadDocumentAsync is null || !await ReloadDocumentAsync(folder))
@@ -130,7 +136,7 @@ internal sealed partial class TeamView
                 {
                     if (!Writable()) return false;
                     if (!await MergeWriteAsync(generation, Current, () => merge!.Accept(proposal), () => CodeReplaced?.Invoke()))
-                        throw new IOException(Services.Documents.DocumentSession.DiskStaleMessage);
+                        throw new IOException(StaleOrChanged());
                 }
                 _services!.Shell.Refresh("Git terminó; los conflictos pendientes se conservan para revisarlos.");
                 Refresh(force: true);
@@ -145,18 +151,56 @@ internal sealed partial class TeamView
         }, "git|" + folder);
     }
 
+    private string StaleOrChanged() => DocumentDiskStale?.Invoke() == true ? Services.Documents.DocumentSession.DiskStaleMessage
+        : "El documento cambió mientras se preparaba Git; no se tocó nada. Guarda y vuelve a intentarlo.";
+
     private async Task ReloadDiskAsync(string folder, bool restore = false)
     {
         try
         {
             if (Folder != folder || restore && !Writable()) return;
+            bool stale = DocumentDiskStale?.Invoke() == true;
+            // Recargar o volver sustituye lo de la pantalla: se pregunta si hay algo que se perdería.
+            if (restore || DocumentHasChanges?.Invoke() == true)
+            {
+                var ask = new ContentDialog
+                {
+                    XamlRoot = XamlRoot,
+                    Title = restore ? "Volver a «Antes de unir»" : "Recargar desde disco",
+                    Content = TeamText(restore
+                        ? "Se deshace la unión de Git pendiente y el proyecto vuelve a la copia «Antes de unir». Lo que hay ahora en la carpeta queda en Historial como «Antes de volver a Antes de unir»."
+                        : "Lo que no has guardado se pierde. Si quieres conservarlo, cancela y usa «Guardar como» en otra carpeta."),
+                    PrimaryButtonText = restore ? "Volver" : "Recargar",
+                    CloseButtonText = "Cancelar",
+                    DefaultButton = ContentDialogButton.Close,
+                };
+                if (await ask.ShowAsync() != ContentDialogResult.Primary || Folder != folder) return;
+            }
             if (restore)
             {
-                if (RestoreBeforeMergeAsync is null || !await RestoreBeforeMergeAsync()) return;
+                var who = Me!;
+                if (RestoreBeforeMergeAsync is null || !await RestoreBeforeMergeAsync(() =>
+                {
+                    using (var now = UnicompFolder.OpenAsZip(folder, acceptDisk: true))
+                        ProjectHistory.Create(folder, now.ToArray(), "Antes de volver a Antes de unir", "", who, DateTimeOffset.Now, ProjectHistory.BeforeRestore);
+                    var git = new ProjectGit(folder);
+                    if (Directory.Exists(Path.Combine(folder, ".git")) || File.Exists(Path.Combine(folder, ".git"))) new GitMerge(git, _services!.Session.Views.Catalog).Abandon();
+                })) return;
             }
-            else if (ReloadDocumentAsync is null || !await ReloadDocumentAsync(folder)) return;
+            else
+            {
+                // Con una unión de Git pendiente el árbol es provisional (puede traer nombres repetidos): se mira, pero no se guarda encima.
+                bool pending = stale && await Task.Run(() => PendingReview(new ProjectGit(folder)));
+                if (ReloadDocumentAsync is null || !await ReloadDocumentAsync(folder)) return;
+                if (pending)
+                {
+                    MarkDiskStale?.Invoke();
+                    _services!.Shell.Notify(NotificationSeverity.Warning, "Unión pendiente", "Recargado el árbol provisional de Git. Para guardar, revisa y acepta la unión o vuelve a «Antes de unir».");
+                }
+            }
             CodeReplaced?.Invoke();
             _services!.Shell.Refresh("Proyecto recargado desde disco.");
+            Refresh(force: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException)
         {

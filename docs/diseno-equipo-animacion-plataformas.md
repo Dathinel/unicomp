@@ -991,7 +991,7 @@ No entró (pendiente honesto):
 - Al restaurar, una malla importada con el mismo nombre en las dos versiones se queda con la de ahora (anotado en el código).
 - **Repaso con ratón**: nada de esto se ha visto con la app visible (E1-1 a E2-8 de `pruebas-a-mano.md`).
 
-### 10.10 Resultado de E3 y E4 (23-nov, `codex/uce3`, pendiente de revisión de Claude)
+### 10.10 Resultado de E3 y E4 (23-nov, `codex/uce3`)
 
 **Implementación:** unión a tres bandas por identidad y propiedad en `Collab/Merge`, propuesta completa y comprobación en `ProjectMerge`, Git del sistema en `ProjectGit`/`GitMerge`, y miembros, tareas y autoría en `ProjectTeam`. Se conserva la cola de trabajo y la generación del documento de E1/E2; no se modifican `UnicompFolder`, `DocumentSession` ni `MainWindow.Files`.
 
@@ -1084,7 +1084,7 @@ Evidencia exclusivamente en TEMP: `e3-c4-build-verified.log`, `e3-c4-core.log`/`
 
 #### Cierre de los cuatro hallazgos de `codex-ucreve3d` (23-nov, sobre `e5612f2`)
 
-Esta corrección sustituye el turno indivisible de interfaz descrito en las correcciones anteriores. El informe revisado es `codex-ucreve3d-20261123-190623/final.txt`: un hallazgo alto y tres medios. Los cambios siguen en `codex/uce3`, sin confirmar, para revisión de Claude.
+Esta corrección sustituye el turno indivisible de interfaz descrito en las correcciones anteriores. El informe revisado es `codex-ucreve3d-20261123-190623/final.txt`: un hallazgo alto y tres medios. ChatGPT dejó el cierre sin confirmar al acabarse su cuota; Claude lo revisó, lo confirmó en `codex/uce3` y le pasó otra revisión de lectura (abajo).
 
 | Hallazgo | Fallo observado antes de corregir | Corrección de la causa |
 |---|---|---|
@@ -1101,7 +1101,23 @@ Esta corrección sustituye el turno indivisible de interfaz descrito en las corr
 
 **Evidencia anterior a la corrección**, exclusivamente en `D:\tmp-integracion\codex-e3`: `e3-c6-core-red.trx` (4 fallos de 5 casos), `e3-c6-app-red.trx` (3 fallos de 3) y `e3-c6-panel-red.trx` (7 fallos de 8). Para la tercera corrida se recompilaron temporalmente el panel y el cuerpo de la cola originales de `e5612f2`, conservando las declaraciones necesarias para enlazar las nuevas pruebas; después se restituyó la corrección. No se cambió de rama ni se modificó el índice del worktree.
 
-La validación final y sus comandos se consignan aquí al terminar las corridas filtradas. No se ejecutan suite completa, autoprueba, publicación AOT, ventanas ni remotos de red. Los repositorios y remotos usados por las pruebas viven bajo TEMP.
+Las pruebas `Correction6_*` se vieron fallar otra vez quitando cada arreglo del código (10 de 17 en Core y 16 de 19 en App, con el resto como casos de control que pasan con y sin el arreglo).
+
+#### Revisión de lectura del cierre (Claude, 23-nov, sobre `c71c118`)
+
+Una revisión de lectura con ojos nuevos encontró 2 altos y 5 medios. Las pruebas `Review7_*` se vieron fallar quitando cada arreglo.
+
+| # | Hallazgo | Arreglo | Prueba |
+|---|---|---|---|
+| A1 | La comprobación al abrir marcaba y recargaba **todo** proyecto de carpeta, aunque no tuviera Git ni unión pendiente: perdía la oferta de Recuperar y podía bloquear lo editado al abrir | Antes de marcar, mira en el trabajador si hay algo que revisar (Git y `NeedsProjectReview`, que no toca el árbol); si no, no marca ni recarga | `Review7_checking_on_open_without_a_pending_review_touches_nothing` (App) |
+| A2 | «Volver a Antes de unir» estaba siempre visible, sobrescribía sin preguntar ni guardar lo de ahora y dejaba la unión de Git a medias | Solo con el documento desfasado; pregunta; lo de la carpeta queda en Historial como «Antes de volver a Antes de unir»; `GitMerge.Abandon` olvida la unión (`merge --quit` e índice a HEAD, sin borrar nada del árbol) y la revisión pendiente | `Review7_going_back_before_the_merge_asks_and_keeps_what_was_there` (App), `Review7_abandon_aborts_the_half_done_git_merge_and_forgets_the_review` (Core, Git real) |
+| M3 | Lo editado durante una operación de Git no se puede guardar | **Rechazado como cambio, por la regla (a)**: el encargo pide que con el documento desfasado no se guarde nada y que la única salida sea recargar o volver. Se probó a permitir «Guardar como» en otra carpeta y se quitó por esa regla. Mientras Git trabaja, el panel dice que el documento está desfasado | — |
+| M4 | «Recargar desde disco» descartaba cambios sin guardar sin preguntar | Con cambios, pregunta (Cancelar por defecto) | `Review7_reloading_with_unsaved_changes_asks_first` (App) |
+| M5 | Recargar con una unión de Git pendiente desbloqueaba guardar el árbol provisional (con nombres repetidos, `Capture` perdía la identidad de los enlaces) | Si hay unión pendiente, recargar enseña el árbol pero vuelve a marcar el documento: solo aceptar (escribe y recarga) o volver lo desbloquean | `Review7_reloading_a_pending_git_review_keeps_saving_blocked` (App, Git real) |
+| M6 | Un proyecto sin `*Uid` con un nombre reutilizado dejaba la revisión fallando siempre tras el `git merge` | Salida: «Volver a Antes de unir» (A2) olvida la unión y vuelve a lo de antes | La de `Abandon` |
+| M7 | La recarga tras Git cambiaba el montaje sin subir la generación | `Generation++` al recargar | `Review7_reload_after_git_is_a_new_generation` (App) |
+
+Bajos atendidos: el aviso «desfasado» solo sale cuando lo está; si el documento cambió antes de tocar disco, se dice eso. Bajos que quedan: pulsar dos acciones de Git seguidas une la segunda a la primera (misma clave de cola); el coste de `Capture`/`Restore` en cada edición y deshacer no se ha medido; la unión local con `CachedSnapshot` nulo tras recuperar no se ha reproducido.
 
 ## 11. Preguntas para Daniel
 

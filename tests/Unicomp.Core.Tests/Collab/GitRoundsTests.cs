@@ -492,4 +492,24 @@ public sealed class GitRoundsTests : IDisposable
         Assert.DoesNotContain("<<<<<<<", File.ReadAllText(files[1]));
         Assert.NotNull(JsonNode.Parse(File.ReadAllText(Path.Combine(_root, "equipo", "conflictos.json")))!["circuito.json"]);
     }
+
+    /// <summary>Revisión de c71c118 (2 y 6): volver a «Antes de unir» deshace la unión de Git a medias y olvida su revisión.</summary>
+    [Fact]
+    public void Review7_abandon_aborts_the_half_done_git_merge_and_forgets_the_review()
+    {
+        var git = Repository();
+        var resistors = UnicompFolder.Load(git.Folder).Circuit.Components.Where(c => c.Reference.StartsWith('R')).Take(2).ToArray();
+        git.Run("switch", "-c", "ana").RequireSuccess();
+        Change(git, resistors[0].Reference, 4700); Commit(git, "Ana");
+        git.Run("switch", "main").RequireSuccess();
+        Change(git, resistors[1].Reference, 2200); Commit(git, "Main");
+        git.Run("merge", "--no-commit", "ana").RequireSuccess();
+        var merger = new GitMerge(git, EstacionMeteoTests.Catalog);
+        _ = merger.Resume();
+        Assert.True(merger.HasPending);
+        merger.Abandon();
+        Assert.NotEqual(0, git.Run("rev-parse", "--verify", "MERGE_HEAD").ExitCode);
+        Assert.False(merger.HasPending);
+        Assert.False(git.NeedsProjectReview());
+    }
 }

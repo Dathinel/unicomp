@@ -42,10 +42,13 @@ public sealed class TeamGitActionsTests
         SynchronizationContext.SetSynchronizationContext(ui);
         try
         {
+            ContentDialog.Answer = _ => ContentDialogResult.Primary;
             var view = new TeamView(document, folder);
             view.Controls.OfType<Button>().Single(b => b.Label == (restore ? "Volver a Antes de unir" : "Recargar desde disco")).Click();
             bool responsive = false;
             ui.Post(_ => { responsive = true; hold.Dispose(); }, null);
+            // La recarga espera al disco en el trabajador; la interfaz sigue procesando mientras tanto.
+            ui.RunWhile(() => document.DiskStale);
             var done = document.DrainAsync(TimeSpan.FromSeconds(10));
             ui.RunUntil(done);
             Assert.True(await done);
@@ -54,7 +57,7 @@ public sealed class TeamGitActionsTests
             Assert.Equal(restore ? "Antes" : "Recibido", document.Editor.Views.Assembly.Notes);
             Assert.Empty(view.Errors);
         }
-        finally { SynchronizationContext.SetSynchronizationContext(previous); }
+        finally { SynchronizationContext.SetSynchronizationContext(previous); ContentDialog.Answer = null; }
     }
 
     [Theory]
@@ -137,6 +140,165 @@ public sealed class TeamGitActionsTests
             EditorServices.Preparing = null;
             ContentDialog.Answer = null;
             UiTask.Reporter = reporter;
+            foreach (string file in Directory.EnumerateFiles(dir.File(""), "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
+        }
+    }
+
+    private static (TempDirectory Dir, string Folder, DocumentSession Document) Project(string name, string notes)
+    {
+        var dir = new TempDirectory();
+        string folder = dir.File(name);
+        var editor = new EditorSession(new ComponentCatalog(1, []));
+        var document = new DocumentSession(editor, new AutosaveStore(dir.File("autosave")));
+        editor.Views.Assembly.Notes = notes;
+        UnicompFolder.Save(folder, editor.Views.Assembly, null);
+        return (dir, folder, document);
+    }
+
+    // Corre el cuerpo con la cola de la interfaz de las pruebas, que se bombea mientras el cuerpo espera.
+    private static async Task RunOnUi(Func<DocumentSessionTests.UiQueue, Task> body)
+    {
+        var previous = SynchronizationContext.Current;
+        var ui = new DocumentSessionTests.UiQueue();
+        SynchronizationContext.SetSynchronizationContext(ui);
+        try
+        {
+            var task = body(ui);
+            ui.RunUntil(task);
+            await task;
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+            ContentDialog.Answer = null;
+        }
+    }
+
+    private static void Click(TeamView view, string label) => view.Controls.OfType<Button>().Single(b => b.Label == label).Click();
+
+    /// <summary>Revisión de c71c118 (1): comprobar al abrir un proyecto sin Git ni unión no marca ni recarga (Recuperar sigue valiendo).</summary>
+    [Fact]
+    public async Task Review7_checking_on_open_without_a_pending_review_touches_nothing()
+    {
+        var (dir, folder, document) = Project("sin-git.unicompdir", "Abierto");
+        using var temp = dir;
+        await document.OpenAsync(folder);
+        var views = document.Editor.Views;
+        int generation = document.Generation;
+        await RunOnUi(async _ =>
+        {
+            var view = new TeamView(document, folder);
+            view.CheckGitConflicts();
+            Assert.True(await view.DrainAsync());
+            Assert.True(await document.DrainAsync(TimeSpan.FromSeconds(10)));
+            Assert.Empty(view.Errors);
+        });
+        Assert.False(document.DiskStale);
+        Assert.Same(views, document.Editor.Views);
+        Assert.Equal(generation, document.Generation);
+    }
+
+    /// <summary>Revisión de c71c118 (2): volver a «Antes de unir» solo se ofrece desfasado, pregunta y deja lo de ahora en Historial.</summary>
+    [Fact]
+    public async Task Review7_going_back_before_the_merge_asks_and_keeps_what_was_there()
+    {
+        var (dir, folder, document) = Project("volver.unicompdir", "Antes");
+        using var temp = dir;
+        using (var zip = UnicompFolder.OpenAsZip(folder))
+            ProjectHistory.Create(folder, zip.ToArray(), "Antes de unir", "", TeamIdentity.From("Ana", null, null)!, DateTimeOffset.Now);
+        await document.OpenAsync(folder);
+        await RunOnUi(_ =>
+        {
+            Assert.DoesNotContain(new TeamView(document, folder).Controls.OfType<Button>(), b => b.Label == "Volver a Antes de unir");
+            return Task.CompletedTask;
+        });
+        Assert.True(await document.MergePrepareAsync(document.Generation, () => true, () =>
+            UnicompFolder.Save(folder, new Assembly { Notes = "Recibido" }, null), () => { }));
+        string? asked = null;
+        await RunOnUi(ui =>
+        {
+            ContentDialog.Answer = d => { asked = d.Title; return ContentDialogResult.None; };
+            Click(new TeamView(document, folder), "Volver a Antes de unir");
+            ui.RunWhile(() => asked is null);
+            return document.DrainAsync(TimeSpan.FromSeconds(10));
+        });
+        Assert.Equal("Volver a «Antes de unir»", asked);
+        Assert.True(document.DiskStale);
+        Assert.Equal("Recibido", UnicompFolder.Load(folder).Notes);
+        await RunOnUi(ui =>
+        {
+            ContentDialog.Answer = _ => ContentDialogResult.Primary;
+            Click(new TeamView(document, folder), "Volver a Antes de unir");
+            ui.RunWhile(() => document.DiskStale);
+            return document.DrainAsync(TimeSpan.FromSeconds(10));
+        });
+        Assert.False(document.DiskStale);
+        Assert.Equal("Antes", UnicompFolder.Load(folder).Notes);
+        var kept = Assert.Single(ProjectHistory.List(folder), v => v.Name == "Antes de volver a Antes de unir");
+        Assert.Equal("Recibido", ProjectSnapshot.FromZip(ProjectHistory.Read(folder, kept.Number)).Assembly.Notes);
+    }
+
+    /// <summary>Revisión de c71c118 (4): recargar con cambios sin guardar pregunta; cancelar los conserva.</summary>
+    [Fact]
+    public async Task Review7_reloading_with_unsaved_changes_asks_first()
+    {
+        var (dir, folder, document) = Project("recargar.unicompdir", "Disco");
+        using var temp = dir;
+        await document.OpenAsync(folder);
+        document.Editor.Views.SetInfo(notes: "Sin guardar");
+        var views = document.Editor.Views;
+        string? asked = null;
+        await RunOnUi(ui =>
+        {
+            ContentDialog.Answer = d => { asked = d.Title; return ContentDialogResult.None; };
+            Click(new TeamView(document, folder), "Recargar desde disco");
+            ui.RunWhile(() => asked is null && ReferenceEquals(views, document.Editor.Views));
+            return document.DrainAsync(TimeSpan.FromSeconds(10));
+        });
+        Assert.Equal("Recargar desde disco", asked);
+        Assert.Same(views, document.Editor.Views);
+        Assert.True(document.HasChanges);
+    }
+
+    /// <summary>
+    /// Revisión de c71c118 (5): con una unión de Git pendiente, recargar enseña el árbol provisional pero no deja guardarlo encima
+    /// (podría traer nombres repetidos y perder la identidad de los enlaces); solo aceptar o volver lo desbloquean.
+    /// </summary>
+    [Fact]
+    public async Task Review7_reloading_a_pending_git_review_keeps_saving_blocked()
+    {
+        var (dir, folder, document) = Project("pendiente.unicompdir", "Base");
+        using var temp = dir;
+        File.AppendAllText(Path.Combine(folder, ".gitignore"), GitMerge.PendingFolder + "/\n");
+        var git = new ProjectGit(folder);
+        git.Run("init", "-b", "main").RequireSuccess();
+        git.Run("config", "user.name", "Ana").RequireSuccess();
+        git.Run("config", "user.email", "prueba@example.invalid").RequireSuccess();
+        git.Run("config", "commit.gpgsign", "false").RequireSuccess();
+        git.Run("add", "--all").RequireSuccess();
+        git.Run("commit", "-m", "Base").RequireSuccess();
+        string remote = dir.File("remoto.git");
+        git.Run("clone", "--bare", "--", folder, remote).RequireSuccess();
+        git.Run("remote", "add", "origin", new Uri(remote + Path.DirectorySeparatorChar).AbsoluteUri).RequireSuccess();
+        await document.OpenAsync(folder, acceptDisk: true);
+        try
+        {
+            Assert.True(await document.MergePrepareAsync(document.Generation, () => true,
+                () => _ = new GitMerge(git, document.Editor.Views.Catalog).Pull(), () => { }));
+            int generation = document.Generation;
+            await RunOnUi(ui =>
+            {
+                Click(new TeamView(document, folder), "Recargar desde disco");
+                ui.RunWhile(() => document.Generation == generation);
+                ui.RunWhile(() => !document.DiskStale);
+                return document.DrainAsync(TimeSpan.FromSeconds(10));
+            });
+            Assert.NotEqual(generation, document.Generation);
+            Assert.True(document.DiskStale);
+            Assert.Equal(SaveOutcome.Blocked, await document.SaveAsync(folder, document.Editor.Views, () => Task.FromResult<byte[]?>(null)));
+        }
+        finally
+        {
             foreach (string file in Directory.EnumerateFiles(dir.File(""), "*", SearchOption.AllDirectories)) File.SetAttributes(file, FileAttributes.Normal);
         }
     }

@@ -944,4 +944,17 @@ public sealed class DocumentSessionTests
             Assert.True(task.IsCompleted);
         }
     }
+
+    /// <summary>Revisión de c71c118 (7): recargar tras Git es otro montaje en memoria: la generación sube.</summary>
+    [Fact]
+    public async Task Review7_reload_after_git_is_a_new_generation()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string folder = dir.File("unido.unicompdir");
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(folder, doc.Editor.Views, NoThumbnail));
+        int generation = doc.Generation;
+        Assert.True(await doc.MergeWriteAsync(generation, () => true, () => { }, () => { }));
+        Assert.NotEqual(generation, doc.Generation);
+    }
 }

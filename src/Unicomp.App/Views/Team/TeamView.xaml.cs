@@ -62,7 +62,8 @@ internal sealed partial class TeamView : UserControl, IEditorView
     public Func<bool>? DocumentHasChanges { get; set; }
     public Func<bool>? DocumentDiskStale { get; set; }
     public Func<string, Task<bool>>? ReloadDocumentAsync { get; set; }
-    public Func<Task<bool>>? RestoreBeforeMergeAsync { get; set; }
+    public Func<Action?, Task<bool>>? RestoreBeforeMergeAsync { get; set; }
+    public Action? MarkDiskStale { get; set; }
 
     /// <summary>La generación del documento (sube con Nuevo, Abrir, Cerrar y «Guardar como»): lo pedido con otra no se escribe.</summary>
     public Func<int>? DocumentGeneration { get; set; }

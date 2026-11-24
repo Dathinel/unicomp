@@ -58,7 +58,8 @@ namespace Unicomp.App.Views.Team
         public Func<bool>? DocumentHasChanges { get; set; }
         public Func<bool>? DocumentDiskStale { get; set; }
         public Func<string, Task<bool>>? ReloadDocumentAsync { get; set; }
-        public Func<Task<bool>>? RestoreBeforeMergeAsync { get; set; }
+        public Func<Action?, Task<bool>>? RestoreBeforeMergeAsync { get; set; }
+        public Action? MarkDiskStale { get; set; }
         public Func<int>? DocumentGeneration { get; set; }
         public Action? CodeReplaced { get; set; }
         public Action? WorkStarting { get; set; }
@@ -78,6 +79,7 @@ namespace Unicomp.App.Views.Team
             DocumentDiskStale = () => document.DiskStale;
             ReloadDocumentAsync = path => document.OpenAsync(path, acceptDisk: true);
             RestoreBeforeMergeAsync = document.RestoreBeforeMergeAsync;
+            MarkDiskStale = document.MarkDiskStale;
             DocumentGeneration = () => document.Generation;
             ShowGit(folder);
         }

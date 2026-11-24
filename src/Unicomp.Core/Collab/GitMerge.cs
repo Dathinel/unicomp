@@ -194,6 +194,28 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
         }
     }
 
+    /// <summary>
+    /// Volver a «Antes de unir»: deshace la unión de Git a medias (<c>merge --quit</c> y el índice a HEAD) y olvida la revisión pendiente y los
+    /// conflictos del equipo, para que una revisión posterior no se calcule sobre la copia restaurada.
+    /// </summary>
+    public void Abandon()
+    {
+        if (git.Run("rev-parse", "--verify", "MERGE_HEAD").ExitCode == 0)
+        {
+            // Se olvida la unión y el índice vuelve a HEAD sin tocar el árbol (nada se borra): los archivos del proyecto los
+            // sustituye la copia «Antes de unir», y lo que había quedó antes en Historial.
+            git.Run("merge", "--quit").RequireSuccess();
+            git.Run("reset", "-q").RequireSuccess();
+        }
+        string conflicts = Path.Combine(git.Folder, "equipo", "conflictos.json");
+        if (File.Exists(conflicts)) File.Delete(conflicts);
+        if (Directory.Exists(Pending))
+        {
+            foreach (string name in new[] { "base", "mio", "suyo" }) File.Delete(Path.Combine(Pending, name + ".unicomp"));
+            File.Delete(WorktreeState);
+        }
+    }
+
     private string TeamPath(string path)
     {
         string target = Path.GetFullPath(Path.Combine(git.Folder, path));
