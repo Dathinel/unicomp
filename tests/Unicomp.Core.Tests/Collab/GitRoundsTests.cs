@@ -50,15 +50,20 @@ public sealed class GitRoundsTests : IDisposable
         UnicompFolder.Save(git.Folder, a, null);
     }
 
-    [Fact]
-    public void Correction5_git_tree_cannot_undo_semantic_reference_translation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Correction6_git_tree_cannot_redirect_a_reused_name(bool reuse)
     {
         var git = Repository();
         var original = new Assembly();
         original.Circuit.Components.Add(new("U1", "ESP32_DevKit_38P") { Uid = "micro" });
+        if (reuse) original.Circuit.Components.Add(new("U2", "ESP32_DevKit_38P") { Uid = "other" });
         UnicompFolder.Save(git.Folder, original, null); Commit(git, "Base mínima");
         git.Run("switch", "-c", "ana").RequireSuccess();
-        original.Circuit.Components[0] = original.Circuit.Components[0] with { Reference = "U2" };
+        string renamed = reuse ? "U3" : "U2";
+        original.Circuit.Components[0] = original.Circuit.Components[0] with { Reference = renamed };
+        if (reuse) original.Circuit.Components[1] = original.Circuit.Components[1] with { Reference = "U1" };
         UnicompFolder.Save(git.Folder, original, null); Commit(git, "Renombrar");
         git.Run("switch", "main").RequireSuccess();
         var other = UnicompFolder.Load(git.Folder);
@@ -67,10 +72,10 @@ public sealed class GitRoundsTests : IDisposable
         git.Run("merge", "--no-commit", "ana").RequireSuccess();
         var merger = new GitMerge(git, EstacionMeteoTests.Catalog);
         var proposal = merger.Resume();
-        Assert.Equal("U2", Assert.Single(proposal.Snapshot!.Assembly.Mechanics.Loads).BodyReference);
+        Assert.Equal(renamed, Assert.Single(proposal.Snapshot!.Assembly.Mechanics.Loads).BodyReference);
         Assert.True(proposal.CanAccept);
         merger.Accept(proposal);
-        Assert.Equal("U2", Assert.Single(UnicompFolder.Load(git.Folder).Mechanics.Loads).BodyReference);
+        Assert.Equal(renamed, Assert.Single(UnicompFolder.Load(git.Folder).Mechanics.Loads).BodyReference);
     }
 
     [Fact]

@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json.Nodes;
 using Unicomp.Core.Animation;
 using Unicomp.Core.Cad;
 using Unicomp.Core.Catalog;
@@ -25,17 +26,95 @@ public sealed class ProjectMergeRoundsTests
     }
 
     [Theory]
-    [InlineData("<<<<<<< HEAD\n")]
-    [InlineData("=======\n")]
-    [InlineData(">>>>>>> otra\n")]
-    public void Correction5_markers_in_code_block_acceptance_even_in_an_unchanged_parent(string marker)
+    [InlineData("// ======= Inicialización =======\n")]
+    [InlineData("const char *s = \"<<<<<<< ======= >>>>>>>\";\n")]
+    [InlineData("<<<<<<< HEAD\na\n=======\nb\n>>>>>>> otra\n")]
+    public void Correction6_code_not_reported_by_git_is_not_a_marker_conflict(string code)
+    {
+        var side = Snapshot(Simple(), code);
+        var merge = new ProjectMerge(side, side, side, EstacionMeteoTests.Catalog);
+        Assert.True(merge.CanAccept);
+        Assert.Empty(merge.CodeConflicts);
+    }
+
+    [Fact]
+    public void Correction6_all_component_links_keep_the_Uid_when_a_name_is_reused()
+    {
+        var a = Simple();
+        a.Mechanics.Loads.Add(new MechLoad("load", LoadKind.Mass, 1) { BodyReference = "U1" });
+        a.Mechanics.Bodies.Add(new("U1"));
+        a.Circuit.Wires.Add(new("wire", new("U1", "GND"), new("R1", "1")));
+        a.Layout3D.Placements.Add(new("U1", new Vector3(0, 0, 0)));
+        var root = (JsonObject)JsonNode.Parse(AssemblyJson.Write(a))!;
+        var slots = ComponentReferences.Slots(root).Where(s => s.Owner[s.Key + "Uid"]?.GetValue<string>() == "micro").ToArray();
+        Assert.True(slots.Length >= 4);
+        root["circuit"]!["components"]![0]!["reference"] = "U3";
+        root["circuit"]!["components"]![1]!["reference"] = "U1";
+        var reloaded = AssemblyJson.Read(root.ToJsonString());
+        Assert.Equal("U3", Assert.Single(reloaded.Mechanics.Loads).BodyReference);
+        Assert.Equal("U3", Assert.Single(reloaded.Mechanics.Bodies).Reference);
+        Assert.Equal("U3", Assert.Single(reloaded.Circuit.Wires).A.Component);
+        Assert.Contains(reloaded.Layout3D.Placements, p => p.Reference == "U3");
+        // También el borrado: R1 no hereda los enlaces del Uid eliminado aunque ahora se llame U1.
+        ((JsonArray)root["circuit"]!["components"]!).RemoveAt(0);
+        reloaded = AssemblyJson.Read(root.ToJsonString());
+        Assert.NotEqual("U1", Assert.Single(reloaded.Mechanics.Loads).BodyReference);
+        Assert.Contains(ProjectMerge.Check(new(reloaded, new Dictionary<string, byte[]>()), EstacionMeteoTests.Catalog),
+            p => p.Domain == "mechanics");
+    }
+
+    [Fact]
+    public void Correction6_duplicate_labels_are_validation_problems_not_dictionary_errors()
+    {
+        var b = new Assembly();
+        var m = new Assembly();
+        var t = new Assembly();
+        m.Circuit.Components.Add(new("R1", "Resistencia_10k", 10000) { Uid = "mine" });
+        t.Circuit.Components.Add(new("R1", "Resistencia_10k", 10000) { Uid = "theirs" });
+        var working = Clone(m);
+        working.Circuit.Components.Add(t.Circuit.Components[0]);
+        var merge = new ProjectMerge(Snapshot(b), Snapshot(m), Snapshot(t), EstacionMeteoTests.Catalog, working: Snapshot(working));
+        Assert.False(merge.CanAccept);
+        Assert.Equal(2, merge.Snapshot!.Assembly.Circuit.Components.Count);
+        Assert.Contains(merge.Problems, p => p.Id == "nombre:R1");
+    }
+
+    [Fact]
+    public void Correction6_legacy_working_reference_without_Uid_cannot_guess_a_reused_name()
+    {
+        var b = Simple();
+        var m = Clone(b);
+        m.Circuit.Components[0] = m.Circuit.Components[0] with { Reference = "U3" };
+        m.Circuit.Components[1] = m.Circuit.Components[1] with { Reference = "U1" };
+        var t = Clone(b);
+        t.Mechanics.Loads.Add(new MechLoad("load", LoadKind.Mass, 1) { BodyReference = "U1" });
+        var working = Clone(m);
+        working.Mechanics.Loads.Add(t.Mechanics.Loads[0]);
+        Assert.Throws<IOException>(() => new ProjectMerge(Snapshot(b), Snapshot(m), Snapshot(t), EstacionMeteoTests.Catalog, working: Snapshot(working)));
+    }
+
+    [Theory]
+    [InlineData("<<<<<<< HEAD\na\n=======\nb\n>>>>>>> otra\n", true)]
+    [InlineData("<<<<<<< HEAD\r\na\r\n=======\r\nb\r\n>>>>>>> otra\r\n", true)]
+    [InlineData("<<<<<<< HEAD\n", false)]
+    [InlineData("=======\n", false)]
+    [InlineData(">>>>>>> otra\n", false)]
+    [InlineData("=======\n<<<<<<< HEAD\n>>>>>>> otra\n", false)]
+    [InlineData("// <<<<<<< HEAD\n// =======\n// >>>>>>> otra\n", false)]
+    [InlineData("<<<<<<<HEAD\n=======\n>>>>>>>otra\n", false)]
+    [InlineData("<<<<<<< HEAD\n========\n>>>>>>> otra\n", false)]
+    public void Correction6_only_complete_ordered_line_markers_in_git_conflicts_block(string marker, bool conflict)
     {
         var side = Snapshot(Simple(), marker);
-        var merge = new ProjectMerge(side, side, side, EstacionMeteoTests.Catalog);
-        Assert.False(merge.CanAccept);
-        Assert.Contains("codigo/U1/main.ino", merge.CodeConflicts);
-        merge.ResolveCode("codigo/U1/main.ino", MergeChoice.Theirs);
-        Assert.False(merge.CanAccept);
+        var merge = new ProjectMerge(side, side, side, EstacionMeteoTests.Catalog,
+            gitConflicts: new HashSet<string>(StringComparer.Ordinal) { "codigo/U1/main.ino" });
+        Assert.Equal(!conflict, merge.CanAccept);
+        Assert.Equal(conflict, merge.CodeConflicts.Contains("codigo/U1/main.ino"));
+        if (conflict)
+        {
+            merge.ResolveCode("codigo/U1/main.ino", MergeChoice.Theirs);
+            Assert.False(merge.CanAccept);
+        }
     }
 
     [Fact]

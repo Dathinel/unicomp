@@ -30,6 +30,7 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
         if (upstream.ExitCode == 0) remote = upstream.Text;
         var common = git.Run("merge-base", "HEAD", remote); common.RequireSuccess();
         SaveSnapshot("base", common.Text); SaveSnapshot("mio", "HEAD"); SaveSnapshot("suyo", remote);
+        BeforeMerge();
         var result = git.Run("merge", "--no-commit", "--no-ff", remote);
         if (result.ExitCode != 0 && git.Run("diff", "--name-only", "--diff-filter=U").Text.Length == 0)
         {
@@ -58,6 +59,7 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
             }
             var common = git.Run("merge-base", mine, theirs.Text); common.RequireSuccess();
             SaveSnapshot("base", common.Text); SaveSnapshot("mio", mine); SaveSnapshot("suyo", theirs.Text);
+            BeforeMerge();
             AtomicFile.Write(WorktreeState, Encoding.UTF8.GetBytes(state));
         }
         string stateNow = CaptureWorktree();
@@ -67,15 +69,16 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
             throw new IOException("Cambió la unión de Git durante la revisión. Abre de nuevo el proyecto antes de revisar.");
         ProjectSnapshot Read(string name) => ProjectSnapshot.FromZip(File.ReadAllBytes(Path.Combine(Pending, name + ".unicomp")));
         using var disk = UnicompFolder.OpenAsZip(git.Folder, acceptDisk: true);
-        var proposal = new ProjectMerge(Read("base"), Read("mio"), Read("suyo"), catalog, commercials, ProjectSnapshot.FromZip(disk.ToArray()));
+        var unmerged = git.Run("diff", "--name-only", "--diff-filter=U", "-z"); unmerged.RequireSuccess();
+        var conflictsInGit = Encoding.UTF8.GetString(unmerged.Output).Split('\0', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        var proposal = new ProjectMerge(Read("base"), Read("mio"), Read("suyo"), catalog, commercials, ProjectSnapshot.FromZip(disk.ToArray()), conflictsInGit);
         JsonNode? WorkingTeam(string path) => File.Exists(TeamPath(path)) ? JsonNode.Parse(File.ReadAllText(TeamPath(path))) : null;
         string conflictFile = Path.Combine(git.Folder, "equipo", "conflictos.json");
         if (File.Exists(conflictFile) && JsonNode.Parse(File.ReadAllText(conflictFile)) is JsonObject conflicts)
             foreach (var (path, sides) in conflicts)
                 if (path.StartsWith("equipo/", StringComparison.Ordinal) && sides is JsonObject data)
                     proposal.ExtraDocuments.Add(path, Merge.Json(data["base"], data["mine"], data["theirs"], path, WorkingTeam(path)));
-        var unmerged = git.Run("diff", "--name-only", "--diff-filter=U", "-z"); unmerged.RequireSuccess();
-        foreach (string path in Encoding.UTF8.GetString(unmerged.Output).Split('\0', StringSplitOptions.RemoveEmptyEntries))
+        foreach (string path in conflictsInGit)
             if (path.StartsWith("equipo/", StringComparison.Ordinal))
             {
                 JsonNode? Side(int stage)
@@ -115,6 +118,10 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
         if (!File.Exists(WorktreeState) || File.ReadAllText(WorktreeState) != _reviewState || _reviewState != CaptureWorktree())
             throw new IOException("El proyecto cambió después de iniciar la revisión. Vuelve a revisar la unión para calcularla sobre esos cambios y elegir de nuevo.");
     }
+
+    private void BeforeMerge() => ProjectHistory.Create(git.Folder, File.ReadAllBytes(Path.Combine(Pending, "mio.unicomp")), "Antes de unir", "",
+        TeamIdentity.From(git.Run("config", "user.name").Text, null, null) ?? TeamIdentity.From("Equipo", null, null)!,
+        DateTimeOffset.Now, ProjectHistory.BeforeRestore);
 
     private void SaveSnapshot(string name, string revision)
     {
@@ -163,7 +170,7 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
                         using var input = File.OpenRead(TeamPath(path));
                         input.CopyTo(entry);
                     }
-            ProjectHistory.Create(git.Folder, backup.ToArray(), "Antes de unir", "", TeamIdentity.From(git.Run("config", "user.name").Text, null, null)
+            ProjectHistory.Create(git.Folder, backup.ToArray(), "Antes de aceptar la unión", "", TeamIdentity.From(git.Run("config", "user.name").Text, null, null)
                 ?? TeamIdentity.From("Equipo", null, null)!, DateTimeOffset.Now, ProjectHistory.BeforeRestore);
         }
         UnicompFolder.Save(git.Folder, snapshot.Assembly, null, snapshot.Code);

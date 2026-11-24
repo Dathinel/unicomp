@@ -9,7 +9,9 @@ public sealed class TeamGitThreadTests
     {
         string source = File.ReadAllText(Path.Combine(NoLooseColorsTest.AppDirectory(), "Views", "Team", "TeamView.Git.cs"));
         Assert.DoesNotContain("await MergeReadAsync", source, StringComparison.Ordinal);
-        Assert.Contains("ApplyProposal(proposal)", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("ApplyProposal(proposal)", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("PrepareSave(", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("views.Snapshot", source, StringComparison.Ordinal);
     }
 
     [Fact]

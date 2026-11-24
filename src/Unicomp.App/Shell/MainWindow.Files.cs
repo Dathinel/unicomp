@@ -244,6 +244,7 @@ internal sealed partial class MainWindow
                     Notify(NotificationSeverity.Warning, "No se guardó", "El montaje cambió mientras se guardaba: vuelve a guardar.");
                     return false;
                 case SaveOutcome.Blocked:
+                    if (document.DiskStale) Notify(NotificationSeverity.Warning, "No se guardó", DocumentSession.DiskStaleMessage);
                     return false;
             }
 

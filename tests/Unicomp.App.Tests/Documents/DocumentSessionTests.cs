@@ -27,6 +27,103 @@ public sealed class DocumentSessionTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task Correction6_error_after_disk_write_blocks_every_save(bool applyFails)
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string path = dir.File("recibido.unicomp");
+        await doc.SaveAsync(path, doc.Editor.Views, NoThumbnail);
+        var received = Create(dir);
+        received.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        await Assert.ThrowsAsync<IOException>(() => doc.MergeWriteAsync(doc.Generation, () => true, () =>
+        {
+            using var stream = File.Create(path);
+            received.Editor.Save(stream, null);
+            if (!applyFails) throw new IOException("Fallo después de tocar el árbol");
+        }, () => throw new IOException("Fallo al aplicar")));
+        doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
+        Assert.Equal(SaveOutcome.Blocked, await doc.SaveAsync(path, doc.Editor.Views, NoThumbnail));
+        Assert.Equal(SaveOutcome.Blocked, await doc.SaveAsync(dir.File("otro.unicomp"), doc.Editor.Views, NoThumbnail));
+        Assert.False(await doc.WriteAutosaveAsync());
+        bool codeWritten = false;
+        await Assert.ThrowsAsync<IOException>(() => doc.SaveCodeAsync(() => { codeWritten = true; return Task.CompletedTask; }));
+        Assert.False(codeWritten);
+        Assert.True(await doc.OpenAsync(path));
+        Assert.Equal(received.Editor.Views.Circuit.Components[0].Uid, doc.Editor.Views.Circuit.Components[0].Uid);
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(path, doc.Editor.Views, NoThumbnail));
+    }
+
+    [Fact]
+    public async Task Correction6_write_and_preparation_release_the_UI()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        var before = SynchronizationContext.Current;
+        var ui = new UiQueue();
+        SynchronizationContext.SetSynchronizationContext(ui);
+        try
+        {
+            bool responsive = false;
+            using var pulse = new ManualResetEventSlim();
+            var task = doc.MergeWriteAsync(doc.Generation, () => true, () =>
+            {
+                ui.Post(_ => { responsive = true; pulse.Set(); }, null);
+                Assert.NotSame(ui, SynchronizationContext.Current);
+                Assert.True(pulse.Wait(TimeSpan.FromSeconds(5)));
+            }, () => Assert.Same(ui, SynchronizationContext.Current));
+            ui.RunUntil(task);
+            Assert.True(await task);
+            Assert.True(responsive);
+        }
+        finally { SynchronizationContext.SetSynchronizationContext(before); }
+    }
+
+    [Fact]
+    public async Task Correction6_pending_review_and_failed_reload_never_unlock_saving()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string folder = dir.File("pendiente.unicompdir");
+        await doc.SaveAsync(folder, doc.Editor.Views, NoThumbnail);
+        using (var zip = UnicompFolder.OpenAsZip(folder))
+            ProjectHistory.Create(folder, zip.ToArray(), "Antes de unir", "", TeamIdentity.From("Ana", null, null)!, DateTimeOffset.Now);
+        Assert.True(await doc.MergePrepareAsync(doc.Generation, () => true, () =>
+        {
+            Assert.True(doc.DiskStale);
+            File.WriteAllText(System.IO.Path.Combine(folder, "circuito.json"), "No es JSON");
+        }, () => { }));
+        Assert.True(doc.DiskStale);
+        Assert.True(await doc.MergeReadAsync(doc.Generation, () => true, () => { }, () => { }));
+        await Assert.ThrowsAsync<InvalidDataException>(() => doc.OpenAsync(folder, acceptDisk: true));
+        Assert.True(doc.DiskStale);
+        Assert.Equal(SaveOutcome.Blocked, await doc.SaveAsync(folder, doc.Editor.Views, NoThumbnail));
+        Assert.True(await doc.RestoreBeforeMergeAsync());
+        Assert.False(doc.DiskStale);
+        Assert.Empty(UnicompFolder.Load(folder).Circuit.Components);
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(folder, doc.Editor.Views, NoThumbnail));
+    }
+
+    [Fact]
+    public async Task Correction6_save_queued_before_a_failing_write_is_also_blocked()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string path = dir.File("montaje.unicomp");
+        await doc.SaveAsync(path, doc.Editor.Views, NoThumbnail);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = doc.SaveCodeAsync(() => release.Task);
+        var merge = doc.MergeWriteAsync(doc.Generation, () => true, () => throw new IOException("fallo"), () => { });
+        var save = doc.SaveAsync(path, doc.Editor.Views, NoThumbnail);
+        release.SetResult();
+        await first;
+        await Assert.ThrowsAsync<IOException>(() => merge);
+        Assert.Equal(SaveOutcome.Blocked, await save);
+        Assert.True(doc.DiskStale);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task Correction3_merge_waits_for_code_and_rejects_newer_document(bool replace)
     {
         using var dir = new TempDirectory();
@@ -74,7 +171,7 @@ public sealed class DocumentSessionTests
     }
 
     [Fact]
-    public async Task Correction4_real_accept_applies_before_a_queued_edit_and_save()
+    public async Task Correction6_real_accept_with_concurrent_edit_requires_reload()
     {
         using var dir = new TempDirectory();
         var doc = Create(dir);
@@ -111,30 +208,36 @@ public sealed class DocumentSessionTests
         try
         {
             Task<SaveOutcome>? saving = null;
+            using var edited = new ManualResetEventSlim();
             bool applied = false;
             var merge = doc.MergeWriteAsync(doc.Generation, () => true, () =>
             {
-                Assert.Same(ui, SynchronizationContext.Current);
+                Assert.NotSame(ui, SynchronizationContext.Current);
                 ui.Post(_ =>
                 {
-                    Assert.True(applied);
+                    Assert.True(doc.DiskStale);
                     doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
                     saving = doc.SaveAsync(folder, doc.Editor.Views, NoThumbnail);
+                    edited.Set();
                 }, null);
+                Assert.True(edited.Wait(TimeSpan.FromSeconds(10)));
                 merger.Accept(proposal);
-            }, () =>
-            {
-                doc.Editor.Views.RestoreAll("unir", proposal.Snapshot!.Assembly);
-                doc.Editor.Code.Import(proposal.Snapshot.Code);
-                applied = true;
-            });
+            }, () => applied = true);
             ui.RunUntil(merge);
-            Assert.True(await merge);
-            ui.RunWhile(() => saving is null);
+            Assert.False(await merge);
+            Assert.False(applied);
             Assert.NotNull(saving);
+            Assert.Equal(SaveOutcome.Blocked, await saving);
+            Assert.True(doc.DiskStale);
+            var reload = doc.OpenAsync(folder, acceptDisk: true);
+            ui.RunUntil(reload);
+            Assert.True(await reload);
+            Assert.False(doc.DiskStale);
+            Assert.Single(doc.Editor.Views.Circuit.Components);
+            doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
+            saving = doc.SaveAsync(folder, doc.Editor.Views, NoThumbnail);
             ui.RunUntil(saving);
             Assert.Equal(SaveOutcome.Saved, await saving);
-            Assert.Equal(2, doc.Editor.Views.Circuit.Components.Count);
             Assert.Equal(2, UnicompFolder.Load(folder).Circuit.Components.Count);
             Assert.False(merger.HasPending);
             Assert.Empty(git.Run("diff", "--name-only", "--diff-filter=U").Text);
@@ -148,7 +251,7 @@ public sealed class DocumentSessionTests
     }
 
     [Fact]
-    public async Task Correction5_real_pull_applies_before_edit_save_and_review()
+    public async Task Correction6_real_pull_with_concurrent_edit_cannot_save_stale_memory()
     {
         using var dir = new TempDirectory();
         var doc = Create(dir);
@@ -183,35 +286,38 @@ public sealed class DocumentSessionTests
         try
         {
             Task<SaveOutcome>? saving = null;
-            bool applied = false, editedBeforeApply = false;
+            using var edited = new ManualResetEventSlim();
+            bool applied = false;
             var pull = doc.MergeWriteAsync(doc.Generation, () => true, () =>
             {
                 ui.Post(_ =>
                 {
-                    editedBeforeApply = !applied;
+                    Assert.True(doc.DiskStale);
                     doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
                     saving = doc.SaveAsync(folder, doc.Editor.Views, NoThumbnail);
+                    edited.Set();
                 }, null);
+                Assert.True(edited.Wait(TimeSpan.FromSeconds(10)));
                 proposal = merger.Pull();
-            }, () =>
-            {
-                doc.Editor.Views.RestoreAll("traer", proposal!.Snapshot!.Assembly);
-                doc.Editor.Code.Import(proposal.Snapshot.Code);
-                applied = true;
-            });
+            }, () => applied = true);
             ui.RunUntil(pull);
-            ui.RunWhile(() => saving is null);
+            Assert.False(await pull);
+            Assert.False(applied);
             Assert.NotNull(saving);
+            Assert.Equal(SaveOutcome.Blocked, await saving);
+            var reload = doc.OpenAsync(folder, acceptDisk: true);
+            ui.RunUntil(reload);
+            Assert.True(await reload);
+            Assert.Single(doc.Editor.Views.Circuit.Components);
+            doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
+            saving = doc.SaveAsync(folder, doc.Editor.Views, NoThumbnail);
             ui.RunUntil(saving);
             Assert.Equal(SaveOutcome.Saved, await saving);
-            // Volver a revisar y aceptar no debe interpretar el componente recibido como un borrado local.
             var review = merger.Resume();
             Assert.True(review.CanAccept);
             merger.Accept(review);
             Assert.Equal(2, UnicompFolder.Load(folder).Circuit.Components.Count);
             Assert.Equal(2, doc.Editor.Views.Circuit.Components.Count);
-            Assert.True(await pull);
-            Assert.False(editedBeforeApply);
         }
         finally
         {
@@ -221,29 +327,33 @@ public sealed class DocumentSessionTests
     }
 
     [Fact]
-    public async Task Correction3_save_after_merge_serializes_the_applied_proposal()
+    public async Task Correction6_save_waits_for_successful_disk_reload()
     {
         using var dir = new TempDirectory();
         var doc = Create(dir);
         string path = dir.File("montaje.unicomp");
         await doc.SaveAsync(path, doc.Editor.Views, NoThumbnail);
+        var received = Create(dir);
+        received.Editor.Views.AddComponent("r330", new Point2(10, 10));
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
         var merge = doc.MergeWriteAsync(doc.Generation, () => true, () =>
         {
             entered.SetResult();
             if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
-        }, () => doc.Editor.Views.AddComponent("r330", new Point2(10, 10)));
-        Task<SaveOutcome> saving;
+            using var stream = File.Create(path);
+            received.Editor.Save(stream, null);
+        }, () => { });
         try
         {
             await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            saving = doc.SaveAsync(path, doc.Editor.Views, NoThumbnail);
-            Assert.False(saving.IsCompleted);
+            Assert.Equal(SaveOutcome.Blocked, await doc.SaveAsync(path, doc.Editor.Views, NoThumbnail));
         }
         finally { release.Set(); }
         Assert.True(await merge);
-        Assert.Equal(SaveOutcome.Saved, await saving);
+        Assert.False(doc.DiskStale);
+        Assert.Single(doc.Editor.Views.Circuit.Components);
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(path, doc.Editor.Views, NoThumbnail));
         using var saved = File.OpenRead(path);
         Assert.Single(UnicompFile.Load(saved).Circuit.Components);
     }
@@ -812,7 +922,7 @@ public sealed class DocumentSessionTests
     }
 
     // La cola de la interfaz: lo que se publica espera a que la prueba lo corra.
-    private sealed class UiQueue : SynchronizationContext
+    internal sealed class UiQueue : SynchronizationContext
     {
         private readonly System.Collections.Concurrent.BlockingCollection<(SendOrPostCallback Run, object? State)> _posts = [];
 

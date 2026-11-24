@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Unicomp.Core.Serialization;
 
 namespace Unicomp.Core.Collab;
@@ -141,6 +142,7 @@ public static class ProjectHistory
 /// <summary>Un montaje y sus archivos de código, tal como los compara <see cref="ProjectDiff"/>.</summary>
 public sealed record ProjectSnapshot(Assembly Assembly, IReadOnlyDictionary<string, byte[]> Code)
 {
+    internal JsonObject? ReferenceDocument { get; init; }
     /// <summary>Desde un .unicomp (una versión del historial).</summary>
     public static ProjectSnapshot FromZip(byte[] zip)
     {
@@ -148,6 +150,12 @@ public sealed record ProjectSnapshot(Assembly Assembly, IReadOnlyDictionary<stri
         using var stream = new MemoryStream(zip);
         var assembly = UnicompFile.Load(stream);
         stream.Position = 0;
-        return new ProjectSnapshot(assembly, UnicompFile.ReadEntries(stream, Unicomp.Core.Code.CodeWorkspace.Folder));
+        var code = UnicompFile.ReadEntries(stream, Unicomp.Core.Code.CodeWorkspace.Folder);
+        stream.Position = 0;
+        var root = (JsonObject)JsonNode.Parse(UnicompFile.ReadAll(stream).Single(e => e.Key == "montaje.json").Value)!;
+        bool identified = root["version"]?.GetValue<int>() == FormatVersion.Current
+            && root["circuit"]?["components"] is JsonArray components
+            && components.All(c => c?["uid"] is JsonValue);
+        return new ProjectSnapshot(assembly, code) { ReferenceDocument = identified ? root : null };
     }
 }

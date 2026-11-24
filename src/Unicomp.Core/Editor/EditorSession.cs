@@ -1285,38 +1285,43 @@ public sealed partial class EditorSession
     }
 
     /// <summary>Abre un montaje; si guarda una guía que existe, la reabre en su paso. La caché del CAD que traiga se usa para no regenerar.</summary>
-    public void Load(Stream stream)
+    public void Load(Stream stream) => PrepareLoad(stream)();
+
+    /// <summary>Lee y prepara una carga en otro hilo; la acción devuelta aplica al editor desde la interfaz.</summary>
+    public Action PrepareLoad(Stream stream)
     {
         var assembly = UnicompFile.Load(stream);
+        Dictionary<string, byte[]>? cache = null;
+        IReadOnlyDictionary<string, byte[]> code = new Dictionary<string, byte[]>();
         if (stream.CanSeek)
         {
             stream.Position = 0;
-            Part.ImportCache(UnicompFile.ReadEntries(stream, Cad.PartCache.Folder));
+            cache = UnicompFile.ReadEntries(stream, Cad.PartCache.Folder);
             stream.Position = 0;
-            Code.Import(UnicompFile.ReadEntries(stream, Unicomp.Core.Code.CodeWorkspace.Folder));
-        }
-        else
-        {
-            Code.Clear();
+            code = UnicompFile.ReadEntries(stream, Unicomp.Core.Code.CodeWorkspace.Folder);
         }
         var dropped = AssemblyJson.DropUnknown(assembly, _catalog);
-        Reset(new CircuitViews(_catalog, assembly));
-        var a = Views.Assembly;
-        // Una guía ilegible o no válida no impide abrir el montaje: se ignora con aviso.
-        if (a.GuidePath is { } path && File.Exists(path))
+        Guide? guide = null;
+        string? notice = null;
+        if (assembly.GuidePath is { } path && File.Exists(path))
         {
-            try
-            {
-                var guide = GuideJson.ReadFile(path);
-                OpenGuide(guide, path);
-                GuideStep = Math.Clamp(a.GuideStep, 0, Math.Max(0, Guide!.Steps.Count - 1));
-            }
+            try { guide = GuideJson.ReadFile(path); }
             catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException or FormatException or IOException)
-            {
-                Notice = $"La guía «{Path.GetFileName(path)}» no se pudo leer ({ex.Message}): el montaje abre sin guía.";
-            }
+            { notice = $"La guía «{Path.GetFileName(path)}» no se pudo leer ({ex.Message}): el montaje abre sin guía."; }
         }
-        if (dropped.Count > 0) Notice = DroppedNotice(dropped);
+        return () =>
+        {
+            if (cache is not null) Part.ImportCache(cache);
+            Code.Import(code);
+            Reset(new CircuitViews(_catalog, assembly));
+            if (guide is not null)
+            {
+                OpenGuide(guide, assembly.GuidePath);
+                GuideStep = Math.Clamp(assembly.GuideStep, 0, Math.Max(0, Guide!.Steps.Count - 1));
+            }
+            if (notice is not null) Notice = notice;
+            if (dropped.Count > 0) Notice = DroppedNotice(dropped);
+        };
     }
 
     /// <summary>Montaje nuevo y vacío sobre esa protoboard, sin guía; la historia empieza de cero.</summary>

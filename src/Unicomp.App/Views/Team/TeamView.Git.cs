@@ -14,6 +14,7 @@ internal sealed partial class TeamView
     private void ShowGit(string folder)
     {
         TeamTasks.Children.Add(TeamText("Git y unión"));
+        if (DocumentDiskStale?.Invoke() == true) TeamTasks.Children.Add(TeamText(Services.Documents.DocumentSession.DiskStaleMessage));
         var remote = TeamInput("Repositorio de GitHub existente (URL)");
         var note = TeamInput("Nota del envío", "Cambios del proyecto");
         var branch = TeamInput("Rama por persona o parte");
@@ -31,10 +32,25 @@ internal sealed partial class TeamView
             UiTask.Run(GitActionAsync(folder, (git, _) => { git.CreateBranch(name); return null; }));
         }));
         TeamTasks.Children.Add(Button("Revisar unión pendiente", () => UiTask.Run(GitActionAsync(folder, static (_, merge) => merge.Resume(), checkSaved: false))));
-        var versions = ProjectHistory.List(folder);
+        TeamTasks.Children.Add(Button("Recargar desde disco", () => UiTask.Run(ReloadDiskAsync(folder))));
+        TeamTasks.Children.Add(Button("Volver a Antes de unir", () => UiTask.Run(ReloadDiskAsync(folder, restore: true))));
+        IReadOnlyList<ProjectVersion> versions = [];
         var original = new ComboBox { Header = "Versión base común (unión local)", SelectedIndex = 0 };
-        var other = new ComboBox { Header = "Versión de la otra rama", SelectedIndex = versions.Count - 1 };
-        foreach (var version in versions) { original.Items.Add($"v{version.Number}: {version.Name}"); other.Items.Add($"v{version.Number}: {version.Name}"); }
+        var other = new ComboBox { Header = "Versión de la otra rama", SelectedIndex = -1 };
+        UiTask.Run(LoadVersionsAsync());
+        async Task LoadVersionsAsync()
+        {
+            try
+            {
+                versions = await Task.Run(() => ProjectHistory.List(folder));
+                if (_closed || Folder != folder) return;
+                foreach (var version in versions) { original.Items.Add($"v{version.Number}: {version.Name}"); other.Items.Add($"v{version.Number}: {version.Name}"); }
+                original.SelectedIndex = versions.Count > 0 ? 0 : -1;
+                other.SelectedIndex = versions.Count - 1;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            { _services!.Shell.Notify(NotificationSeverity.Error, "No se leyó el historial", e.Message); }
+        }
         TeamTasks.Children.Add(original); TeamTasks.Children.Add(other);
         TeamTasks.Children.Add(Button("Unir con lo de ahora", () =>
         {
@@ -68,8 +84,10 @@ internal sealed partial class TeamView
 
     public void CheckGitConflicts()
     {
-        if (Folder is not { } folder || !Directory.Exists(Path.Combine(folder, ".git")) && !File.Exists(Path.Combine(folder, ".git"))) return;
-        UiTask.Run(GitActionAsync(folder, static (git, merge) => git.NeedsProjectReview() ? merge.Resume() : null, checkSaved: false));
+        if (Folder is not { } folder) return;
+        UiTask.Run(GitActionAsync(folder, static (git, merge) =>
+            (Directory.Exists(Path.Combine(git.Folder, ".git")) || File.Exists(Path.Combine(git.Folder, ".git"))) && git.NeedsProjectReview()
+                ? merge.Resume() : null, checkSaved: false));
     }
 
     private Task<bool> GitActionAsync(string folder, Func<ProjectGit, GitMerge, ProjectMerge?> action, bool checkSaved = true)
@@ -80,12 +98,12 @@ internal sealed partial class TeamView
             if (_closed || !SameDocument(generation, "No se ejecutó Git") || Folder != folder || !Writable()) return false;
             try
             {
-                if (FlushCodeAsync is not null) await FlushCodeAsync();
+                if (DocumentDiskStale?.Invoke() == true && checkSaved) throw new IOException(Services.Documents.DocumentSession.DiskStaleMessage);
+                if (DocumentDiskStale?.Invoke() != true && FlushCodeAsync is not null) await FlushCodeAsync();
                 if (_closed || !SameDocument(generation, "No se ejecutó Git") || Folder != folder) return false;
-                if (!checkSaved && DocumentHasChanges?.Invoke() == true) throw new IOException("Guarda los cambios del documento antes de revisar la unión.");
-                if (MergeWriteAsync is null) throw new InvalidOperationException("No está disponible la cola del documento.");
-                var write = _services!.Session.PrepareSave(null);
-                var views = _services.Session.Views;
+                if (DocumentDiskStale?.Invoke() != true && DocumentHasChanges?.Invoke() == true) throw new IOException("Guarda los cambios del documento antes de ejecutar Git.");
+                if (MergePrepareAsync is null || MergeWriteAsync is null) throw new InvalidOperationException("No está disponible la cola del documento.");
+                var views = _services!.Session.Views;
                 var version = (views.ElectricalVersion, views.VisualVersion, _services.Session.Code.Version);
                 bool Current() => !_closed && Folder == folder && (DocumentGeneration?.Invoke() ?? 0) == generation
                     && ReferenceEquals(views, _services.Session.Views) && version == (views.ElectricalVersion, views.VisualVersion, _services.Session.Code.Version);
@@ -94,30 +112,25 @@ internal sealed partial class TeamView
                 GitMerge? merge = null;
                 ProjectMerge? proposal = null;
                 ProjectSnapshot? before = null;
-                if (!await MergeWriteAsync(generation, Current, () =>
+                if (!await MergePrepareAsync(generation, Current, () =>
                 {
-                    using var memory = new MemoryStream(); write(memory);
-                    before = ProjectSnapshot.FromZip(memory.ToArray());
-                    if (checkSaved)
-                    {
-                        using var disk = UnicompFolder.OpenAsZip(git.Folder);
-                        if (ProjectDiff.Compare(ProjectSnapshot.FromZip(disk.ToArray()), before).Count > 0)
-                            throw new IOException("Guarda el proyecto antes de ejecutar Git.");
-                    }
+                    using var disk = UnicompFolder.OpenAsZip(git.Folder, acceptDisk: !checkSaved);
+                    before = ProjectSnapshot.FromZip(disk.ToArray());
                     merge = new GitMerge(git, catalog, MergeLibrary());
                     proposal = action(git, merge);
-                }, () =>
+                }, () => { }))
+                    throw new IOException(Services.Documents.DocumentSession.DiskStaleMessage);
+                if (proposal is null)
                 {
-                    // Pull ya modificó el disco: el documento debe incorporar lo recibido antes del siguiente guardado.
-                    if (proposal?.Snapshot is not null) ApplyProposal(proposal);
-                    version = (views.ElectricalVersion, views.VisualVersion, _services.Session.Code.Version);
-                }))
-                    throw new IOException("El documento cambió durante la preparación. Guarda los cambios y vuelve a revisar el proyecto actualizado.");
+                    if (ReloadDocumentAsync is null || !await ReloadDocumentAsync(folder))
+                        throw new IOException(Services.Documents.DocumentSession.DiskStaleMessage);
+                    CodeReplaced?.Invoke();
+                }
                 if (proposal is not null && await MergeDialogAsync(proposal, before))
                 {
                     if (!Writable()) return false;
-                    if (!await MergeWriteAsync(generation, Current, () => merge!.Accept(proposal), () => ApplyProposal(proposal)))
-                        throw new IOException("El documento cambió antes de aceptar. Guarda los cambios y vuelve a revisar la unión para elegir sobre el proyecto actualizado.");
+                    if (!await MergeWriteAsync(generation, Current, () => merge!.Accept(proposal), () => CodeReplaced?.Invoke()))
+                        throw new IOException(Services.Documents.DocumentSession.DiskStaleMessage);
                 }
                 _services!.Shell.Refresh("Git terminó; los conflictos pendientes se conservan para revisarlos.");
                 Refresh(force: true);
@@ -125,10 +138,30 @@ internal sealed partial class TeamView
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException or KeyNotFoundException)
             {
-                _services!.Shell.Notify(NotificationSeverity.Error, "No se completó Git", e.Message);
+                _services!.Shell.Notify(NotificationSeverity.Error, "No se completó Git", e.Message
+                    + (DocumentDiskStale?.Invoke() == true ? "\n" + Services.Documents.DocumentSession.DiskStaleMessage : ""));
                 return false;
             }
         }, "git|" + folder);
+    }
+
+    private async Task ReloadDiskAsync(string folder, bool restore = false)
+    {
+        try
+        {
+            if (Folder != folder || restore && !Writable()) return;
+            if (restore)
+            {
+                if (RestoreBeforeMergeAsync is null || !await RestoreBeforeMergeAsync()) return;
+            }
+            else if (ReloadDocumentAsync is null || !await ReloadDocumentAsync(folder)) return;
+            CodeReplaced?.Invoke();
+            _services!.Shell.Refresh("Proyecto recargado desde disco.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            _services!.Shell.Notify(NotificationSeverity.Error, "No se pudo recargar", e.Message);
+        }
     }
 
     private Task<bool> LocalMergeAsync(string folder, int original, int other)
@@ -141,22 +174,28 @@ internal sealed partial class TeamView
             {
                 if (FlushCodeAsync is not null) await FlushCodeAsync();
                 if (_closed || !SameDocument(generation, "No se unió") || Folder != folder) return false;
-                var write = _services!.Session.PrepareSave(null);
-                var views = _services.Session.Views;
+                var views = _services!.Session.Views;
+                // El texto del historial de deshacer ya es inmutable; reconstruir y validar pertenece al trabajador.
+                string? json = views.CachedSnapshot;
+                var code = new Dictionary<string, byte[]>(_services.Session.Code.Entries, StringComparer.Ordinal);
+                var meshes = views.Assembly.Mechanics.Meshes.ToArray();
+                var files = views.Assembly.Mechanics.Files.ToArray();
                 var version = (views.ElectricalVersion, views.VisualVersion, _services.Session.Code.Version);
                 bool Current() => !_closed && Folder == folder && (DocumentGeneration?.Invoke() ?? 0) == generation
                     && ReferenceEquals(views, _services.Session.Views) && version == (views.ElectricalVersion, views.VisualVersion, _services.Session.Code.Version);
                 var catalog = views.Catalog;
                 var mine = await Task.Run(() =>
                 {
-                    using var memory = new MemoryStream();
-                    write(memory);
-                    return ProjectSnapshot.FromZip(memory.ToArray());
+                    using var disk = json is null ? UnicompFolder.OpenAsZip(folder) : null;
+                    var assembly = json is null ? UnicompFile.Load(disk!) : AssemblyJson.Read(json);
+                    foreach (var (name, mesh) in meshes) assembly.Mechanics.Meshes[name] = mesh;
+                    foreach (var (name, bytes) in files) assembly.Mechanics.Files[name] = bytes;
+                    return new ProjectSnapshot(assembly, code);
                 });
                 var proposal = await Task.Run(() => new ProjectMerge(ProjectSnapshot.FromZip(ProjectHistory.Read(folder, original)), mine,
                     ProjectSnapshot.FromZip(ProjectHistory.Read(folder, other)), catalog, MergeLibrary()));
                 if (!Current()) throw new IOException("El documento cambió. Vuelve a iniciar la unión para revisar los cambios actuales.");
-                if (!await MergeDialogAsync(proposal) || !Writable()) return false;
+                if (!await MergeDialogAsync(proposal, mine) || !Writable()) return false;
                 if (MergeWriteAsync is null) throw new InvalidOperationException("No está disponible la cola del documento.");
                 var who = Me!;
                 if (!await MergeWriteAsync(generation, Current, () =>
@@ -165,7 +204,7 @@ internal sealed partial class TeamView
                     UnicompFile.Save(backup, mine.Assembly, null, mine.Code);
                     ProjectHistory.Create(folder, backup.ToArray(), "Antes de unir", "", who, DateTimeOffset.Now, ProjectHistory.BeforeRestore);
                     UnicompFolder.Save(folder, proposal.Snapshot!.Assembly, null, proposal.Snapshot.Code);
-                }, () => ApplyProposal(proposal)))
+                }, () => CodeReplaced?.Invoke()))
                     throw new IOException("El documento cambió antes de aceptar. Vuelve a iniciar la unión para revisar los cambios actuales.");
                 _services.Shell.Refresh("Unión guardada; la versión anterior está en Historial.");
                 return true;
@@ -178,22 +217,10 @@ internal sealed partial class TeamView
         }, "unir|" + folder);
     }
 
-    private void ApplyProposal(ProjectMerge proposal)
-    {
-        _services!.Session.Views.RestoreAll("unir versiones", proposal.Snapshot!.Assembly);
-        _services.Session.Code.Import(proposal.Snapshot.Code);
-        CodeReplaced?.Invoke();
-    }
-
     private async Task<bool> MergeDialogAsync(ProjectMerge proposal, ProjectSnapshot? before = null)
     {
         int generation = DocumentGeneration?.Invoke() ?? 0;
-        var write = _services!.Session.PrepareSave(null);
-        var now = before ?? await Task.Run(() =>
-        {
-            using var memory = new MemoryStream(); write(memory);
-            return ProjectSnapshot.FromZip(memory.ToArray());
-        });
+        var now = before ?? throw new InvalidOperationException("Falta la instantánea anterior a la unión.");
         if (_closed || !SameDocument(generation, "No se abrió la unión")) return false;
         var rows = new StackPanel { Spacing = 8 };
         var content = new ScrollViewer { Content = rows, MaxHeight = 580 };

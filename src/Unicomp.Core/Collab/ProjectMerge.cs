@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Unicomp.Core.Cad;
@@ -30,6 +31,7 @@ public sealed partial class ProjectMerge
     private readonly HashSet<string> _assetConflicts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, MergeChoice> _domainChoices = new(StringComparer.Ordinal);
     private readonly HashSet<string> _known;
+    private readonly IReadOnlySet<string> _gitConflicts;
     public MergeResult Document { get; }
     public ProjectSnapshot? Snapshot { get; private set; }
     public IReadOnlyList<MergeProblem> Problems { get; private set; } = [];
@@ -39,11 +41,12 @@ public sealed partial class ProjectMerge
     public bool CanAccept => Document.CanAccept && ExtraDocuments.Values.All(d => d.CanAccept) && _codeConflicts.Count == 0 && _assetConflicts.Count == 0 && Problems.Count == 0 && Snapshot is not null;
 
     public ProjectMerge(ProjectSnapshot original, ProjectSnapshot mine, ProjectSnapshot theirs, ComponentCatalog catalog, CommercialLibrary? commercials = null,
-        ProjectSnapshot? working = null)
+        ProjectSnapshot? working = null, IReadOnlySet<string>? gitConflicts = null)
     {
         ArgumentNullException.ThrowIfNull(original); ArgumentNullException.ThrowIfNull(mine); ArgumentNullException.ThrowIfNull(theirs); ArgumentNullException.ThrowIfNull(catalog);
         (_base, _mine, _theirs, _catalog, _commercials) = (original, mine, theirs, catalog, commercials);
         _working = working;
+        _gitConflicts = gitConflicts ?? new HashSet<string>(StringComparer.Ordinal);
         // El árbol puede contener ediciones posteriores; no convierte sus errores en errores conocidos de los padres.
         _known = new[] { original, mine, theirs }.SelectMany(s => Check(s, catalog, commercials)).Where(p => p.Domain != "entorno").Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
         var bDocument = Normalize(original); var mDocument = Normalize(mine); var tDocument = Normalize(theirs);
@@ -82,7 +85,7 @@ public sealed partial class ProjectMerge
             // Conserva ediciones y borrados; los marcadores provisionales de Git no sustituyen una unión semántica limpia.
             foreach (string file in _code.Keys.Except(working.Code.Keys).ToArray()) _code.Remove(file);
             foreach (var (file, bytes) in working.Code)
-                if (!HasCodeMarkers(bytes) || !_code.ContainsKey(file)) _code[file] = bytes;
+                if (!HasCodeMarkers(file, bytes) || !_code.ContainsKey(file)) _code[file] = bytes;
             _files.Clear();
             foreach (var (file, bytes) in Assets(working)) _files[file] = bytes;
             _meshFiles.UnionWith(working.Assembly.Mechanics.Meshes.Keys);
@@ -96,7 +99,7 @@ public sealed partial class ProjectMerge
         if (!_codeConflicts.Remove(file)) throw new KeyNotFoundException("No hay conflicto en ese archivo.");
         var source = choice == MergeChoice.Mine ? _mine : _theirs;
         if (choice == MergeChoice.Mine && _working is { } working
-            && (!working.Code.TryGetValue(file, out var current) || !HasCodeMarkers(current))) source = working;
+            && (!working.Code.TryGetValue(file, out var current) || !HasCodeMarkers(file, current))) source = working;
         if (source.Code.TryGetValue(file, out var bytes)) _code[file] = bytes; else _code.Remove(file);
         Recheck();
     }
@@ -140,7 +143,7 @@ public sealed partial class ProjectMerge
                 else json[domain] = side[domain]?.DeepClone();
             }
             foreach (var (file, bytes) in code)
-                if (HasCodeMarkers(bytes)) _codeConflicts.Add(file);
+                if (HasCodeMarkers(file, bytes)) _codeConflicts.Add(file);
             var assembly = AssemblyJson.Read(json.ToJsonString());
             foreach (var (file, bytes) in _files)
                 if (_meshFiles.Contains(file)) assembly.Mechanics.Meshes[file] = PartMesh.FromStl(bytes);
@@ -160,21 +163,37 @@ public sealed partial class ProjectMerge
         }
     }
 
-    private static bool HasCodeMarkers(byte[] bytes)
+    private bool HasCodeMarkers(string file, byte[] bytes)
     {
-        string text = Encoding.UTF8.GetString(bytes);
-        return text.Contains("<<<<<<<", StringComparison.Ordinal) || text.Contains("=======", StringComparison.Ordinal)
-            || text.Contains(">>>>>>>", StringComparison.Ordinal);
+        if (!_gitConflicts.Contains(file)) return false;
+        int state = 0;
+        using var reader = new StringReader(Encoding.UTF8.GetString(bytes));
+        while (reader.ReadLine() is { } line)
+        {
+            if (line.StartsWith("<<<<<<< ", StringComparison.Ordinal)) state = 1;
+            else if (state == 1 && line == "=======") state = 2;
+            else if (state == 2 && line.StartsWith(">>>>>>> ", StringComparison.Ordinal)) return true;
+        }
+        return false;
     }
 
     private static JsonObject Normalize(ProjectSnapshot snapshot, params ProjectSnapshot[] parents)
     {
-        var root = (JsonObject)JsonNode.Parse(AssemblyJson.Write(snapshot.Assembly))!;
-        var names = snapshot.Assembly.Circuit.Components.ToDictionary(c => c.Reference, c => c.Uid, StringComparer.Ordinal);
-        // Git une archivos por separado: una referencia nueva puede conservar el nombre anterior de un Uid renombrado.
-        foreach (var aliases in parents.SelectMany(p => p.Assembly.Circuit.Components).GroupBy(c => c.Reference, StringComparer.Ordinal))
-            if (aliases.Select(c => c.Uid).Distinct(StringComparer.Ordinal).Count() == 1) names.TryAdd(aliases.Key, aliases.First().Uid);
-        Translate(root, names, "");
+        snapshot.Assembly.Circuit.EnsureUids();
+        var root = snapshot.ReferenceDocument is { } saved ? (JsonObject)saved.DeepClone()
+            : parents.Length == 0 ? (JsonObject)JsonNode.Parse(AssemblyJson.Write(snapshot.Assembly))!
+            : (JsonObject)JsonSerializer.SerializeToNode(snapshot.Assembly, AssemblyJsonContext.Default.Assembly)!;
+        var names = snapshot.Assembly.Circuit.Components.Concat(parents.SelectMany(p => p.Assembly.Circuit.Components))
+            .GroupBy(c => c.Reference, StringComparer.Ordinal).Where(g => g.Select(c => c.Uid).Distinct(StringComparer.Ordinal).Count() == 1)
+            .ToDictionary(g => g.Key, g => g.First().Uid, StringComparer.Ordinal);
+        foreach (var (owner, key) in ComponentReferences.Slots(root).ToArray())
+        {
+            if (owner[key + "Uid"] is { } uid) owner[key] = uid.DeepClone();
+            else if (names.TryGetValue(owner[key]!.GetValue<string>(), out string? legacy)) owner[key] = legacy;
+            else if (parents.Length > 0 && parents.SelectMany(p => p.Assembly.Circuit.Components).Any(c => c.Reference == owner[key]!.GetValue<string>()))
+                throw new IOException("La referencia antigua «" + owner[key] + "» es ambigua. Recupera una versión anterior y guárdala con las identidades Uid antes de unir.");
+            owner.Remove(key + "Uid");
+        }
         var components = (JsonArray)root["circuit"]!["components"]!;
         foreach (var component in components)
         {
@@ -200,21 +219,16 @@ public sealed partial class ProjectMerge
                 if (((JsonObject)component!).Remove("_" + section, out var value) && value is not null)
                     ((JsonArray)root[section]![list]!).Add(value);
         var names = components.ToDictionary(c => c!["uid"]!.GetValue<string>(), c => c!["reference"]!.GetValue<string>(), StringComparer.Ordinal);
-        Translate(root, names, "");
-        return root;
-    }
-
-    private static void Translate(JsonNode node, Dictionary<string, string> names, string path)
-    {
-        if (node is JsonArray array) { foreach (var item in array) if (item is not null) Translate(item, names, path + "[]"); }
-        else if (node is JsonObject obj)
-            foreach (var (key, value) in obj.ToArray())
+        foreach (var (owner, key) in ComponentReferences.Slots(root).ToArray())
+        {
+            string uid = owner[key]!.GetValue<string>();
+            if (names.TryGetValue(uid, out string? name))
             {
-                if ((key == "component" || key == "reference" && path != "/circuit/components[]"
-                    || path.StartsWith("/mechanics/", StringComparison.Ordinal) && key is "device" or "sensor" or "bodyReference")
-                    && value is JsonValue v && v.TryGetValue<string>(out var text) && names.TryGetValue(text, out var uid)) obj[key] = uid;
-                else if (value is JsonObject or JsonArray) Translate(value, names, path + "/" + key);
+                owner[key] = name;
+                owner[key + "Uid"] = uid;
             }
+        }
+        return root;
     }
 
     public static IReadOnlyList<MergeProblem> Check(ProjectSnapshot snapshot, ComponentCatalog catalog, CommercialLibrary? commercials = null)

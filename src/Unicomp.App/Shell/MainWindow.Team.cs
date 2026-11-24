@@ -60,7 +60,12 @@ internal sealed partial class MainWindow
         Team.FlushCodeAsync = Canvas.Code.SaveAllAsync;
         Team.MergeWriteAsync = (generation, current, write, apply) => _document is { } document
             ? document.MergeWriteAsync(generation, current, write, apply) : Task.FromResult(false);
+        Team.MergePrepareAsync = (generation, current, write, apply) => _document is { } document
+            ? document.MergePrepareAsync(generation, current, write, apply) : Task.FromResult(false);
         Team.DocumentHasChanges = () => _document?.HasChanges == true;
+        Team.DocumentDiskStale = () => _document?.DiskStale == true;
+        Team.ReloadDocumentAsync = path => _document?.OpenAsync(path, acceptDisk: true) ?? Task.FromResult(false);
+        Team.RestoreBeforeMergeAsync = () => _document?.RestoreBeforeMergeAsync() ?? Task.FromResult(false);
         Team.DocumentGeneration = () => _document?.Generation ?? 0;
         Team.CodeReplaced = Canvas.Code.Reopen;
         Team.DiffShown += overlay =>

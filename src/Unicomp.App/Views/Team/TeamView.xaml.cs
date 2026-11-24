@@ -58,7 +58,11 @@ internal sealed partial class TeamView : UserControl, IEditorView
     /// <summary>Pasa al montaje lo escrito en la pestaña Código (antes de guardar una versión).</summary>
     public Func<Task>? FlushCodeAsync { get; set; }
     public Func<int, Func<bool>, Action, Action, Task<bool>>? MergeWriteAsync { get; set; }
+    public Func<int, Func<bool>, Action, Action, Task<bool>>? MergePrepareAsync { get; set; }
     public Func<bool>? DocumentHasChanges { get; set; }
+    public Func<bool>? DocumentDiskStale { get; set; }
+    public Func<string, Task<bool>>? ReloadDocumentAsync { get; set; }
+    public Func<Task<bool>>? RestoreBeforeMergeAsync { get; set; }
 
     /// <summary>La generación del documento (sube con Nuevo, Abrir, Cerrar y «Guardar como»): lo pedido con otra no se escribe.</summary>
     public Func<int>? DocumentGeneration { get; set; }
