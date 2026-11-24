@@ -62,6 +62,12 @@ public sealed class RpPio : RpPeripheral
         if (mine != 0) Chip.Gpio.Refresh(mine);
     }
 
+    /// <summary>DORMANT: las máquinas se paran con clk_sys y siguen al despertar.</summary>
+    internal void Freeze(bool on)
+    {
+        foreach (var m in _sm) m.Freeze(on);
+    }
+
     /// <summary>Cambiaron los niveles de los GPIO: las máquinas que esperan un pin miran otra vez.</summary>
     public void InputsChanged()
     {
@@ -280,6 +286,7 @@ public sealed class RpPio : RpPeripheral
             _rx.Clear();
             (_x, _y, _isr, _osr, _isrCount, _osrCount, _delay, _exec, _enabled, _waitingFor, _skip) = (0, 0, 0, 0, 0, 32, 0, null, false, 0, null);
             _pushPending = false;
+            _frozen = false;
             (ClkDiv, ExecCtrl, ShiftCtrl, PinCtrl, Pc) = (0x10000, 0x1F000, 0xC0000, 0x14000000, 0);
         }
 
@@ -330,9 +337,28 @@ public sealed class RpPio : RpPeripheral
 
         public void RestartDivider() => Rebase();
 
+        private bool _frozen;
+
+        /// <summary>DORMANT para clk_sys: la máquina queda en su tic y sigue al despertar.</summary>
+        public void Freeze(bool on)
+        {
+            if (on && !_frozen)
+            {
+                Materialize();
+                _tick.Cancel();
+                _frozen = true;
+            }
+            else if (!on && _frozen)
+            {
+                _frozen = false;
+                Rebase();
+                if (_enabled || _exec is not null) Schedule(0);
+            }
+        }
+
         private void Schedule(ulong ticks)
         {
-            if (!_enabled && _exec is null) return;
+            if (_frozen || (!_enabled && _exec is null)) return;
             ulong now = _pio.Chip.NowPs;
             ulong k = Math.Max(_tickIndex + ticks, TickAt(now));
             _tickIndex = k;

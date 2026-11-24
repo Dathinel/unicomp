@@ -48,7 +48,7 @@ public partial class App : Application
         }
 
         Theme.ThemeResources.ApplyCurrent(launch);
-        var window = new MainWindow(Settings, selfTest, measure, Program.Capture);
+        var window = new MainWindow(Settings, selfTest, measure, Program.Capture, Program.Chaos);
         _window = window;
         WindowPlacement.Restore(window, Settings.Current);
         var timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
@@ -89,6 +89,9 @@ public partial class App : Application
         }
     }
 
+    /// <summary>Un error que nadie esperaba (el modo caos lo cuenta como fallo; los esperables solo van a <c>fallos\</c>).</summary>
+    internal static event Action<string>? UnexpectedReported;
+
     /// <summary>Deja un informe en <c>fallos\</c>; la ruta donde quedó, o <c>null</c>.</summary>
     internal static string? WriteError(string text) => Crashes.Write(text);
 
@@ -99,6 +102,7 @@ public partial class App : Application
     private bool ReportUnexpected(string details, bool notify = true)
     {
         string? path = WriteError(details);
+        UnexpectedReported?.Invoke(details);
         if (_window is not { } window)
         {
             return false;

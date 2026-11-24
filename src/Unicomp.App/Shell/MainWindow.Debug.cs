@@ -92,7 +92,7 @@ internal sealed partial class MainWindow
         catch (Exception e) when (e is InvalidOperationException or TimeoutException or IOException or Unicomp.Core.Debug.MiException or System.ComponentModel.Win32Exception)
         {
             _micros.DebugReference = null;
-            Notify(NotificationSeverity.Error, $"No se pudo depurar {reference}", e.Message);
+            Notify(NotificationSeverity.Error, $"No se pudo depurar {reference}", Services.Notifications.ErrorText.Of(e));
             return null;
         }
     }

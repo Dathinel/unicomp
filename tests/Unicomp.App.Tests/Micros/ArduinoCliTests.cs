@@ -389,4 +389,41 @@ public sealed class ArduinoCliTests : IDisposable
         Assert.Equal(1.0, ArduinoCli.Percent("Writing at 0x000f0000... (100 %)"));
         Assert.Null(ArduinoCli.Percent("Connecting...."));
     }
+
+    /// <summary>
+    /// Modo caos: con <c>ARDUINO_BUILD_CACHE_PATH</c> (la caché de la corrida) arduino-cli compila allí, pero Unicomp buscaba la imagen y
+    /// dejaba el cerrojo en <c>%LOCALAPPDATA%</c>: rastro fuera de la carpeta del caos y una imagen que nunca encontraba.
+    /// </summary>
+    [Fact]
+    public void La_cache_y_los_cerrojos_siguen_a_ARDUINO_BUILD_CACHE_PATH()
+    {
+        string cache = Path.Combine(Path.GetTempPath(), "unicomp-caos", "7", "arduino");
+        Func<string, string?> env = name => name == "ARDUINO_BUILD_CACHE_PATH" ? cache : null;
+        Assert.Equal(cache, ArduinoCli.ArduinoCache(env));
+        string build = ArduinoCli.IdeBuildFolder(ArduinoCli.ArduinoCache(env), @"D:\x\sketch");
+        Assert.StartsWith(cache + Path.DirectorySeparatorChar, ArduinoCli.CompileLockFile(build, env), StringComparison.OrdinalIgnoreCase);
+        string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        Assert.Equal(Path.Combine(local, "arduino"), ArduinoCli.ArduinoCache(_ => null));
+        Assert.StartsWith(Path.Combine(local, "Unicomp", "cerrojos"), ArduinoCli.CompileLockFile(build, _ => null), StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Modo caos, semilla 103: al cerrar con una compilación en marcha, arduino-cli quedaba huérfano (no iba a ningún Job Object).
+    /// Lo que lanza ArduinoCli va al suyo, con «matar al cerrar».
+    /// </summary>
+    [Fact]
+    public async Task Lo_que_lanza_arduino_cli_muere_con_Unicomp()
+    {
+        var running = ArduinoCli.RunProcessAsync("cmd.exe", ["/c", "ping -n 4 127.0.0.1 > nul"], null, CancellationToken.None);
+        Unicomp.App.Services.Chaos.ProcessTree.Entry? child = null;
+        for (int i = 0; i < 50 && child is null; i++)
+        {
+            child = Unicomp.App.Services.Chaos.ProcessTree.Descendants(Environment.ProcessId).Find(p => p.Name.Equals("cmd.exe", StringComparison.OrdinalIgnoreCase));
+            if (child is null) await Task.Delay(50);
+        }
+
+        Assert.NotNull(child);
+        using (var process = System.Diagnostics.Process.GetProcessById(child.Value.Id)) Assert.True(ArduinoCli.Job.Contains(process));
+        await running;
+    }
 }

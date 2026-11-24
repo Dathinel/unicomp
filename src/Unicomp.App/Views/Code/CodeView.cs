@@ -316,7 +316,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
                 {
                     state.Files.Clear();
-                    s.Shell.Hint($"No se pudo abrir el programa de {reference}: {e.Message}");
+                    s.Shell.Hint($"No se pudo abrir el programa de {reference}: {Services.Notifications.ErrorText.Of(e)}");
                 }
             }
         }
@@ -457,7 +457,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Meter el sketch en el montaje", () => UiRun(EmbedCurrentAsync(c)), c.Folder is not null && !embedded);
         Item("Guardar el sketch en una carpeta…", () => UiRun(ExtractCurrentAsync(c)), embedded);
-        Item("Abrir la carpeta en el Explorador", () => { if (c.Folder is { } f) _ = Launcher.LaunchFolderPathAsync(f); }, c.Folder is not null);
+        Item("Abrir la carpeta en el Explorador", () => { if (c.Folder is { } f) OpenFolder(f); }, c.Folder is not null);
         var warnings = new MenuFlyoutSubItem { Text = "Avisos del compilador" };
         string[] levels = ["Ninguno", "Por defecto", "Más", "Todos"];
         for (int i = 0; i < levels.Length; i++)
@@ -476,6 +476,18 @@ internal sealed partial class CodeView : UserControl, IEditorView
         Item("Guardar todo", () => UiRun(SaveAllAsync()), c.Files.Any(f => f.Document.Modified));
         Item("Quitar el programa del micro", () => UiRun(RemoveProgramAsync(c)), c.Firmware is not null);
         menu.ShowAt(_projectButton);
+    }
+
+    private void OpenFolder(string folder)
+    {
+        try
+        {
+            Shell.SystemAccess.OpenFolder(folder);
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            _services?.Shell.Hint($"No se pudo abrir el Explorador en «{folder}».");
+        }
     }
 
     private async Task RemoveProgramAsync(MicroState c)

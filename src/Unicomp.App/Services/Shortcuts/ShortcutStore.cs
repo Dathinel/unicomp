@@ -55,7 +55,7 @@ public sealed class ShortcutStore(string path)
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return $"No se pudieron leer los atajos personalizados ({ex.Message}); se usan los de fábrica.";
+            return $"No se pudieron leer los atajos personalizados ({Notifications.ErrorText.Of(ex)}); se usan los de fábrica.";
         }
 
         string? aside = AppDataPaths.SetAside(Path, ".dañado");

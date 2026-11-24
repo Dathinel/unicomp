@@ -49,10 +49,10 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     // --autoprueba, --medir o --capturar: ni recorrido ni pistas ni red (taparían las capturas y romperían la autoprueba).
     private readonly bool _automated;
 
-    public MainWindow(SettingsStore settings, bool selfTest, bool measure, Services.Capture.CaptureOptions? capture = null)
+    public MainWindow(SettingsStore settings, bool selfTest, bool measure, Services.Capture.CaptureOptions? capture = null, Services.Chaos.ChaosOptions? chaos = null)
     {
         _settings = settings;
-        _automated = selfTest || measure || capture is not null;
+        _automated = selfTest || measure || capture is not null || chaos is not null;
         InitializeComponent();
         Program.Metrics.Milestone("ventana_componentes");
         SetUpNotifications();
@@ -115,6 +115,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         LoadCatalog();
         SetUpSelfTest(selfTest, measure);
         SetUpCapture(capture);
+        SetUpChaos(chaos);
         SetView(_settings.Current.DefaultView);
         ShowRecentFiles();
         SetUpAutosave();
@@ -165,15 +166,21 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _liveReadoutTimer.Stop();
         DisposeCameraAudio();
         _sounds.Dispose();
+        ChaosMark("simulación");
         _services?.Session.Live.Dispose();
         // Tras soltar la simulación: los micros salen solos (guardan su NVS y borran su eFuse) antes de que el Job Object los mate.
+        ChaosMark("micros");
         _micros?.Dispose();
         _serialBridge?.Dispose();
+        ChaosMark("lenguaje");
         Canvas.Code.ShutdownLanguage();
         _lockTimer?.Stop();
+        ChaosMark("equipo");
         Team.Closed();
         ReleaseLock();
+        ChaosMark("render");
         Canvas.Assembly.StopRendering();
+        ChaosMark("ventana soltada");
     }
 
     private EditorSession? Session => _services?.Session;
@@ -259,7 +266,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
         {
-            Notify(NotificationSeverity.Error, "No se pudo leer catalogo.json", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo leer catalogo.json", Services.Notifications.ErrorText.Of(ex));
             return;
         }
 

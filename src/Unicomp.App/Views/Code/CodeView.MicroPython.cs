@@ -247,7 +247,7 @@ internal sealed partial class CodeView
         }
         catch (ReplException e)
         {
-            s.Shell.Hint($"No se pudo subir el programa de {c.Reference}: {e.Message}");
+            s.Shell.Hint($"No se pudo subir el programa de {c.Reference}: {Services.Notifications.ErrorText.Of(e)}");
             return false;
         }
 
@@ -281,7 +281,7 @@ internal sealed partial class CodeView
         }
         catch (ReplException e)
         {
-            s.Shell.Hint($"No se pudo ejecutar {file.Name}: {e.Message}");
+            s.Shell.Hint($"No se pudo ejecutar {file.Name}: {Services.Notifications.ErrorText.Of(e)}");
             return false;
         }
         finally
@@ -328,7 +328,7 @@ internal sealed partial class CodeView
             }
             catch (Exception e) when (e is ReplException or IOException or UnauthorizedAccessException)
             {
-                status.Text = $"{what}: {e.Message}";
+                status.Text = $"{what}: {Services.Notifications.ErrorText.Of(e)}";
                 return false;
             }
             catch (OperationCanceledException)
@@ -458,7 +458,7 @@ internal sealed partial class CodeView
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    status.Text = $"No se pudo quitar {package.Title}: {e.Message}";
+                    status.Text = $"No se pudo quitar {package.Title}: {Services.Notifications.ErrorText.Of(e)}";
                 }
 
                 reload();

@@ -443,7 +443,9 @@ public sealed class CircuitMcuPort : IMcuPort
         foreach (var (port, target) in SpiMicros?.Invoke() ?? [])
         {
             if (!Selected(port.NodeOf(target.CsGpio))) continue;
-            if (port.NodeOf(target.SckGpio) != GpioNode(sck) || port.NodeOf(target.RxGpio) != GpioNode(mosi)) continue;
+            // Sin el pin (−1 a los dos lados) no hay conexión: SCK y el dato tienen que estar en la misma red de verdad.
+            int sckNode = GpioNode(sck), rxNode = GpioNode(mosi);
+            if (sckNode <= 0 || rxNode <= 0 || port.NodeOf(target.SckGpio) != sckNode || port.NodeOf(target.RxGpio) != rxNode) continue;
             byte answer = target.Exchange((byte)b);
             return GpioNode(miso) is var mn and > 0 && port.NodeOf(target.TxGpio) == mn ? answer : 0xFFu;
         }
