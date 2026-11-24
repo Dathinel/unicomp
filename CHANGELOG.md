@@ -2,6 +2,14 @@
 
 ## Sin publicar
 
+### P0 y P1: biblioteca en paquetes y puertos (23-nov, `codex/ucp0`)
+
+- Ocho paquetes por categoría reproducibles, con licencia y revisión de datos personales, y su contenido extraído para distribuir sin conexión. Catálogo combinado de las raíces incluida, instalada y propia, con versión y procedencia por componente.
+- Complementos: instalación desde archivo con aviso de origen, cliente del índice firmado, actualización y desinstalación. La clave y publicación oficiales quedan pendientes de Daniel; la integración se prueba con el servidor local de Rodaje y una clave efímera.
+- Los montajes guardan requisitos y definiciones de respaldo; se abren sin paquetes y mantienen los modelos de simulación. Actualizar una pieza es explícito, afecta solo a esa instancia y se puede deshacer.
+- Guardar una pieza CAD en Mis piezas y exportarla como paquete, con autor inicialmente vacío, licencia elegida, árbol, BREP, GLB y miniatura.
+- Catálogo v3 con puertos, fijaciones y zonas reservadas. El exportador usa metadatos añadidos al índice y crea empties en memoria, sin modificar los `.blend`. Las medidas no verificadas se identifican como inferidas. Validación y pendientes en «Resultado de P0 y P1» de `docs/diseno-cad.md`.
+
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
 ### E1 y E2: comentarios, historial, comparar y restaurar (22-nov, `ronda/e1`)

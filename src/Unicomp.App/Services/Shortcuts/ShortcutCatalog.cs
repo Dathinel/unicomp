@@ -67,6 +67,8 @@ public static class ShortcutCatalog
         A("file.exportObj", "Exportar OBJ…"),
         A("file.report", "Informe…", "Ctrl+I"),
         A("file.preferences", "Preferencias…", "Ctrl+,"),
+        A("file.library", "Complementos…"),
+        A("file.saveOwnPart", "Guardar en mi biblioteca…"),
         A("file.exit", "Salir"),
 
         A("edit.undo", "Deshacer", "Ctrl+Z"),

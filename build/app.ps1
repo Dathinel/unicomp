@@ -47,6 +47,8 @@ function Nota([string]$texto) { Write-Host "    $texto" }
 function Corto([string]$texto) { return $texto.Replace($Raiz + '\', '') }
 
 function Publicar {
+    & (Join-Path $PSScriptRoot 'empaquetar.ps1')
+    if ($LASTEXITCODE -ne 0) { Mal 'No se pudo preparar la biblioteca de paquetes.'; return $false }
     Titulo 'Compilando Unicomp a código nativo (Native AOT, puede tardar unos minutos)...'
     if (-not (Test-Path -LiteralPath $Dotnet) -or -not (Test-Path -LiteralPath (Join-Path $DotnetDir ".sdk-$Sdk"))) {
         Mal "No encuentro el SDK de .NET del proyecto en $DotnetDir. Haz doble clic en Probar.bat, que lo prepara solo."

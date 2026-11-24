@@ -279,6 +279,7 @@ internal sealed partial class MainWindow
         if (Session is not { } session)
         {
             if (id == "file.exit") Close();
+            else if (id == "file.library") OpenLibrary();
             else if (id == "file.preferences") UiTask.Run(ShowPreferencesAsync());
             else if (id.StartsWith("help.", StringComparison.Ordinal)) ExecuteHelp(id);
             else if (id == "file.report") Hint("Abre un montaje para hacer su informe.");
@@ -330,6 +331,8 @@ internal sealed partial class MainWindow
             case "file.exportScopeCsv": UiTask.Run(ExportScopeCsvAsync()); break;
             case "file.exportWord": OpenReport(word: true); break;
             case "file.copyBom": CopyBom(); break;
+            case "file.library": OpenLibrary(); break;
+            case "file.saveOwnPart": UiTask.Run(SaveOwnPartAsync()); break;
             case "file.preferences": UiTask.Run(ShowPreferencesAsync()); break;
             case "file.exit": UiTask.Run(ConfirmCloseAsync()); break;
             case "edit.undo": session.Undo(); Refresh(); break;

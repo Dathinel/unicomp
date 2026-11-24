@@ -597,28 +597,12 @@ internal sealed partial class TeamView : UserControl, IEditorView
         if (await CreateVersionAsync(folder, $"Antes de restaurar {what}", "", ProjectHistory.BeforeRestore) is null) return;
         // Mientras se escribía la copia se abrió otro documento: no se restaura sobre él.
         if (!SameDocument(generation, $"No se restauró la versión {number}")) return;
-        var codeBefore = new Dictionary<string, byte[]>(session.Code.Entries, StringComparer.Ordinal);
-        var viewsBefore = session.Views;
-        var assemblyBefore = session.Views.Assembly;
-        bool assembly = false;
         try
         {
-            if (section is null) session.Views.RestoreAll($"restaurar la versión {number}", old.Assembly);
-            else if (section != "codigo") session.Views.RestoreSection($"restaurar {what}", old.Assembly, section);
-            // RestoreAll solo deja paso (y otro montaje) si había algo que cambiar.
-            assembly = !ReferenceEquals(assemblyBefore, session.Views.Assembly);
-            if (section is null or "codigo")
-            {
-                session.Code.Import(old.Code);
-                CodeReplaced?.Invoke();
-            }
+            Logic.VersionRestore.Apply(session, old, $"restaurar {what}", section, CodeReplaced);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException)
         {
-            // A medias no: el montaje y el código vuelven a lo de antes.
-            if (assembly && ReferenceEquals(viewsBefore, session.Views)) session.Views.Undo();
-            session.Code.Import(codeBefore);
-            CodeReplaced?.Invoke();
             _services.Shell.Notify(NotificationSeverity.Error, $"No se pudo restaurar la versión {number}", Services.Notifications.ErrorText.Of(ex));
             _services.Shell.Refresh();
             return;

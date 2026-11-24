@@ -43,6 +43,12 @@ public static class DeviceRegistry
         return [.. s_builtIn.Value.Where(f => f.DefinitionId == definitionId), .. extra.Where(f => f.DefinitionId == definitionId)];
     }
 
+    public static IReadOnlyList<DeviceFactory> For(ComponentDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        return For(definition.Source?.Component ?? definition.Id);
+    }
+
     /// <summary>Añade fábricas de un paquete; un id que ya existe para esa pieza se rechaza (no se pisan los oficiales).</summary>
     public static void Register(IEnumerable<DeviceFactory> factories)
     {

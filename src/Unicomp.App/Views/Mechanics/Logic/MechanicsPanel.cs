@@ -91,13 +91,26 @@ internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary mater
 
     public MaterialLibrary Materials { get; } = materials.With(model.Materials);
 
+    private static string TablePath(string directory, string name, Rodaje.Packages.PackageLocations? locations)
+    {
+        if (locations is not null)
+        {
+            var scan = Rodaje.Packages.PackageLibrary.Scan(locations, "unicomp", Unicomp.Core.Catalog.LibrarySet.ReadOptions);
+            var package = scan.Find("unicomp-mecanica");
+            if (package?.Manifest.Items.FirstOrDefault(i => i.File == name) is { File: { } relative })
+                return Unicomp.Core.Catalog.LibrarySet.Inside(package.Directory, relative);
+        }
+        string loose = Path.Combine(directory, name);
+        return File.Exists(loose) ? loose : Path.Combine(directory, "unicomp-mecanica", name);
+    }
+
     /// <summary>Lee materiales.json y comerciales.json de la biblioteca; null y el motivo si faltan o están dañados.</summary>
-    public static (MaterialLibrary? Materials, CommercialLibrary? Commercials, string? Error) Load(string libraryDirectory)
+    public static (MaterialLibrary? Materials, CommercialLibrary? Commercials, string? Error) Load(string libraryDirectory, Rodaje.Packages.PackageLocations? locations = null)
     {
         try
         {
-            return (MechanicsLibraryJson.ReadMaterials(File.ReadAllText(Path.Combine(libraryDirectory, "materiales.json"))),
-                MechanicsLibraryJson.ReadCommercials(File.ReadAllText(Path.Combine(libraryDirectory, "comerciales.json"))), null);
+            return (MechanicsLibraryJson.ReadMaterials(File.ReadAllText(TablePath(libraryDirectory, "materiales.json", locations))),
+                MechanicsLibraryJson.ReadCommercials(File.ReadAllText(TablePath(libraryDirectory, "comerciales.json", locations))), null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {

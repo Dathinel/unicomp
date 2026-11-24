@@ -266,12 +266,14 @@ public sealed class CaptureTests
         Assert.Equal(bare.Max.Z - bare.Min.Z + 2 * CaptureRun.ZoomMargin, piece.Value.Max.Z - piece.Value.Min.Z, 5);
         Assert.Equal(bare.Max.Y - bare.Min.Y, piece.Value.Max.Y - piece.Value.Min.Y, 5);
 
-        // Con un catálogo que ya no trae una de las piezas, el montaje abre sin ella y lo dice.
+        // P0.5: con un catálogo que ya no trae una de las piezas, el montaje abre con ella desde su definición de respaldo.
+        // (Quitar la pieza y avisar queda para montajes sin respaldo; lo prueban AuditRegresionTests y StudentSerializationTests.)
         var full = session.Views.Catalog;
-        string dropped = session.Views.Circuit.Components[^1].DefinitionId;
-        var smaller = new EditorSession(full with { Components = [.. full.Components.Where(c => c.Id != dropped)] });
-        Assert.Contains(dropped, CaptureRun.Open(smaller, new CaptureOptions(file, dir.Path)), StringComparison.Ordinal);
-        Assert.Equal(session.Views.Circuit.Components.Count - 1, smaller.Views.Circuit.Components.Count);
+        string missing = session.Views.Circuit.Components[^1].DefinitionId;
+        var smaller = new EditorSession(full with { Components = [.. full.Components.Where(c => c.Id != missing)] });
+        CaptureRun.Open(smaller, new CaptureOptions(file, dir.Path));
+        Assert.Equal(session.Views.Circuit.Components.Select(c => c.Reference), smaller.Views.Circuit.Components.Select(c => c.Reference));
+        Assert.NotNull(smaller.Views.Catalog.Find(missing));
     }
 
     [Fact]

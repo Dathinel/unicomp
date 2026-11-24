@@ -647,6 +647,203 @@ Revisión (16-nov, misma rama): 14 hallazgos entre el revisor y Gemini; arreglad
 
 `ports`, `mountingHoles` y `keepouts` en el catálogo v3 y en el exportador; empties en Blender empezando por las 13 piezas de la estación, la perfboard y las del monitor de estrés. **Terminado cuando:** `CatalogJsonTests` comprueba que cada `usb-*` coincide con su pin `Usb`.
 
+### Resultado de P0 y P1 (23-nov-2026, `codex/ucp0`)
+
+Implementación local para revisión de Claude, sin commits, publicación ni claves reales. Se usó `UNICOMP_MODELADO=D:\cosas uni\Modelado 3D\componentes`, el SDK y NuGet de `UNICOMP_ENTORNO=D:\Proyectos\Programas de uso libre\Unicomp\.entorno` y TEMP/TMP en `D:\tmp-integracion\codex-p0`. No se abrió ninguna ventana de la app ni de Blender.
+
+| Tarea | Entrega y evidencia | Pendiente |
+|---|---|---|
+| P0.1 | `ItemKind.Other`, `OtherKind` y `ReadOptions.ExtraKinds` en Rodaje; las opciones llegan al lector, escáner e instalador. Los tipos no declarados conservan el comportamiento anterior. La prueba de `component` falló antes de implementarlo; también se comprueba que no elude las rutas seguras. | Claude debe revisar y trasladar los cambios sin commit de `externo/rodaje` al repositorio de Rodaje. |
+| P0.2 | `LibrarySet` combina incluida, instalada y propia por versión; empate instalada/incluida a favor de instalada. Conserva paquete, versión, licencia y origen por definición. Valida prefijos, rutas y GLB; un GLB ilegible deja la caja. Las tablas mecánicas se buscan también en el paquete seleccionado. | Ninguno para esta ronda. |
+| P0.3 | `empaquetar.ps1`/`.py` genera ocho `.paquete` y sus carpetas extraídas en `dist/paquetes/biblioteca`. Incluye `LICENSE`, excluye `catalogo.anterior.json`, orden y fechas fijos. Origen y versión parametrizados. La prueba siembra una ruta privada dentro del GLB de una LCD: la revisión falla y pasa al quitarla. | Ninguno para esta ronda. |
+| P0.4 | Exportación completa en Blender 5.1 por consola; `revisar-biblioteca.py` comprueba catálogo y GLB, y ahora rechaza también un GLB dañado. Se aprovechan las correcciones de origen del 17-nov, ya documentadas en §7.6. | Revisión visual de rótulos, texturas y logotipos en las vistas de las 246 piezas. No se guardó ni modificó ningún `.blend`: el origen es de solo lectura. |
+| P0.5 | El montaje guarda `requires` y definiciones usadas sin rutas de GLB. Se restauran antes de descartar ids desconocidos. La estación con KY-024 se abre sin `unicomp-sensores` y conserva las tensiones de alimentación, NTC, LDR, Hall y salida digital. La app ofrece «Instalar» y representa el respaldo como caja translúcida con pines. Actualizar una instancia conserva las vecinas y permite deshacer/rehacer. | Repaso visual de los avisos, cajas y acción de actualización; no se ejecutó la app con ventana. |
+| P0.6 | Página Complementos: listar, instalar archivo con aviso de origen, consultar índice firmado, instalar/actualizar, desinstalar y exportar propios. Usa el descargador y la instalación atómica de Rodaje; valida contenido antes de sustituir la versión anterior. Prueba `Categoria=Red` contra `Rodaje.TestServer` en loopback, con clave efímera generada y destruida dentro de la prueba; firma inválida no descarga el paquete. | Daniel decide repositorio, clave y publicación oficiales. Sin `UNICOMP_CATALOGO_CLAVE_PUBLICA` la app informa que el catálogo oficial no está configurado; la instalación local sigue disponible. No se contactó con GitHub. |
+| P0.7 | «Guardar en mi biblioteca»: árbol en `pieza.json`, BREP, adjuntos BREP de operaciones importadas, GLB, miniatura aislada y catálogo. Autor vacío; licencia elegible (CC BY 4.0 inicial). Aparece en Mis piezas; Complementos exporta con orden y fecha fijos. Prueba de ida y vuelta entre dos raíces e igualdad de dos exportaciones. | Repaso de la interacción con ventana; la persistencia e instalación se prueban sin interfaz. |
+| P0.8 | La publicación local ejecuta el empaquetador y el proyecto copia los paquetes extraídos a `biblioteca/<id>` junto al ejecutable. La prueba carga las 246 definiciones desde los ocho paquetes sin catálogo monolítico. | Instalación y primer arranque sin red en máquina limpia. No se creó ni publicó un instalador ni se ejecutó una publicación AOT. |
+| P1 | Catálogo v3 y serialización del montaje conservan `ports`, `mountingHoles` y `keepouts`. El exportador lee empties medidos y crea `puerto_`, `fijacion_` y `zona_` en memoria para el GLB. `CatalogJsonTests` comprueba posición y dirección de cada `usb-*` frente a su pin `Usb`. | Las cotas deducidas de pines, anclas o cajas llevan `inferred: true`; requieren medición antes de fabricar. Las fuentes `.blend` quedan intactas por la restricción de solo lectura. |
+
+`INDICE.json.bak-p0` se creó junto al índice antes de la primera modificación. La comparación recursiva contra ese respaldo conserva todos los campos originales; solo se añadieron interfaces en los detalles de las colecciones. Los puertos USB se apoyan en pines existentes o en el ancla USB (con pin añadido al catálogo exportado), sin cambiar los pines originales del índice.
+
+La exportación final trae **246 piezas, 53 puertos (15 USB), 46 fijaciones y 5 zonas reservadas**. Se verificaron también esos 104 empties dentro de los GLB. Los ocho paquetes suman **7.507.395 bytes**: básicos 91 piezas, sensores 31, módulos 9, actuadores 11, drivers 10, micros 12, alimentación 14 y mecánica 68. Dos ejecuciones consecutivas dieron los mismos SHA-256; cada archivo extraído coincide byte a byte con el archivo correspondiente del ZIP y no hay archivos adicionales. La compilación copió a la carpeta del ejecutable **273 archivos idénticos** de esos ocho paquetes, sin catálogo monolítico. Evidencia local: `dist/p0-reproducibilidad.log`, `dist/p0-sha256.json` y `dist/p0-distribucion.log`.
+
+Validación de Core: **87 pruebas filtradas, todas superadas, ninguna omitida**. Incluye una placa CAD real de 20 × 10 × 3 mm: después de guardar, exportar e instalar en otra raíz, el árbol regenera 600 mm³ y el BREP conserva ese volumen. Rodaje: **132 pruebas filtradas, todas superadas**; la regresión adicional de recuperación tras un apagón se observó fallar antes de propagar las opciones del lector a la recuperación. App: **50 pruebas filtradas superadas**, incluidas categorías, atajos y lectura de tablas mecánicas desde paquetes. Python: **13 pruebas superadas**. La compilación de `Unicomp.App` terminó con **cero advertencias y cero errores**, con `-warnaserror`.
+
+Reproducir la validación sin descargas, desde la raíz del worktree:
+
+```powershell
+$env:TEMP = 'D:\tmp-integracion\codex-p0'; $env:TMP = $env:TEMP
+python -m unittest discover -s build -p 'pruebas_*.py'
+build\empaquetar.ps1
+build\probar-p0.ps1 -Filtro 'FullyQualifiedName~LibrarySetTests|FullyQualifiedName~CatalogJsonTests|FullyQualifiedName~ComponentPackageTests|FullyQualifiedName~UnicompFileTests|FullyQualifiedName~CircuitViewsTests'
+build\probar-p0.ps1 -Proyecto externo\rodaje\tests\Rodaje.Packages.Tests\Rodaje.Packages.Tests.csproj -Filtro 'FullyQualifiedName~ExtraKindsTests|FullyQualifiedName~ManifestReaderTests|FullyQualifiedName~PackageLibraryTests|FullyQualifiedName~PackageInstallerTests|FullyQualifiedName~SignedIndexTests|FullyQualifiedName~GitHubReleaseDownloaderTests'
+build\probar-p0.ps1 -Proyecto tests\Unicomp.App.Tests\Unicomp.App.Tests.csproj -Filtro 'FullyQualifiedName~CatalogSectionsTests|FullyQualifiedName~ShortcutCatalogTests|FullyQualifiedName~MechanicsPanelTests'
+build\probar-p0.ps1 -Proyecto src\Unicomp.App\Unicomp.App.csproj -Compilar
+```
+
+`probar-p0.ps1` fija `DOTNET_PROCESSOR_COUNT=2`, `-m:2`, `-warnaserror`, desactiva la auditoría NuGet por red y usa únicamente el almacén local. No se ejecutó la suite .NET completa ni la autoprueba. Los registros de esta ronda están en `dist/p0-*.log` (productos locales, no versionados).
+
+#### Corrección de los nueve hallazgos de P0/P1 (23-nov-2026)
+
+Esta revisión sustituye la evidencia de reproducibilidad anterior. Trabajo local en `codex/ucp0`, sin commit, cambio de rama ni publicación. `UNICOMP_ENTORNO` apunta a `.entorno` de este worktree; TEMP/TMP, a `D:\tmp-integracion\codex-p0`; dos procesadores y `-m:2`. No se modificó la biblioteca de Daniel ni se abrió ninguna aplicación con interfaz.
+
+| Hallazgo | Corrección | Regresión observada antes de corregir |
+|---|---|---|
+| 1. GLB cíclico cierra la app | Validación iterativa de toda la jerarquía, incluso nodos fuera de escena: ciclos, padres/hijos repetidos y límite de 128 niveles. Se validan vectores, materiales, índices, atributos, rangos de buffers y presupuesto de geometría antes de entregarla al renderizador. Instalación inválida rechazada antes del intercambio. | `H1_*`: se aceptaban ciclos directos e indirectos, profundidad 1024, rotación corta, color vacío, hijos repetidos y extras de tipo incorrecto; el paquete cíclico sustituía el anterior. |
+| 2. GLB dañado aborta la biblioteca | La carga captura `InvalidDataException` por modelo, conserva la definición con `File = null` y añade un aviso en español que identifica la pieza y la caja. Los errores de catálogo se contienen por paquete. El refresco muestra los avisos. | `H2_Glb_danado_deja_caja_y_aviso_sin_perder_la_biblioteca`: el GLB truncado propagaba `InvalidDataException`. |
+| 3. Refrescar rompe rehacer/versiones | La restauración incorpora las definiciones de la instantánea al catálogo activo y sincroniza el editor y el simulador. Si las definiciones no cambian se conserva el catálogo, evitando reinicios de simulación innecesarios. | `H3_Restaurar_despues_de_refrescar_recupera_definiciones`, tanto rehacer como `RestoreAll`: la definición revisionada desaparecía tras el refresco. |
+| 4. Catálogos que rompen la interfaz | Campos obligatorios, nulabilidad, enumeraciones, pines, huellas, dimensiones, parámetros eléctricos y datos opcionales se validan antes del uso. La instalación convierte el error de JSON en un error de paquete en español y conserva el paquete anterior. El lector existente de manifiestos se comprueba también con entradas malformadas. | `H4_Catalogo_inseguro_no_sustituye_paquete_anterior`: nombres/categorías/prefijos nulos, huella sin pines, dimensiones incompletas y resistencia sin pines se aceptaban; un pin nulo escapaba como `JsonException`. |
+| 5. SPDT cambia de comportamiento | La selección del conmutador resuelve `Source.Component`, conservado al actualizar, antes del ID de la revisión. | `H5_Spdt_actualizado_conserva_modelo_conmutador`: con el catálogo real producía `Switch` en lugar de `ChangeoverSwitch`. |
+| 6. Instalación interrumpida | Recuperación antes del escaneo. Rodaje ejecuta también `ValidateContent` al decidir si una instalación está completa; un manifiesto válido con catálogo dañado no permite descartar la versión buena. | `LibraryRecoveryTests.H6_*`: falta de recuperación y pérdida de la versión anterior. Las pruebas definitivas usan `.anterior-0123456789ab-mi-pieza`; ambas se ejecutaron en rojo contra los binarios previos conservados en `dist/revision-baseline`. |
+| 7. Geometría sustituida sin pedirlo | Se conserva SHA-256 del GLB validado. Para reutilizarlo deben coincidir huella, definición, identidad del componente y versión; el origen incluida/instalada puede cambiar. Sin evidencia suficiente se conserva la definición y se usa la caja. | `H7_Otra_version_no_presta_su_geometria`, con y sin pines: se reutilizaba `nueva.glb`. Se comprueba además reutilización idéntica y rechazo de cambios de GLB o dimensiones con igual versión. |
+| 8. Pieza propia pierde contexto | Se exporta la misma instantánea de pieza/contexto usada al regenerar: variables globales, instancia con espesor/material/configuración, kerf, impresora y adjuntos BREP. | `H8_Pieza_exportada_regenera_con_variables_espesor_y_configuracion`: `pieza.json` no contenía la variable global. La comprobación regenera el árbol instalado con OCCT y compara el volumen. |
+| 9. Evidencia desactualizada | Dos empaquetados del contenido definitivo y comprobación de cada entrada ZIP contra ambas carpetas extraídas. La prueba genera además dos juegos nuevos a partir de la biblioteca real. | `test_h9_evidencia_real_coincide_con_entrada_definitiva`: diferencia de alimentación reproducida antes de regenerar. |
+
+Pruebas nuevas en `tests/Unicomp.Core.Tests/LibraryReviewTests.cs`, `LibraryRecoveryTests.cs` y `build/pruebas_paquetes.py`. Registros de fallo previo: `dist/revision-p0-rojo.log`, `revision-p0-rojo-extra.log`, `revision-p0-recuperacion-rojo.log` y `revision-p0-h9-rojo.log`. Las primeras muestras del SPDT y del nombre temporal de recuperación se corrigieron y se repitieron contra el código previo; los fallos de esas muestras iniciales no se cuentan como evidencia del arreglo. No se ejecutó un recorrido recursivo del GLB cíclico para provocar un cierre: se comprobó su rechazo en la frontera de lectura.
+
+Los ocho archivos contienen **246 piezas y 273 entradas**, **7.507.395 bytes** en total. Cada archivo del ZIP coincide con su copia extraída, sin entradas adicionales. Huellas de ambos juegos, calculadas de nuevo sobre el contenido final:
+
+| Paquete | SHA-256 |
+|---|---|
+| actuadores | `ee7c0317c24ef28d90effa16c61eadc7846272905e15d4924cf63cc7a7bc496b` |
+| alimentación | `7714b45da5e638857058493ff0161ce6850af57df2f45a8b8d86e2e6d36896e7` |
+| básicos | `7943f57526f6f79b858f496149695a78abba3447a0570ab2323841f47ea025a4` |
+| drivers | `bbad26a5b93ad4f48aec4d4475a95d83e7be95f1bdc26160e0c18ff843af7b95` |
+| mecánica | `dd450dcb48ce9468b7d991c6d57b6af15fa73400aba4060cf9600af771f884ad` |
+| micros | `125f848939a59a8681a3759ce630347aa18ab23144466b04436b852049c2423f` |
+| módulos | `8c389c0ef2799739b4eed6ebab0dd8f9dad964040c5055f4a06e748002288dd7` |
+| sensores | `4c3e3d1e54c7b4ba0a9afc8c5316396f46126e9032d5b13b42ee2c6d58388b1b` |
+
+Evidencia actual: `dist/revision-p0-sha256.json`, `revision-p0-paquetes.log` y `revision-p0-h9-verde.log`. La entrada `dist/biblioteca/catalogo.json` tiene SHA-256 `1b29c3b34b4e816ded3c0730e0b280209a03dbfb4571a4f1d9e72caa274ba8e0`. Los registros `dist/p0-*` anteriores son históricos y no acreditan por sí solos esta revisión. Los cambios del submódulo están sin commit en `externo/rodaje/src/Rodaje.Packages/PackageInstaller.cs` y requieren la revisión de Claude junto con los cambios de Unicomp.
+
+Compatibilidad: un respaldo antiguo sin huella del GLB conserva su definición y se muestra como caja, porque no permite acreditar que la geometría instalada sea la original. Un modelo rechazado al instalar no sustituye el paquete anterior; si se daña después, la carga lo degrada a caja y avisa. Los catálogos o manifiestos que no permiten construir definiciones válidas se rechazan o se omiten con aviso por paquete; los montajes conservan sus definiciones de respaldo.
+
+Validación de esta revisión: **157 pruebas Core, 51 App, 103 Rodaje y 2 Python, todas superadas; ninguna omitida**. Core incluye 33 casos de las dos clases nuevas. El SPDT actualizado conmuta tres veces con corriente de 15–15,2 mA por la salida elegida y menos de 0,1 µA por la otra, sin rearmar el simulador. La pieza paramétrica instalada regenera **5.106 mm³**, iguales al original. Los 246 componentes oficiales cargan sin avisos. Registros: `dist/revision-p0-verde.log`, `revision-p0-app.log`, `revision-p0-rodaje.log` y `revision-p0-h9-verde.log`. **Compilación final de App correcta: 0 advertencias y 0 errores**, con `-warnaserror`, en `dist/revision-p0-build.log`. `git diff --check` pasa en el worktree y en Rodaje. No se ejecutaron la suite completa, la app con interfaz, Native AOT ni una instalación en máquina limpia.
+
+Archivos de entrega (17 de Unicomp y uno dentro de Rodaje; productos de compilación y evidencia en `dist` aparte):
+
+- `src/Unicomp.Core/Catalog/`: `CatalogJson.cs`, `ComponentDefinition.cs`, `LibraryPackages.cs`, `LibrarySet.cs`, `OwnParts.cs`.
+- `src/Unicomp.Core/Geometry/GlbReader.cs`, `Editor/EditorSession.cs`, `Serialization/AssemblyLibrary.cs`, `Sync/CircuitAnalysis.cs`, `Sync/CircuitViews.cs`.
+- `src/Unicomp.App/Shell/MainWindow.Library.cs` y `MainWindow.xaml.cs`.
+- `tests/Unicomp.Core.Tests/LibraryReviewTests.cs` y `LibraryRecoveryTests.cs`.
+- `build/probar-p0.ps1`, `build/pruebas_paquetes.py` y este `docs/diseno-cad.md`.
+- Submódulo: `externo/rodaje/src/Rodaje.Packages/PackageInstaller.cs`, sin commit.
+
+Comandos de esta revisión, desde el worktree y uno a la vez:
+
+```powershell
+build\probar-p0.ps1 -Filtro 'FullyQualifiedName~LibraryReviewTests|FullyQualifiedName~LibraryRecoveryTests|FullyQualifiedName~LibrarySetTests|FullyQualifiedName~GlbReaderTests|FullyQualifiedName~CatalogJsonTests|FullyQualifiedName~ElectricalModelRegressionTests|FullyQualifiedName~CircuitViewsTests|FullyQualifiedName~RestoreTests|FullyQualifiedName~InteractionTests'
+build\probar-p0.ps1 -Proyecto tests\Unicomp.App.Tests\Unicomp.App.Tests.csproj -Filtro 'FullyQualifiedName~CatalogSectionsTests|FullyQualifiedName~MechanicsPanelTests|FullyQualifiedName~ThumbnailCacheTests|FullyQualifiedName~DocumentSessionTests'
+build\probar-p0.ps1 -Proyecto externo\rodaje\tests\Rodaje.Packages.Tests\Rodaje.Packages.Tests.csproj -Filtro 'FullyQualifiedName~ExtraKindsTests|FullyQualifiedName~ManifestReaderTests|FullyQualifiedName~PackageLibraryTests|FullyQualifiedName~PackageInstallerTests'
+build\probar-p0.ps1 -Proyecto src\Unicomp.App\Unicomp.App.csproj -Compilar
+$env:TEMP = 'D:\tmp-integracion\codex-p0'; $env:TMP = $env:TEMP
+python build/empaquetar.py --salida dist/paquetes
+python build/empaquetar.py --salida dist/paquetes-repeticion
+python -m unittest build.pruebas_paquetes
+```
+
+#### Corrección de la revisión de `93bd8e0` (23-nov-2026)
+
+Encargo `codex-ucrevp0c-20261123-173520`: cuatro hallazgos corregidos en el mismo worktree `codex/ucp0`, sobre `93bd8e0` y Rodaje `00e72c8`. Cambios sin commit, push, merge, rebase ni cambio de rama. Entorno local `.entorno`, `DOTNET_PROCESSOR_COUNT=2`, `-m:2`, `-warnaserror` y TEMP/TMP en `D:\tmp-integracion\codex-p0`. No se abrió ninguna interfaz.
+
+| Hallazgo | Corrección | Prueba y fallo observado antes |
+|---|---|---|
+| 1. Alta: restaurar solo el circuito pierde sus definiciones | La sección `circuito` incluye ahora `definitions` y `requires`. Se conservan las demás secciones del montaje. | `R1_Restaurar_solo_circuito_recupera_definiciones_requisitos_y_permite_guardar`: `KeyNotFoundException` al recuperar la definición revisionada. Comprueba también requisitos, conservación del kerf actual, esquema, serialización/reapertura y deshacer/rehacer. |
+| 2. Media: Equipo deja editor y simulador desincronizados | El manejador usa `VersionRestore.Apply`, extraído de su bloque original. Sincroniza mediante `ViewsChanged` después de restaurar y después de deshacer una restauración fallida, antes del guardado posterior. | `R2_Equipo_restaura_editor_simulacion_y_guardado_sin_ayuda_externa`, versión completa y circuito: la definición de R1 era `null`. La prueba usa la misma función que Equipo y comprueba 5 mA con la definición recuperada de 1 kΩ, guardado/reapertura y 15,15 mA al deshacer a 330 Ω. Otra prueba provoca un fallo del aviso de código y comprueba la reversión de montaje, definición, corriente y código. |
+| 3. Media: puentes H actualizados pierden el modelo eléctrico | `HBridgeFor` resuelve `Source.Component` antes del ID revisionado. El repaso encontró además `NodeMCU_32S`: `Esp32Pins.IsEsp32` aplica la misma resolución. | `R3_Puente_actualizado_conserva_ambos_canales_y_direcciones`: modelo nulo para L293D, L298N y TB6612FNG; después exige corriente de 27–37 mA en ambos canales y sentidos. `R3_Todos_los_modelos_especiales_*` compara tipo y terminales de los 23 componentes con `electrical.behavior` y comprueba las fábricas integradas del registro de dispositivos. `R3_Micros_*` observó familia nula tras revisar el NodeMCU y comprueba familia y modelo de pines de los micros reconocidos. El SPDT conserva su prueba `H5_*`. |
+| 4. Media: recuperación elimina un respaldo con GLB dañado | Rodaje valida estrictamente el contenido del destino nuevo. Para recuperar el respaldo anterior exige manifiesto, identidad y archivos declarados, sin someterlo al validador de una instalación nueva; la carga normal degrada el GLB a caja y avisa. | `R4_Recupera_respaldo_con_GLB_danado_si_destino_falta_o_esta_danado`, destino ausente y catálogo nuevo dañado: la biblioteca quedaba vacía. Comprueba conservación byte a byte del catálogo anterior, caja y aviso, limpieza de restos y segunda carga. |
+
+Evidencia previa a los arreglos: `dist/revision-p0c-core-rojo.log` (7 fallos), `dist/revision-p0c-micros-rojo.log` (1 fallo) y `dist/revision-p0c-app-rojo.log` (2 fallos y 1 prueba de reversión superada). La extracción inicial del bloque de Equipo conservaba su comportamiento y no llamaba a `ViewsChanged`; las pruebas observaron el fallo antes de añadir esa sincronización. Un error inicial del analizador de estilo de xUnit se corrigió antes de ejecutar la regresión y no se cuenta como fallo funcional.
+
+El repaso de modelos especiales no encontró otro selector eléctrico pendiente: el SPDT y `DeviceRegistry` ya resolvían la identidad de origen; los demás comportamientos usan pines y parámetros eléctricos. AVR, RP2040 y STM32 eligen familia por los metadatos del motor. La comprobación de micros no ejecuta firmware ni emuladores externos.
+
+Archivos de esta entrega (nueve de Unicomp y uno dentro de Rodaje):
+
+- `src/Unicomp.Core/Sync/CircuitViews.Restore.cs`, `Simulation/Behaviors.cs` y `Cosim/Esp32Pins.cs`.
+- `src/Unicomp.App/Views/Team/TeamView.xaml.cs` y `Logic/VersionRestore.cs`.
+- `tests/Unicomp.Core.Tests/LibraryReviewTests.cs`, `LibraryRecoveryTests.cs` y `tests/Unicomp.App.Tests/Views/VersionRestoreTests.cs`.
+- `externo/rodaje/src/Rodaje.Packages/PackageInstaller.cs` y este `docs/diseno-cad.md`.
+
+Validación de esta tanda: **120 pruebas Core, 37 App y 94 Rodaje: 251 superadas, cero fallidas y cero omitidas**. Incluyen los 11 casos nuevos (8 Core y 3 App). Registros locales: `dist/revision-p0c-core-verde.log`, `dist/revision-p0c-app-verde.log` y `dist/revision-p0c-rodaje.log`. `git diff --check` pasa tanto en Unicomp como en Rodaje.
+
+**Build final de `Unicomp.App` correcto: 0 advertencias y 0 errores**, con `-warnaserror`, en 3 min 6 s (`dist/revision-p0c-build.log`). Los HEAD siguen en `93bd8e0` y `00e72c8`; al terminar no quedan procesos de compilación del worktree.
+
+Reproducción, desde la raíz del worktree, una ejecución a la vez:
+
+```powershell
+build\probar-p0.ps1 -Filtro 'FullyQualifiedName~LibraryReviewTests|FullyQualifiedName~LibraryRecoveryTests|FullyQualifiedName~CircuitViewsTests|FullyQualifiedName~CollabTests.Restoring|FullyQualifiedName~BehaviorsTests|FullyQualifiedName~ElectricalModelRegressionTests|FullyQualifiedName~LibrarySetTests|FullyQualifiedName~DeviceBankTests'
+build\probar-p0.ps1 -Proyecto tests\Unicomp.App.Tests\Unicomp.App.Tests.csproj -Filtro 'FullyQualifiedName~VersionRestoreTests|FullyQualifiedName~DocumentSessionTests|FullyQualifiedName~MontageReviewTests|FullyQualifiedName~ConnectionsPanelTests|FullyQualifiedName~CatalogSectionsTests'
+build\probar-p0.ps1 -Proyecto externo\rodaje\tests\Rodaje.Packages.Tests\Rodaje.Packages.Tests.csproj -Filtro 'FullyQualifiedName~PackageInstallerTests|FullyQualifiedName~ManifestReaderTests|FullyQualifiedName~ExtraKindsTests'
+build\probar-p0.ps1 -Proyecto src\Unicomp.App\Unicomp.App.csproj -Compilar
+```
+
+Alcance de la comprobación: pruebas filtradas sin suite completa, sin recorrido WinUI, sin Native AOT y sin apagón físico. La interrupción se reproduce creando en disco los estados intermedios del intercambio. Queda a Claude revisar y confirmar los cambios, incluido `externo/rodaje/src/Rodaje.Packages/PackageInstaller.cs` dentro del submódulo, sin commit.
+
+#### Corrección del hallazgo adicional de recuperación (23-nov-2026)
+
+Revisión de partida: `codex-ucrevp0d-20261123-180209/final.txt`. Trabajo sobre Unicomp `81739ff`, rama `codex/ucp0`, y Rodaje `247cf29`, sin commits. Esta corrección sustituye el criterio de recuperación de la fila 4 de la ronda anterior: omitir la validación del catálogo del respaldo permitía destruir el único destino utilizable.
+
+| Caso | Resultado de P0 y P1 | Evidencia |
+|---|---|---|
+| Destino legible, GLB dañado y respaldo con catálogo ilegible | Se conserva el destino; su pieza carga como caja y emite el aviso normal. Se leen el manifiesto y todos los fragmentos del catálogo antes de elegir la copia. | `R5_Conserva_destino_legible_con_GLB_danado_frente_a_resto_ilegible`: restos `.anterior-*` y `.instalando-*`, catálogo `null`, JSON truncado, segundo fragmento inválido y manifiesto ilegible. |
+| Destino ausente o ilegible y una copia legible en los restos | Se recupera la copia legible desde `.anterior-*` o `.instalando-*`. Un respaldo ilegible no impide recuperar la extracción legible. | `R5_Recupera_unica_copia_legible_incluso_desde_instalando`: cinco estados del destino por cada tipo de resto; GLB dañado en la copia rescatada. |
+| Lectura completa, persistencia y segunda carga | Se usa `LibrarySet.ReadComponents` con avisos para tolerar únicamente la degradación prevista por la carga normal. Un fallo del catálogo impide aceptar la copia. | Los 18 casos comprueban la pieza, la caja, el aviso y la igualdad byte a byte del manifiesto y catálogo conservados en dos cargas consecutivas. También comprueban la limpieza de los restos. |
+| Instalación nueva y consumidores de Rodaje | La instalación sigue usando `ValidateContent`; la recuperación usa `ValidateRecoveryContent`, con respaldo en el validador anterior si la aplicación no proporciona uno específico. | Regresiones filtradas de Core y del instalador de Rodaje; la instalación de un GLB cíclico sigue rechazándose antes del intercambio. |
+
+**Rojo observado antes de corregir producción:** 18 casos nuevos ejecutados, 8 fallidos y 10 superados, ninguno omitido. Los ocho fallaron porque la biblioteca quedaba vacía: tres al sustituir el destino útil por un respaldo ilegible y cinco al borrar la extracción legible. Registro: `dist/revision-p0d-rojo.log`.
+
+**Verde:** 138 pruebas Core, 37 App y 145 Rodaje; **320 superadas, cero fallidas y cero omitidas**. Los 18 casos nuevos están incluidos en Core. Registros locales: `dist/revision-p0d-core-verde.log`, `dist/revision-p0d-app-verde.log` y `dist/revision-p0d-rodaje-verde.log`.
+
+**Compilación final de `Unicomp.App`: correcta, 0 advertencias y 0 errores**, con `-warnaserror`, en 3 min 1 s (`dist/revision-p0d-build.log`). `git diff --check` pasa en Unicomp y Rodaje; no hay cambios preparados en el índice. La rama y los HEAD siguen en `codex/ucp0`, `81739ff` y `247cf29`. Al terminar se comprobaron **cero procesos con ejecutable dentro del worktree**.
+
+Archivos de la corrección: `src/Unicomp.Core/Catalog/LibraryPackages.cs`, `tests/Unicomp.Core.Tests/LibraryRecoveryTests.cs`, `externo/rodaje/src/Rodaje.Packages/PackageInstaller.cs` y este informe. El cambio de Rodaje permanece sin commit dentro del submódulo del worktree para revisión de Claude.
+
+Entorno: `UNICOMP_ENTORNO` apunta a `.entorno` de este worktree; `DOTNET_PROCESSOR_COUNT=2`, TEMP/TMP `D:\tmp-integracion\codex-p0`, `-m:2`, `-warnaserror`, sin reutilización de nodos ni compilador compartido. Se usa `build/probar-p0.ps1`, una ejecución a la vez. Regresiones nuevas:
+
+```powershell
+build\probar-p0.ps1 -Filtro 'FullyQualifiedName~LibraryRecoveryTests.R5_'
+```
+
+Comprobación completa de esta tanda (siempre filtrada):
+
+```powershell
+build\probar-p0.ps1 -Filtro 'FullyQualifiedName~LibraryReviewTests|FullyQualifiedName~LibraryRecoveryTests|FullyQualifiedName~CircuitViewsTests|FullyQualifiedName~CollabTests.Restoring|FullyQualifiedName~BehaviorsTests|FullyQualifiedName~ElectricalModelRegressionTests|FullyQualifiedName~LibrarySetTests|FullyQualifiedName~DeviceBankTests'
+build\probar-p0.ps1 -Proyecto tests\Unicomp.App.Tests\Unicomp.App.Tests.csproj -Filtro 'FullyQualifiedName~VersionRestoreTests|FullyQualifiedName~DocumentSessionTests|FullyQualifiedName~MontageReviewTests|FullyQualifiedName~ConnectionsPanelTests|FullyQualifiedName~CatalogSectionsTests'
+build\probar-p0.ps1 -Proyecto externo\rodaje\tests\Rodaje.Packages.Tests\Rodaje.Packages.Tests.csproj -Filtro 'FullyQualifiedName~PackageInstallerTests|FullyQualifiedName~InstallContractTests|FullyQualifiedName~ManifestReaderTests|FullyQualifiedName~ExtraKindsTests'
+build\probar-p0.ps1 -Proyecto src\Unicomp.App\Unicomp.App.csproj -Compilar
+```
+
+Alcance: estados intermedios de instalación reproducidos en disco, sin apagón físico, interfaz WinUI, firmware ni Native AOT. No se abrió ninguna aplicación con interfaz. Claude debe revisar y confirmar los cambios; no se hace commit, push, merge, rebase ni cambio de rama.
+
+#### Corrección de la promoción de extracciones sin validar (23-nov-2026)
+
+Revisión de partida: `codex-ucrevp0e-20261123-182737/final.txt`. Base: Unicomp `0fc621c`, rama `codex/ucp0`, Rodaje `57bda9d`. El reintento encontró ambos árboles limpios; el intento interrumpido no había modificado archivos. Los cambios quedan sin commit para revisión de Claude.
+
+| Caso | Resultado de P0 y P1 | Prueba |
+|---|---|---|
+| Extracción `.instalando-*` sin ZIP ni verificación de procedencia | Se descarta y se pide volver a instalar. No se deduce que pasó la firma, el hash, los límites del ZIP o la comprobación contra el índice firmado por tener un catálogo legible. La firma sigue verificándose en el descargador y el hash antes de extraer; no se añade otra implementación de esas comprobaciones. | `R6_Extraccion_sin_hash_verificable_no_se_activa_ni_reemplaza_destino`, con destino ausente y previamente instalado; regresiones de índice firmado y descargador. |
+| Respaldo `.anterior-*` de una instalación anterior | La restauración usa el mismo `ValidatePackage` que la instalación: árbol completo, límites de entradas y bytes, rutas seguras, ausencia de enlaces, manifiesto, aplicación, id reservado, conflicto de tipo y `ValidateContent`. Se comprueba además que id y tipo coincidan con la ubicación del respaldo. Se elimina `ValidateRecoveryContent`. | `R6_Copia_rechazada_al_instalar_se_descarta_con_aviso`: ejecutable, módulo válido, manifiesto inválido, exceso de 64 MB, ruta prohibida y GLB inválido, tanto extracción como respaldo; pruebas de Rodaje de límite de entradas y del mismo callback de contenido. |
+| Copia rechazada | Se borra y el motivo se entrega a `LibrarySet.Errors`, que ya muestra la aplicación. Si el sistema impide borrarla, se informa de que no pudo descartarse; no se promueve. | Los 12 casos R6 comprueban ausencia de activación, eliminación, aviso y segunda carga. |
+| Copia válida y destino dañado | Un respaldo válido sigue restaurándose. Un destino existente con catálogo legible y GLB dañado sigue conservándose frente a restos inválidos y se muestra como caja. | Cinco estados del destino para respaldo/extracción; ocho variantes de `R5_Conserva_destino_legible_con_GLB_danado_frente_a_resto_ilegible`. |
+| Cambio de criterio respecto a R4/R5 | Ya no se restaura un respaldo cuyo GLB rechazaría la instalación normal, ni se promueve una extracción huérfana aunque sus archivos parezcan válidos. Las pruebas anteriores se actualizan expresamente a la regla de este encargo. La tolerancia al GLB dañado permanece en la lectura de paquetes ya instalados. | `R6_Descarta_respaldo_con_GLB_que_la_instalacion_rechaza`, dos estados del destino. |
+
+**Rojo observado:** la matriz definitiva de 12 casos R6 falló completa contra las DLL de producción anteriores al cambio; cero superados y cero omitidos. Diez variantes activaban contenido rechazado por la instalación normal y las dos de manifiesto inválido no avisaban del descarte. Antes se ejecutó una primera matriz de seis casos, también roja; se corrigió el fixture de módulo para exigir que su manifiesto fuera válido antes de probar la prohibición del tipo.
+
+La restauración de `.anterior-*` es un rollback de contenido previamente instalado; no vuelve a autenticar un ZIP que ya no existe. La extracción incompleta se trata de forma conservadora precisamente porque no conserva esa garantía. No se implementa reanudación automática desde un ZIP persistido ni se modifica la política de firmas de las instalaciones locales o del catálogo.
+
+Comandos de comprobación (una ejecución a la vez, con el entorno, TEMP, dos procesadores y `-m:2` fijados por `build/probar-p0.ps1`):
+
+```powershell
+build\probar-p0.ps1 -Filtro 'FullyQualifiedName~LibraryRecoveryTests|FullyQualifiedName~LibrarySetTests|FullyQualifiedName~LibraryReviewTests'
+build\probar-p0.ps1 -Proyecto externo\rodaje\tests\Rodaje.Packages.Tests\Rodaje.Packages.Tests.csproj -Filtro 'FullyQualifiedName~PackageInstallerTests|FullyQualifiedName~InstallContractTests|FullyQualifiedName~ManifestReaderTests|FullyQualifiedName~ExtraKindsTests|FullyQualifiedName~SignedIndexTests|FullyQualifiedName~GitHubReleaseDownloaderTests'
+build\probar-p0.ps1 -Proyecto src\Unicomp.App\Unicomp.App.csproj -Compilar
+build\probar-p0.ps1 -Proyecto tests\Unicomp.App.Tests\Unicomp.App.Tests.csproj -Filtro 'FullyQualifiedName~VersionRestoreTests|FullyQualifiedName~DocumentSessionTests|FullyQualifiedName~MontageReviewTests|FullyQualifiedName~ConnectionsPanelTests|FullyQualifiedName~CatalogSectionsTests'
+```
+
+**Verde de esta corrección:** 83 Core + 176 Rodaje + 37 App = **296 pruebas superadas**, cero fallidas y cero omitidas. El filtro exploratorio inicial de App seleccionó solo una prueba y pasó; se sustituyó por el filtro explícito de 37 casos indicado arriba. No se suma esa ejecución exploratoria a la batería definitiva. **Build de `Unicomp.App`: 0 advertencias y 0 errores**, con `-warnaserror`, en 2 min 58 s. Las salidas se comprobaron directamente en la ejecución; no se crearon carpetas de evidencias.
+
+Archivos modificados: `src/Unicomp.Core/Catalog/LibraryPackages.cs`, `src/Unicomp.Core/Catalog/LibrarySet.cs`, `tests/Unicomp.Core.Tests/LibraryRecoveryTests.cs`, `externo/rodaje/src/Rodaje.Packages/PackageInstaller.cs`, `externo/rodaje/tests/Rodaje.Packages.Tests/PackageInstallerTests.cs` y este informe. `git diff --check` pasa en Unicomp y Rodaje. No hay cambios preparados en los índices y los HEAD no cambian. Al terminar se comprobaron cero procesos con ejecutable dentro del worktree. Sin interfaz, suite completa, publicación Native AOT ni apagón físico; la interrupción se reproduce mediante estados de disco. Pendiente únicamente la revisión y confirmación de Claude, con los cambios de Rodaje dentro del submódulo y sin commit.
+
 ### C9: acabado
 
 Atajos completos y reasignables, preferencias, recorrido de primera vez del CAD y guía «Diseña la caja de tu montaje», montaje de rendimiento con las cifras de §8.5 en `experimentos.md`, autoprueba de §8.6 y repaso con ratón (puntos nuevos en `pruebas-a-mano.md`).

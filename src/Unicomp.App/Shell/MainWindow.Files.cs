@@ -184,7 +184,8 @@ internal sealed partial class MainWindow
             Refresh($"Abierto {Path.GetFileName(path)}.");
             if (document.Editor.Notice is { } notice)
             {
-                Notify(NotificationSeverity.Warning, "El montaje abrió con cambios", notice);
+                Notify(NotificationSeverity.Warning, "El montaje abrió con cambios", notice,
+                    notice.StartsWith("Faltan paquetes", StringComparison.Ordinal) ? new Rodaje.App.Services.NotificationAction("Instalar", OpenLibrary) : null);
             }
             OfferRecovery();
         }

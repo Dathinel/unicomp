@@ -1,0 +1,350 @@
+From c2161e7595174d992d1a430b7efa0b841b2e013e Mon Sep 17 00:00:00 2001
+From: Dathinel <danielgustavopp@gmail.com>
+Date: Mon, 23 Nov 2026 16:55:04 -0500
+Subject: [PATCH] Packages: ItemKind.Other y tipos extra para los paquetes de
+ componentes de Unicomp (P0.1)
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-Authored-By: Codex (OpenAI, gpt-6-astra) <noreply@openai.com>
+---
+ src/Rodaje.Packages/ManifestReader.cs         | 31 +++++++----
+ src/Rodaje.Packages/PackageInstaller.cs       | 15 +++---
+ src/Rodaje.Packages/PackageLibrary.cs         | 18 +++----
+ src/Rodaje.Packages/PackageManifest.cs        |  6 ++-
+ .../Rodaje.Packages.Tests/ExtraKindsTests.cs  | 54 +++++++++++++++++++
+ 5 files changed, 97 insertions(+), 27 deletions(-)
+ create mode 100644 tests/Rodaje.Packages.Tests/ExtraKindsTests.cs
+
+diff --git a/src/Rodaje.Packages/ManifestReader.cs b/src/Rodaje.Packages/ManifestReader.cs
+index 5036603..c54ecc1 100644
+--- a/src/Rodaje.Packages/ManifestReader.cs
++++ b/src/Rodaje.Packages/ManifestReader.cs
+@@ -11,9 +11,15 @@ public sealed record ManifestResult(PackageManifest? Manifest, IReadOnlyList<str
+ }
+ 
+ /// <summary>
+-/// Lee y valida el manifiesto. Los campos desconocidos se ignoran; un elemento de un tipo que este programa no conoce se
+-/// omite con un aviso (un paquete más nuevo sigue sirviendo en parte).
++/// Opciones que una aplicación declara para ampliar los tipos de contenido y permitir autor vacío.
+ /// </summary>
++public sealed record ReadOptions
++{
++    public IReadOnlySet<string> ExtraKinds { get; init; } = new HashSet<string>(StringComparer.Ordinal);
++    public bool AllowEmptyAuthor { get; init; }
++}
++
++/// <summary>Lee y valida el manifiesto. Un tipo no declarado se omite con un aviso.</summary>
+ public static class ManifestReader
+ {
+     public const int MaxManifestBytes = 1 << 20;
+@@ -29,7 +35,7 @@ public static class ManifestReader
+         MaxDepth = 32,
+     };
+ 
+-    public static ManifestResult ReadFile(string path, bool checkFiles = true)
++    public static ManifestResult ReadFile(string path, bool checkFiles = true, ReadOptions? options = null)
+     {
+         ArgumentException.ThrowIfNullOrEmpty(path);
+         var info = new FileInfo(path);
+@@ -57,12 +63,13 @@ public static class ManifestReader
+             return Fail($"No se pudo leer {PackageManifest.FileName}: {ex.Message}");
+         }
+ 
+-        return Read(text, checkFiles ? Path.GetDirectoryName(Path.GetFullPath(path)) : null);
++        return Read(text, checkFiles ? Path.GetDirectoryName(Path.GetFullPath(path)) : null, options);
+     }
+ 
+     /// <param name="json">Contenido del manifiesto.</param>
+     /// <param name="packageDirectory">Si se da, se comprueba que los archivos de los elementos existan dentro de la carpeta.</param>
+-    public static ManifestResult Read(string json, string? packageDirectory = null)
++    /// <param name="options">Tipos adicionales declarados por la aplicación.</param>
++    public static ManifestResult Read(string json, string? packageDirectory = null, ReadOptions? options = null)
+     {
+         ArgumentNullException.ThrowIfNull(json);
+         JsonDocument document;
+@@ -90,7 +97,7 @@ public static class ManifestReader
+             var errors = new List<string>();
+             var warnings = new List<string>();
+             PackageManifest? manifest = document.RootElement.ValueKind == JsonValueKind.Object
+-                ? Build(document.RootElement, packageDirectory, errors, warnings)
++                ? Build(document.RootElement, packageDirectory, errors, warnings, options)
+                 : null;
+             if (document.RootElement.ValueKind != JsonValueKind.Object)
+             {
+@@ -103,7 +110,7 @@ public static class ManifestReader
+ 
+     private static ManifestResult Fail(string error) => new(null, [error], []);
+ 
+-    private static PackageManifest? Build(JsonElement root, string? directory, List<string> errors, List<string> warnings)
++    private static PackageManifest? Build(JsonElement root, string? directory, List<string> errors, List<string> warnings, ReadOptions? options)
+     {
+         int? formatValue = Integer(root, "formatVersion", errors);
+         if (formatValue > PackageManifest.CurrentFormatVersion)
+@@ -151,7 +158,8 @@ public static class ManifestReader
+         }
+ 
+         string? name = Text(root, "name", errors, SafeText.MaxName);
+-        string? author = Text(root, "author", errors, SafeText.MaxName);
++        string? author = options?.AllowEmptyAuthor == true && root.TryGetProperty("author", out var a) && a.ValueKind == JsonValueKind.String && a.GetString() == ""
++            ? "" : Text(root, "author", errors, SafeText.MaxName);
+         string? license = Text(root, "license", errors, SafeText.MaxLicense);
+         string? description = OptionalText(root, "description", errors, SafeText.MaxDescription, multiline: true);
+         Uri? repository = null;
+@@ -172,7 +180,7 @@ public static class ManifestReader
+             errors.Add($"El programa «{app}» de apps no es un identificador válido.");
+         }
+ 
+-        List<PackageItem> items = Items(root, directory, errors, warnings);
++        List<PackageItem> items = Items(root, directory, errors, warnings, options);
+         ModuleInfo? module = null;
+         if (kind == PackageKind.Module)
+         {
+@@ -210,7 +218,7 @@ public static class ManifestReader
+         };
+     }
+ 
+-    private static List<PackageItem> Items(JsonElement root, string? directory, List<string> errors, List<string> warnings)
++    private static List<PackageItem> Items(JsonElement root, string? directory, List<string> errors, List<string> warnings, ReadOptions? options)
+     {
+         var items = new List<PackageItem>();
+         if (!root.TryGetProperty("items", out JsonElement array))
+@@ -269,6 +277,7 @@ public static class ManifestReader
+             }
+ 
+             ItemKind? kind = kindText is null ? null : ParseItemKind(kindText);
++            if (kind is null && kindText is not null && kindText != "module" && options?.ExtraKinds.Contains(kindText) == true) kind = ItemKind.Other;
+             if (kindText is not null && kind is null)
+             {
+                 if (kindText == "module")
+@@ -296,7 +305,7 @@ public static class ManifestReader
+             }
+ 
+             items.Add(new PackageItem(id!, kind!.Value, name!, file, OptionalText(element, "description", errors, SafeText.MaxDescription, multiline: true),
+-                OptionalText(element, "license", errors, SafeText.MaxLicense), preview, fonts));
++                OptionalText(element, "license", errors, SafeText.MaxLicense), preview, fonts, OtherKind: kind == ItemKind.Other ? kindText : null));
+         }
+ 
+         return items;
+diff --git a/src/Rodaje.Packages/PackageInstaller.cs b/src/Rodaje.Packages/PackageInstaller.cs
+index 1ae9a1d..834f824 100644
+--- a/src/Rodaje.Packages/PackageInstaller.cs
++++ b/src/Rodaje.Packages/PackageInstaller.cs
+@@ -89,7 +89,7 @@ public sealed record InstallLimits
+ /// Instalar, desinstalar y limpiar restos toman <see cref="OperationLockPath"/>, un bloqueo entre procesos: así dos
+ /// programas (o dos ventanas) con la misma carpeta nunca se cruzan, y la limpieza no ve como resto lo que otro está extrayendo.
+ /// </summary>
+-public sealed class PackageInstaller(PackageLocations locations, string appId, InstallLimits? limits = null)
++public sealed class PackageInstaller(PackageLocations locations, string appId, InstallLimits? limits = null, ReadOptions? readOptions = null)
+ {
+     private const string InstallingPrefix = ".instalando-";
+     private const string RemovingPrefix = ".desinstalando-";
+@@ -106,6 +106,8 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
+ 
+     /// <summary>Cuánto se espera a que otro proceso termine su operación antes de rendirse.</summary>
+     public TimeSpan BusyTimeout { get; init; } = TimeSpan.FromSeconds(10);
++    /// <summary>Validación de contenido específica de la aplicación, antes del intercambio atómico.</summary>
++    public Action<InstalledPackage>? ValidateContent { get; init; }
+ 
+     /// <summary>Archivo junto a <see cref="PackageLocations.Packages"/> que se abre sin compartir mientras dura una operación.</summary>
+     public string OperationLockPath =>
+@@ -167,7 +169,7 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
+         try
+         {
+             Extract(archive, staging, cancellationToken);
+-            ManifestResult read = ManifestReader.ReadFile(Path.Combine(staging, PackageManifest.FileName));
++            ManifestResult read = ManifestReader.ReadFile(Path.Combine(staging, PackageManifest.FileName), options: readOptions);
+             if (read.Manifest is not { } manifest)
+             {
+                 throw new PackageInstallException("El paquete no es válido: " + string.Join(" ", read.Errors));
+@@ -204,9 +206,10 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
+             }
+ 
+             beforeCommit?.Invoke(manifest);
++            ValidateContent?.Invoke(new InstalledPackage(manifest, staging, PackageOrigin.Installed));
+             if (Directory.Exists(target))
+             {
+-                previous = ManifestReader.ReadFile(Path.Combine(target, PackageManifest.FileName), checkFiles: false).Manifest?.Version;
++                previous = ManifestReader.ReadFile(Path.Combine(target, PackageManifest.FileName), checkFiles: false, options: readOptions).Manifest?.Version;
+                 if (!allowReplace)
+                 {
+                     throw new PackageReplaceBlockedException(manifest.Id, manifest.Name, previous);
+@@ -364,7 +367,7 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
+     }
+ 
+     /// <summary>Una versión apartada durante una actualización: sobra si la nueva está completa; si no, vuelve a su sitio.</summary>
+-    private static bool ResolvePrevious(string root, string aside)
++    private bool ResolvePrevious(string root, string aside)
+     {
+         string name = Path.GetFileName(aside);
+         int idStart = PreviousPrefix.Length + TagLength + 1;
+@@ -399,7 +402,7 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
+     }
+ 
+     /// <summary>Si la carpeta tiene un manifiesto válido con ese id y todos los archivos que nombra.</summary>
+-    private static bool IsComplete(string directory, string id)
++    private bool IsComplete(string directory, string id)
+     {
+         if (!Directory.Exists(directory))
+         {
+@@ -408,7 +411,7 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
+ 
+         try
+         {
+-            return ManifestReader.ReadFile(Path.Combine(directory, PackageManifest.FileName)).Manifest?.Id == id;
++            return ManifestReader.ReadFile(Path.Combine(directory, PackageManifest.FileName), options: readOptions).Manifest?.Id == id;
+         }
+         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+         {
+diff --git a/src/Rodaje.Packages/PackageLibrary.cs b/src/Rodaje.Packages/PackageLibrary.cs
+index 4a20710..103d140 100644
+--- a/src/Rodaje.Packages/PackageLibrary.cs
++++ b/src/Rodaje.Packages/PackageLibrary.cs
+@@ -91,7 +91,7 @@ public static class PackageLibrary
+ {
+     public const string OwnPackageId = "propios";
+ 
+-    public static PackageScan Scan(PackageLocations locations, string appId)
++    public static PackageScan Scan(PackageLocations locations, string appId, ReadOptions? options = null)
+     {
+         ArgumentNullException.ThrowIfNull(locations);
+         ArgumentException.ThrowIfNullOrEmpty(appId);
+@@ -99,12 +99,12 @@ public static class PackageLibrary
+         var problems = new List<PackageProblem>();
+         foreach (string bundled in locations.Bundled)
+         {
+-            ScanRoot(bundled, PackageOrigin.Bundled, appId, found, problems);
++            ScanRoot(bundled, PackageOrigin.Bundled, appId, found, problems, options);
+         }
+ 
+-        ScanRoot(locations.Packages, PackageOrigin.Installed, appId, found, problems);
+-        ScanRoot(locations.Modules, PackageOrigin.Installed, appId, found, problems);
+-        if (ScanOwn(locations.Own, appId, problems) is { } own)
++        ScanRoot(locations.Packages, PackageOrigin.Installed, appId, found, problems, options);
++        ScanRoot(locations.Modules, PackageOrigin.Installed, appId, found, problems, options);
++        if (ScanOwn(locations.Own, appId, problems, options) is { } own)
+         {
+             found[own.Id] = own;
+         }
+@@ -113,7 +113,7 @@ public static class PackageLibrary
+         return new PackageScan(packages, problems);
+     }
+ 
+-    private static void ScanRoot(string root, PackageOrigin origin, string appId, Dictionary<string, InstalledPackage> found, List<PackageProblem> problems)
++    private static void ScanRoot(string root, PackageOrigin origin, string appId, Dictionary<string, InstalledPackage> found, List<PackageProblem> problems, ReadOptions? options)
+     {
+         IEnumerable<string> directories;
+         try
+@@ -140,7 +140,7 @@ public static class PackageLibrary
+                 continue;
+             }
+ 
+-            ManifestResult result = ManifestReader.ReadFile(Path.Combine(directory, PackageManifest.FileName));
++            ManifestResult result = ManifestReader.ReadFile(Path.Combine(directory, PackageManifest.FileName), options: options);
+             if (result.Manifest is not { } manifest)
+             {
+                 problems.Add(new PackageProblem(directory, string.Join(" ", result.Errors)));
+@@ -165,7 +165,7 @@ public static class PackageLibrary
+     /// Los elementos propios: un <c>paquete.json</c> en la carpeta, o archivos <c>*.json</c> sueltos (uno por elemento, en
+     /// cualquier subcarpeta) con <c>kind</c> y <c>name</c>, y opcionalmente <c>id</c> y <c>description</c>.
+     /// </summary>
+-    private static InstalledPackage? ScanOwn(string root, string appId, List<PackageProblem> problems)
++    private static InstalledPackage? ScanOwn(string root, string appId, List<PackageProblem> problems, ReadOptions? options)
+     {
+         if (!Directory.Exists(root))
+         {
+@@ -175,7 +175,7 @@ public static class PackageLibrary
+         string manifestPath = Path.Combine(root, PackageManifest.FileName);
+         if (File.Exists(manifestPath))
+         {
+-            ManifestResult result = ManifestReader.ReadFile(manifestPath);
++            ManifestResult result = ManifestReader.ReadFile(manifestPath, options: options);
+             if (result.Manifest is { } manifest)
+             {
+                 return new InstalledPackage(manifest with { Id = OwnPackageId }, Path.GetFullPath(root), PackageOrigin.Own);
+diff --git a/src/Rodaje.Packages/PackageManifest.cs b/src/Rodaje.Packages/PackageManifest.cs
+index fd0f322..94285d4 100644
+--- a/src/Rodaje.Packages/PackageManifest.cs
++++ b/src/Rodaje.Packages/PackageManifest.cs
+@@ -26,6 +26,9 @@ public enum ItemKind
+ 
+     /// <summary>Un preajuste de exportación (<c>rodaje.exportpreset</c>): contenedor, códecs, tamaño, tasa y sonoridad.</summary>
+     ExportPreset,
++
++    /// <summary>Tipo declarado por la aplicaci?n en ReadOptions.ExtraKinds.</summary>
++    Other,
+ }
+ 
+ /// <summary>
+@@ -46,7 +49,8 @@ public sealed record PackageItem(
+     string? License = null,
+     string? Preview = null,
+     IReadOnlyList<string>? Files = null,
+-    string? LegacyId = null)
++    string? LegacyId = null,
++    string? OtherKind = null)
+ {
+     /// <summary>Tope de un archivo de fuente (D-029).</summary>
+     public const long MaxFontFileBytes = 20L * 1024 * 1024;
+diff --git a/tests/Rodaje.Packages.Tests/ExtraKindsTests.cs b/tests/Rodaje.Packages.Tests/ExtraKindsTests.cs
+new file mode 100644
+index 0000000..eb5804c
+--- /dev/null
++++ b/tests/Rodaje.Packages.Tests/ExtraKindsTests.cs
+@@ -0,0 +1,54 @@
++namespace Rodaje.Packages.Tests;
++
++public sealed class ExtraKindsTests
++{
++    [Fact]
++    public void Recuperacion_tras_apagon_conserva_opciones_de_la_aplicacion()
++    {
++        string root = Path.Combine(Path.GetTempPath(), "rodaje-extra-" + Guid.NewGuid().ToString("N"));
++        var locations = PackageLocations.Under(root);
++        string aside = Path.Combine(locations.Packages, ".anterior-0123456789ab-mi-pieza");
++        Directory.CreateDirectory(aside);
++        try
++        {
++            File.WriteAllText(Path.Combine(aside, "paquete.json"), """
++                {"formatVersion":1,"id":"mi-pieza","version":"1.0.0","kind":"content",
++                 "name":"Pieza","author":"","license":"CC-BY-4.0","apps":["unicomp"],
++                 "items":[{"id":"catalogo","kind":"component","name":"Pieza","file":"catalogo.json"}]}
++                """);
++            File.WriteAllText(Path.Combine(aside, "catalogo.json"), "{}");
++            var options = new ReadOptions { AllowEmptyAuthor = true, ExtraKinds = new HashSet<string>(StringComparer.Ordinal) { "component" } };
++            var installer = new PackageInstaller(locations, "unicomp", readOptions: options);
++            Assert.Equal(1, installer.CleanUpLeftovers());
++            Assert.True(File.Exists(Path.Combine(locations.Packages, "mi-pieza", "catalogo.json")));
++        }
++        finally { Directory.Delete(root, true); }
++    }
++
++    [Fact]
++    public void Sin_declaracion_se_omite_y_el_tipo_no_elude_rutas_seguras()
++    {
++        const string json = """
++            {"formatVersion":1,"id":"unicomp-sensores","version":"1.0.0",
++             "name":"Sensores","author":"Prueba","license":"CC-BY-4.0","apps":["unicomp"],
++             "items":[{"id":"catalogo","kind":"component","name":"Sensores","file":"../catalogo.json"}]}
++            """;
++        Assert.Empty(ManifestReader.Read(json).Manifest!.Items);
++        var accepted = ManifestReader.Read(json, options: new ReadOptions { ExtraKinds = new HashSet<string>(StringComparer.Ordinal) { "component" } });
++        Assert.False(accepted.IsValid);
++        Assert.NotEmpty(accepted.Errors);
++    }
++    [Fact]
++    public void Unicomp_conserva_el_tipo_component_declarado()
++    {
++        var result = ManifestReader.Read("""
++            {"formatVersion":1,"id":"unicomp-sensores","version":"1.0.0",
++             "name":"Sensores","author":"Prueba","license":"CC-BY-4.0","apps":["unicomp"],
++             "items":[{"id":"catalogo","kind":"component","name":"Sensores","file":"catalogo.json"}]}
++            """, options: new ReadOptions { ExtraKinds = new HashSet<string>(StringComparer.Ordinal) { "component" } });
++        Assert.True(result.IsValid, string.Join(" ", result.Errors));
++        var item = Assert.Single(result.Manifest!.Items);
++        Assert.Equal(ItemKind.Other, item.Kind);
++        Assert.Equal("component", item.OtherKind);
++    }
++}
+-- 
+2.54.0.windows.1
+

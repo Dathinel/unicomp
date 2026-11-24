@@ -471,8 +471,24 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     /// <summary>La malla de una pieza leída de su GLB, con el hash bajo el que se archiva su miniatura; no toca la GPU, vale en cualquier hilo.</summary>
     internal static LoadedMesh ReadMesh(ComponentDefinition component)
     {
-        byte[] glb = File.ReadAllBytes(Path.Combine(EditorServices.LibraryDirectory, component.File!));
-        return new LoadedMesh(TriangleMesh.FromGlb(GlbReader.Read(glb)), GlbHash.Of(glb));
+        try
+        {
+            if (component.File is { } file)
+            {
+                byte[] glb = File.ReadAllBytes(Path.Combine(EditorServices.LibraryDirectory, file));
+                return new LoadedMesh(TriangleMesh.FromGlb(GlbReader.Read(glb)), GlbHash.Of(glb));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        var bounds = component.Bounds ?? new Aabb(new(-.005f, 0, -.005f), new(.005f, .01f, .005f));
+        var unit = Cube(Vec3.Zero, 1, new Vector4(.5f, .65f, .8f, .35f));
+        var size = bounds.Max.ToNumerics() - bounds.Min.ToNumerics();
+        var center = (bounds.Max.ToNumerics() + bounds.Min.ToNumerics()) / 2;
+        var box = new TriangleMesh(unit.Positions.Select(p => p * size + center).ToArray(), unit.Normals, unit.Colors, unit.Indices);
+        var meshes = new List<(TriangleMesh Mesh, Vec3 Offset)> { (box, Vec3.Zero) };
+        foreach (var pin in component.Pins)
+            meshes.Add((Cube(pin.Position.ToNumerics(), .001f, new Vector4(1, .75f, .25f, 1)), Vec3.Zero));
+        return new LoadedMesh(TriangleMesh.Combine(meshes), "respaldo-" + component.Id);
     }
 
     /// <summary>Cuántas bandas trae el modelo de la pieza: cinco si su GLB tiene un nodo <c>_Banda4</c> (resistencias de película metálica al 1 %), cuatro si no.</summary>
@@ -498,7 +514,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
 
         (GpuMesh, GpuMesh[])? parts = null;
         var definition = Session!.Views.Catalog.Get(id);
-        if (definition.File is not null)
+        if (definition.File is not null && File.Exists(Path.Combine(EditorServices.LibraryDirectory, definition.File)))
         {
             var glb = GlbReader.Read(Path.Combine(EditorServices.LibraryDirectory, definition.File));
             var bands = Enumerable.Range(0, glb.Nodes.Any(n => ResistorBands.IsBandNode(n.Name, 4)) ? 5 : 4).Select(i => TriangleMesh.FromGlb(glb, n => ResistorBands.IsBandNode(n, i))).ToList();

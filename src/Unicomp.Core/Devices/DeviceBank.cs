@@ -75,9 +75,9 @@ public sealed class DeviceBank
         var bank = new DeviceBank { _sim = sim };
         foreach (var c in circuit.Components)
         {
-            var factories = DeviceRegistry.For(c.DefinitionId);
-            if (factories.Count == 0) continue;
             var def = catalog.Get(c.DefinitionId);
+            var factories = DeviceRegistry.For(def);
+            if (factories.Count == 0) continue;
             int Node(string pin) => nodes.Node(new PinRef(c.Reference, pin));
             var quantities = new Dictionary<string, double>(StringComparer.Ordinal);
             foreach (var f in factories)
