@@ -564,8 +564,7 @@ public sealed class GitRoundsTests : IDisposable
         git.Run("merge", "--no-commit", "ana").RequireSuccess();
         File.WriteAllText(readme, "de Ana y lo mío\n");
         new GitMerge(git, EstacionMeteoTests.Catalog).Abandon();
-        string kept = Path.Combine(git.Folder, GitMerge.PendingFolder, GitMerge.AbandonedFolder, "LEEME.md");
-        Assert.True(File.Exists(kept));
+        string kept = Assert.Single(Directory.GetFiles(Path.Combine(git.Folder, GitMerge.PendingFolder, GitMerge.AbandonedFolder), "LEEME.md", SearchOption.AllDirectories));
         Assert.Equal("de Ana y lo mío\n", File.ReadAllText(kept));
     }
 }

@@ -88,7 +88,7 @@ internal sealed partial class TeamView
     {
         if (Folder is not { } folder) return;
         // Mirar si hay algo que revisar no toca el árbol: sin unión pendiente (o sin Git) no se marca ni se recarga nada.
-        UiTask.Run(GitActionAsync(folder, static (_, merge) => merge.Resume(), checkSaved: false, needed: PendingReview, key: "comprobar-git|" + folder));
+        UiTask.Run(GitActionAsync(folder, static (_, merge) => merge.Resume(), checkSaved: false, needed: PendingReview, key: "comprobar-git|" + folder + "|" + (DocumentGeneration?.Invoke() ?? 0)));
     }
 
     private static bool PendingReview(ProjectGit git) =>

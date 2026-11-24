@@ -1146,6 +1146,17 @@ Sin altos; 3 medios, arreglados. Las pruebas `Review9_*` se vieron fallar quitan
 
 Bajos atendidos: recargar o volver sobre un árbol inválido avisa; `Accept` lista los conflictos con `-z` (rutas con tildes). Queda: si `merge --abort` falla a medias, reintentar «Volver» falla igual (los archivos ya están copiados y en Historial).
 
+#### Cuarta revisión de lectura (Claude, 23-nov, sobre `bdac9fa`)
+
+Sin altos; 2 medios, arreglados. Las pruebas `Review10_*` se vieron fallar quitando cada arreglo.
+
+| # | Hallazgo | Arreglo | Prueba |
+|---|---|---|---|
+| M1 | `antes-de-unir.txt` sobrevivía a Aceptar: un Git fallido después dejaba «Volver» restaurando la copia de una unión ya aceptada | Aceptar lo borra, y el número solo vale si la unión sigue pendiente (`suyo.unicomp`) | `Review10_a_leftover_number_from_an_accepted_merge_restores_nothing` |
+| M2 | Reabrir la carpeta mientras la comprobación anterior esperaba (con su diálogo abierto) se tragaba la nueva comprobación | La generación va en la clave: solo se agrupan las dos llamadas de una misma apertura | `Review10_reopening_while_the_previous_check_waits_checks_again` |
+
+Bajos atendidos: `.unicomp-union/` va en el `.gitignore` que escribe Unicomp (también en un repositorio creado fuera); cada abandono copia en su propia subcarpeta con fecha. Bajos que quedan: pulsar dos veces «Revisar unión pendiente» justo tras aceptar puede abrir otra revisión (la unión de Git no se confirma hasta «Enviar»); un «Volver» pulsado dos veces deja la marca puesta y se sale con «Recargar»; un `git add` con miles de rutas podría pasar el límite de la línea de órdenes de Windows.
+
 ## 11. Preguntas para Daniel
 
 Todo lo demás se decide con la opción recomendada de cada apartado (modelo de Blender, PNG y Media Foundation con «Editar en Rodaje», Render final por acumulación, panel común con chinchetas, carpeta y Git, sala entre pares con iroh y sin CRDT, alias sin correo, motor con API en C ya y apps nativas después). Queda una que depende de dinero y de hardware, no de un criterio:

@@ -380,6 +380,7 @@ public sealed class TeamGitActionsTests
     {
         Directory.CreateDirectory(Path.Combine(folder, GitMerge.PendingFolder));
         File.WriteAllText(Path.Combine(folder, GitMerge.PendingFolder, GitMerge.BeforeMergeFile), version.Number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        File.WriteAllBytes(Path.Combine(folder, GitMerge.PendingFolder, "suyo.unicomp"), []);
     }
 
     /// <summary>Tercera revisión del cierre (1): sin unión de Git pendiente, «Volver» no restaura una «Antes de unir» vieja del Historial.</summary>
@@ -437,6 +438,68 @@ public sealed class TeamGitActionsTests
                 Assert.Contains(view.Errors, e => e.StartsWith("No se ejecutó Git", StringComparison.Ordinal));
             });
             Assert.NotEqual(0, git.Run("rev-parse", "--verify", "persona").ExitCode);
+        }
+        finally { Writable(dir); }
+    }
+
+    /// <summary>Cuarta revisión del cierre (1): el número de una unión ya aceptada no vale para «Volver» (queda sin unión pendiente).</summary>
+    [Fact]
+    public async Task Review10_a_leftover_number_from_an_accepted_merge_restores_nothing()
+    {
+        var (dir, folder, document) = Project("aceptada.unicompdir", "Viejo");
+        using var temp = dir;
+        using (var zip = UnicompFolder.OpenAsZip(folder))
+        {
+            var old = ProjectHistory.Create(folder, zip.ToArray(), "Antes de unir", "", TeamIdentity.From("Ana", null, null)!, DateTimeOffset.Now);
+            Directory.CreateDirectory(Path.Combine(folder, GitMerge.PendingFolder));
+            File.WriteAllText(Path.Combine(folder, GitMerge.PendingFolder, GitMerge.BeforeMergeFile), old.Number.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        }
+        UnicompFolder.Save(folder, new Assembly { Notes = "Ahora" }, null);
+        await document.OpenAsync(folder);
+        await Assert.ThrowsAsync<IOException>(() => document.MergePrepareAsync(document.Generation, () => true, () => throw new IOException("sin red"), () => { }));
+        TeamView? view = null;
+        await RunOnUi(ui =>
+        {
+            ContentDialog.Answer = _ => ContentDialogResult.Primary;
+            view = new TeamView(document, folder);
+            Click(view, "Volver a Antes de unir");
+            ui.RunWhile(() => view.Errors.Count == 0);
+            return document.DrainAsync(TimeSpan.FromSeconds(10));
+        });
+        Assert.NotEmpty(view!.Errors);
+        Assert.Equal("Ahora", UnicompFolder.Load(folder).Notes);
+    }
+
+    /// <summary>Cuarta revisión del cierre (2): reabrir mientras la comprobación anterior espera vuelve a comprobar el documento nuevo.</summary>
+    [Fact]
+    public async Task Review10_reopening_while_the_previous_check_waits_checks_again()
+    {
+        var (dir, folder, document) = Project("reabrir.unicompdir", "Base");
+        using var temp = dir;
+        var git = PendingRepository(dir, folder);
+        try
+        {
+            _ = new GitMerge(git, document.Editor.Views.Catalog).Pull();
+            await document.OpenAsync(folder, acceptDisk: true);
+            await RunOnUi(async ui =>
+            {
+                // Sin respuesta: el diálogo de la primera comprobación se queda abierto (la persona aún no eligió).
+                ContentDialog.Answer = null;
+                var view = new TeamView(document, folder);
+                view.CheckGitConflicts();
+                ui.RunWhile(() => ContentDialog.Active is null && view.Errors.Count == 0);
+                Assert.Empty(view.Errors);
+                Assert.NotNull(ContentDialog.Active);
+                Assert.True(await document.OpenAsync(folder, acceptDisk: true));
+                Assert.False(document.DiskStale);
+                view.CheckGitConflicts();
+                // La persona cierra el primero con «Revisar después»; el de la segunda comprobación, igual.
+                var first = ContentDialog.Active!;
+                ContentDialog.Answer = _ => ContentDialogResult.None;
+                first.Finish(ContentDialogResult.None);
+                Assert.True(await view.DrainAsync());
+            });
+            Assert.True(document.DiskStale);
         }
         finally { Writable(dir); }
     }

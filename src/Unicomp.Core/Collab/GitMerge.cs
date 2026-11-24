@@ -133,7 +133,7 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
     public static int? PendingBeforeMerge(string folder)
     {
         string file = Path.Combine(folder, PendingFolder, BeforeMergeFile);
-        return File.Exists(file) && int.TryParse(File.ReadAllText(file), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int number) ? number : null;
+        return File.Exists(file) && File.Exists(Path.Combine(folder, PendingFolder, "suyo.unicomp")) && int.TryParse(File.ReadAllText(file), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int number) ? number : null;
     }
 
     private void SaveSnapshot(string name, string revision)
@@ -203,6 +203,7 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
         {
             foreach (string name in new[] { "base", "mio", "suyo" }) File.Delete(Path.Combine(Pending, name + ".unicomp"));
             File.Delete(WorktreeState);
+            File.Delete(Path.Combine(Pending, BeforeMergeFile));
         }
     }
 
@@ -218,7 +219,7 @@ public sealed class GitMerge(ProjectGit git, ComponentCatalog catalog, Commercia
             // demás que tuviera la persona sin confirmar (no lo tocó la unión) se queda como estaba. Lo de la carpeta ya está en Historial.
             var touched = Names(git.Run("diff", "--name-only", "-z")).Intersect(Names(git.Run("diff", "--cached", "--name-only", "-z")), StringComparer.Ordinal).ToArray();
             // Nada se pierde: lo que la persona cambió encima de la unión queda copiado en la carpeta de la unión (fuera de Git).
-            string kept = Path.Combine(Pending, AbandonedFolder);
+            string kept = Path.Combine(Pending, AbandonedFolder, DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", System.Globalization.CultureInfo.InvariantCulture));
             foreach (string path in touched)
                 if (File.Exists(Path.Combine(git.Folder, path)))
                 {
