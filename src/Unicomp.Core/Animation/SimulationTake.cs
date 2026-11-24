@@ -21,11 +21,12 @@ public sealed class SimulationTake
     /// <summary>Cada cuánto (s de simulación) se guarda un estado: 60 por segundo, como el 3D.</summary>
     public const double DefaultInterval = 1.0 / 60;
     private const string Magic = "UCTK";
-    private const int FormatVersion = 2;
+    // 3: con el LED de la placa de los micros en cada estado. La 2 (sin él) se sigue leyendo.
+    private const int FormatVersion = 3, OldestVersion = 2;
     // Separa pieza y pin en las corrientes por pin: una referencia o un pin con «.» no se parte mal.
     private const char PinSeparator = '\u001F';
 
-    private readonly List<string> _currents = [], _pins = [], _leds = [], _hot = [], _parts = [], _strings = [];
+    private readonly List<string> _currents = [], _pins = [], _leds = [], _hot = [], _parts = [], _strings = [], _boards = [];
     private readonly Dictionary<string, int> _index = new(StringComparer.Ordinal);
     private readonly List<CircuitWarning> _warnings = [];
     private readonly Dictionary<CircuitWarning, int> _warningIndex = [];
@@ -36,7 +37,8 @@ public sealed class SimulationTake
     /// <summary>Lo que pinta un dispositivo: pieza y modelo (en <c>_strings</c>), valores con nombre, texto y pantalla (en <c>_screens</c>, −1 sin ella).</summary>
     private sealed record Visual(int Component, int Device, int[] Names, double[] Values, int Text, int Screen);
 
-    private sealed record Frame(double Time, bool Converged, float[] Volts, float[] Amps, float[] PinAmps, byte[] LedState, float[] LedGlow, int[] Hot, float[] Poses, int[] Warnings, Visual[] Visuals);
+    private sealed record Frame(double Time, bool Converged, float[] Volts, float[] Amps, float[] PinAmps, byte[] LedState, float[] LedGlow, int[] Hot, float[] Poses, int[] Warnings, Visual[] Visuals,
+        int[] BoardLeds);
 
     public SimulationTake(double interval = DefaultInterval)
     {
@@ -93,6 +95,7 @@ public sealed class SimulationTake
             ledGlow[at] = status.Brightness;
         }
         var hot = snapshot.Overheated.Order(StringComparer.Ordinal).Select(r => Slot(_hot, "h:", r)).ToArray();
+        var boards = snapshot.BoardLeds.Order(StringComparer.Ordinal).Select(r => Slot(_boards, "b:", r)).ToArray();
         // La física se retiene: sin marcos nuevos (o sin los de una pieza), la pieza sigue donde estaba.
         float[] poses = _frames.Count > 0 ? _frames[^1].Poses : [];
         if (frames is { Count: > 0 })
@@ -133,8 +136,8 @@ public sealed class SimulationTake
             }
             return new Visual(String(v.Component), String(v.Device), [.. values.Select(kv => String(kv.Key))], [.. values.Select(kv => kv.Value)], v.Visual.Text is { } t ? String(t) : -1, screen);
         }).ToArray();
-        _frames.Add(new Frame(snapshot.Time, snapshot.Converged, volts, amps, pinAmps, ledState, ledGlow, hot, poses, warnings, shown));
-        ApproxBytes += 32 + 4L * (volts.Length + amps.Length + pinAmps.Length + ledGlow.Length + hot.Length + warnings.Length) + ledState.Length
+        _frames.Add(new Frame(snapshot.Time, snapshot.Converged, volts, amps, pinAmps, ledState, ledGlow, hot, poses, warnings, shown, boards));
+        ApproxBytes += 32 + 4L * (volts.Length + amps.Length + pinAmps.Length + ledGlow.Length + hot.Length + warnings.Length + boards.Length) + ledState.Length
             + (ReferenceEquals(poses, _frames.Count > 1 ? _frames[^2].Poses : null) ? 0 : 4L * poses.Length) + shown.Sum(v => 24 + 12L * v.Values.Length);
         return true;
     }
@@ -200,10 +203,12 @@ public sealed class SimulationTake
         for (int i = 0; i < f.LedState.Length; i++)
             if (f.LedState[i] > 0) leds[_leds[i]] = new LedStatus((LedState)(f.LedState[i] - 1), f.LedGlow[i]);
         var hot = f.Hot.Select(i => _hot[i]).ToHashSet(StringComparer.Ordinal);
+        var boards = f.BoardLeds.Select(i => _boards[i]).ToHashSet(StringComparer.Ordinal);
         return new SimulationSnapshot(f.Time, f.Converged, nodes, f.Volts.Select(v => (double)v).ToArray(), currents, leds, new Dictionary<string, LedBurn>(), hot)
         {
             PinCurrents = pins,
             Warnings = [.. f.Warnings.Select(i => _warnings[i])],
+            BoardLeds = boards,
         };
     }
 
@@ -246,6 +251,8 @@ public sealed class SimulationTake
                 w.Write(names.Count);
                 foreach (var n in names) Text(w, n);
             }
+            w.Write(_boards.Count);
+            foreach (var b in _boards) Text(w, b);
             w.Write(_warnings.Count);
             foreach (var x in _warnings)
             {
@@ -288,6 +295,7 @@ public sealed class SimulationTake
                     w.Write(v.Text);
                     w.Write(v.Screen);
                 }
+                Ints(w, f.BoardLeds);
             }
         }
         return memory.ToArray();
@@ -320,7 +328,9 @@ public sealed class SimulationTake
         {
             using var r = new BinaryReader(new MemoryStream(data), Encoding.UTF8);
             if (Encoding.ASCII.GetString(r.ReadBytes(4)) != Magic) throw new InvalidDataException("No es una toma de Unicomp.");
-            if (r.ReadInt32() is var version && version != FormatVersion) throw new InvalidDataException($"Toma de la versión {version}; esta lee la {FormatVersion}.");
+            int version = r.ReadInt32();
+            if (version < OldestVersion || version > FormatVersion)
+                throw new InvalidDataException($"Toma de la versión {version}; esta lee de la {OldestVersion} a la {FormatVersion}.");
             double interval = r.ReadDouble();
             if (!(interval > 0) || !double.IsFinite(interval)) throw Damaged();
             var take = new SimulationTake(interval) { Speed = r.ReadDouble() };
@@ -332,6 +342,12 @@ public sealed class SimulationTake
                 if (names.Count != n) throw Damaged();
             }
             if (take._pins.Any(p => p.IndexOf(PinSeparator, StringComparison.Ordinal) < 1)) throw Damaged();
+            if (version >= 3)
+            {
+                int n = ReadCount(r);
+                for (int i = 0; i < n; i++) take.Slot(take._boards, "b:", ReadText(r));
+                if (take._boards.Count != n) throw Damaged();
+            }
             int warnings = ReadCount(r);
             for (int i = 0; i < warnings; i++)
             {
@@ -370,6 +386,8 @@ public sealed class SimulationTake
                     if (!String(component) || !String(device) || !names.All(String) || visuals[k].Text != -1 && !String(visuals[k].Text) || visuals[k].Screen < -1 || visuals[k].Screen >= take._screens.Count)
                         throw Damaged();
                 }
+                int[] boardLeds = version >= 3 ? ReadInts(r) : [];
+                if (boardLeds.Any(b => (uint)b >= take._boards.Count)) throw Damaged();
                 if (amps.Length > take._currents.Count || pinAmps.Length > take._pins.Count || ledState.Length > take._leds.Count || ledGlow.Length != ledState.Length
                     || ledState.Any(s => s > (byte)LedState.Burnt + 1)
                     || hot.Any(h => (uint)h >= take._hot.Count) || frameWarnings.Any(h => (uint)h >= take._warnings.Count)
@@ -378,7 +396,7 @@ public sealed class SimulationTake
                     throw Damaged();
                 // La física retenida comparte el array con el estado anterior, como al grabar.
                 if (i > 0 && take._frames[^1].Poses.AsSpan().SequenceEqual(poses)) poses = take._frames[^1].Poses;
-                take._frames.Add(new Frame(time, converged, volts, amps, pinAmps, ledState, ledGlow, hot, poses, frameWarnings, visuals));
+                take._frames.Add(new Frame(time, converged, volts, amps, pinAmps, ledState, ledGlow, hot, poses, frameWarnings, visuals, boardLeds));
             }
             if (r.BaseStream.Position != data.Length) throw Damaged();
             return take;
