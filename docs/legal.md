@@ -116,6 +116,8 @@ Revisión de la ronda F0.6, hecha sobre los archivos de licencia de cada reposit
 
 **`avr-gdb` (F9) — GPL-3.0-or-later.** El depurador del AVR emulado habla con `avr-gdb` 17.2 de la cadena avr-gcc 16.1.0 de ZakKemble (https://github.com/ZakKemble/avr-gcc-build; GCC y binutils GPL-3, AVR-LibC BSD-3-Clause). Como el `xtensa-esp-elf-gdb` del núcleo esp32, es una herramienta externa que corre en su proceso por GDB/MI; **Unicomp no la redistribuye** (está en `.entorno\avr-gcc` del desarrollo y se busca también en `UNICOMP_AVR_GDB`). El núcleo `arduino:avr` 1.8.8 no trae gdb.
 
+**simavr (F9) — GPL-3.0-only, solo para pruebas.** Las pruebas del AVR usan `run_avr` de simavr (https://github.com/buserror/simavr, commit 13d4ed3) como oráculo: corren el mismo programa en nuestro AVR y en simavr y comparan pines y UART (`AvrSimavrTests`). Es un programa aparte que solo lanzan las pruebas, compilado en `.entorno\simavr` con su `COPYING`; Unicomp no lo enlaza, no lo incluye en el instalador ni lo redistribuye. Sin él, esas pruebas se omiten con su motivo.
+
 **Marca:** «Arduino» es marca de Arduino. Las placas de F9 se llaman «Placa Uno R3», «Placa Nano» y «Placa Mega 2560» (compatibles), sin la marca en el catálogo. La pestaña se llama «Código» y se dice «compatible con Arduino» o «usa arduino-cli», nunca «Arduino IDE».
 
 ### Física y comportamientos: Jolt, joltc y Wasmtime (van en el instalador)
