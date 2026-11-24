@@ -2809,7 +2809,7 @@ Revisión de lectura con ChatGPT (trabajo `codex-ucrevf10e-20261123-170255`), co
 | 8 | El flujo daba la vuelta a la flash con el módulo de su tamaño menos 3 | el mismo módulo que las lecturas |
 | 9 | La caché guardaba etiquetas y no datos | cada línea guarda sus 8 bytes: lo cacheado se lee de la caché hasta un FLUSH (§2.6.3.2); gdb, al escribir la flash, quita la línea |
 | 10 | Lo que sobró en la FIFO de envío del I²C esclavo salía en la lectura siguiente | se tira al empezar la lectura con TX_ABRT y ABRT_SLVFLUSH_TXFIFO (§4.3.10.1.2) |
-| 11 | El STM32 de Renode maestro leía el «espera» del bus como dato | como el ESP32 de QEMU, no sabe esperar a mitad de una llamada: su bus no le devuelve «espera» (`McuFamily.I2cMasterWaits`); el esclavo da lo que tenga |
+| 11 | El STM32 de Renode maestro leía el «espera» del bus como dato | como el ESP32 de QEMU, no sabe esperar a mitad de una llamada: su bus no le devuelve «espera» (`McuFamily.I2cMasterWaits`); el esclavo da lo que tenga. *Al unir F9 (23-nov):* el puente de Renode de F9 deja el byte pendiente y lo reintenta, así que el STM32 sí espera y `I2cMasterWaits` lo incluye (`I2cCrossFamilyTests`) |
 | 12 | Con los dos I2C (o los dos SPI) de una Pico como esclavos, uno quedaba escondido | el motor da un esclavo por controlador (`IMcuEngine.I2cTargets`, `SpiTargets`), cada uno en sus pines |
 | 13 | El SPI entre micros daba por conectados dos pines que no existen (−1 y −1) | SCK y el dato tienen que estar en una red de verdad |
 | 14 | Microwire no llevaba su CSn en la llamada | lo lleva (FSS bajo durante la trama, §4.4.3.13); en TI no, que es un pulso |

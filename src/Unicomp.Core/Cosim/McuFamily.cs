@@ -76,8 +76,12 @@ public sealed class McuFamily
     /// <summary>Cuántos números de pin hay (de 0 a este menos uno).</summary>
     public int PinCount { get; }
 
-    /// <summary>El maestro I²C de este micro sabe esperar a un esclavo que estira SCL (el bus le contesta «espera»).</summary>
-    public bool I2cMasterWaits => this == Avr || this == Mega || this == Rp2040;
+    /// <summary>
+    /// El maestro I²C de este micro sabe esperar a un esclavo que estira SCL (el bus le contesta «espera»): el AVR y el RP2040 reintentan
+    /// en su TWI/DW_apb_i2c; el STM32, en el periférico I2C del puente de Renode (deja el byte pendiente y lo reintenta en la corrida
+    /// siguiente, F9). El ESP32 solo con el módulo de QEMU que lo sabe hacer (parche 0014, <see cref="IMcuEngine.SupportsI2cStretch"/>).
+    /// </summary>
+    public bool I2cMasterWaits => this == Avr || this == Mega || this == Rp2040 || this == Stm32F1 || this == Stm32F4;
 
     /// <summary>El pin de la placa que alimenta el micro (su VDD).</summary>
     public string SupplyPin { get; }
