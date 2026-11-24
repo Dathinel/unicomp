@@ -94,12 +94,10 @@ public static partial class BoardLint
 
     private const string NoRadio = "La Pico W emulada arranca su CYW43439 en un aire sin redes: el Wi-Fi no conecta en la simulación (no encuentra la red ni da IP; un escaneo no ve ninguna); en la placa real sí";
 
-    private const string NoMicroPythonW =
-        "MicroPython para la Pico W (RPI_PICO_W) no está en el gestor de placas: con el de la Pico no hay módulo network y Pin(\"LED\") mueve GP25, que en la Pico W es el CS de la radio y no enciende el LED. Con Arduino-Pico (rpipicow) el LED y el Wi-Fi sí van";
 
     /// <summary>
-    /// Los avisos de la placa en un programa de MicroPython: en la Pico W, el Wi-Fi (<c>network.WLAN</c>) y el LED de la placa
-    /// (<c>Pin("LED")</c>) necesitan el MicroPython de la Pico W, que no está en el gestor de placas.
+    /// Los avisos de la placa en un programa de MicroPython: en la Pico W, el Wi-Fi (<c>network.WLAN</c>) arranca en un aire sin redes y no
+    /// conecta. El LED de la placa (<c>Pin("LED")</c>) va de verdad, por la radio, con el MicroPython de la Pico W.
     /// </summary>
     public static IReadOnlyList<CodeDiagnostic> CheckPython(IReadOnlyDictionary<string, string> files, McuCard card)
     {
@@ -111,10 +109,9 @@ public static partial class BoardLint
             // Los comentarios de Python fuera: de # al final de la línea (sin mirar si va dentro de una cadena).
             string text = PythonComment().Replace(raw, m => new string(' ', m.Length));
             var lines = new LineIndex(text);
-            if (card.NotEmulated.Contains("micropython-w") && PythonWlan().Match(text) is { Success: true } w)
-                list.Add(new CodeDiagnostic(file, lines.Position(w.Index), lines.Position(w.Index + w.Length), DiagnosticSeverity.Warning, NoMicroPythonW, Source));
-            if (card.NotEmulated.Contains("micropython-w") && PythonLed().Match(text) is { Success: true } l)
-                list.Add(new CodeDiagnostic(file, lines.Position(l.Index), lines.Position(l.Index + l.Length), DiagnosticSeverity.Warning, NoMicroPythonW, Source));
+            // El Wi-Fi de la Pico W arranca (MicroPython de la Pico W) pero el aire está vacío; Pin("LED") ya enciende el LED por la radio.
+            if (card.NotEmulated.Contains("wifi") && PythonWlan().Match(text) is { Success: true } w)
+                list.Add(new CodeDiagnostic(file, lines.Position(w.Index), lines.Position(w.Index + w.Length), DiagnosticSeverity.Warning, NoRadio, Source));
         }
 
         return list;
@@ -335,6 +332,4 @@ public static partial class BoardLint
     [GeneratedRegex(@"\bnetwork\s*\.\s*WLAN\s*\(|\bimport\s+network\b")]
     private static partial Regex PythonWlan();
 
-    [GeneratedRegex(@"\bPin\s*\(\s*[""']LED[""']")]
-    private static partial Regex PythonLed();
 }

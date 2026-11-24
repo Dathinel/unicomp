@@ -35,9 +35,10 @@ public sealed class Rp2040PicoWTests(ITestOutputHelper output)
             ["main.py"] = "# network.WLAN en un comentario no cuenta\nimport network\nfrom machine import Pin\nled = Pin(\"LED\", Pin.OUT)\nwlan = network.WLAN(network.STA_IF)\n",
         };
         var found = BoardLint.CheckPython(files, Card("Placa_Pico_W"));
-        Assert.Equal(2, found.Count);
-        Assert.Contains(found, d => d.Message.Contains("RPI_PICO_W", StringComparison.Ordinal) && d.Start.Line == 1);
-        Assert.Contains(found, d => d.Message.Contains("Pin(\"LED\")", StringComparison.Ordinal) && d.Message.Contains("RPI_PICO_W", StringComparison.Ordinal) && d.Start.Line == 3);
+        // Con el MicroPython de la Pico W el LED va: solo avisa el Wi-Fi, que no encuentra redes.
+        var one = Assert.Single(found);
+        Assert.Contains("aire sin redes", one.Message, StringComparison.Ordinal);
+        Assert.Equal(1, one.Start.Line);
         Assert.Empty(BoardLint.CheckPython(files, Card("Placa_Pico")));
         Assert.Empty(BoardLint.CheckPython(new Dictionary<string, string> { ["main.py"] = "from machine import Pin\nPin(25, Pin.OUT).on()\n" }, Card("Placa_Pico_W")));
     }
