@@ -107,10 +107,10 @@ internal sealed partial class OscilloscopeView : UserControl
     {
         _services = services;
         _timer?.Stop();
-        _timer = DispatcherQueue.CreateTimer();
+        _timer = Shell.UiTimers.Create(DispatcherQueue);
         _timer.Interval = TimeSpan.FromMilliseconds(100);
         _timer.IsRepeating = true;
-        _timer.Tick += (_, _) => Tick();
+        _timer.Tick += Shell.UiTimers.Guarded(() => Tick());
         _timer.Start();
     }
 

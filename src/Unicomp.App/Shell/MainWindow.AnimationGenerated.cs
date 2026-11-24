@@ -103,7 +103,7 @@ internal sealed partial class MainWindow
         _recordingViews = session.Views;
         _recordingAt = session.Animation.Transport.FrameStartTicks;
         _recordingStarted = Stopwatch.GetTimestamp();
-        _recordingTimer ??= DispatcherQueue.CreateTimer();
+        _recordingTimer ??= UiTimers.Create(DispatcherQueue);
         _recordingTimer.Interval = TimeSpan.FromMilliseconds(16);
         _recordingTimer.IsRepeating = true;
         _recordingTimer.Tick -= OnRecordingTick;

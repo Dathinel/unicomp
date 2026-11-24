@@ -18,8 +18,8 @@ internal sealed partial class MainWindow
 
     private void SetUpAutosave()
     {
-        _autosaveTimer = DispatcherQueue.CreateTimer();
-        _autosaveTimer.Tick += (_, _) => UiTask.Run(AutosaveAsync());
+        _autosaveTimer = UiTimers.Create(DispatcherQueue);
+        _autosaveTimer.Tick += UiTimers.Guarded(() => UiTask.Run(AutosaveAsync()));
         ApplyAutosaveInterval();
     }
 

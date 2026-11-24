@@ -51,10 +51,10 @@ public partial class App : Application
         var window = new MainWindow(Settings, selfTest, measure, Program.Capture, Program.Chaos);
         _window = window;
         WindowPlacement.Restore(window, Settings.Current);
-        var timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
+        var timer = UiTimers.Create(DispatcherQueue.GetForCurrentThread());
         _saveTimer = timer;
         timer.Interval = TimeSpan.FromSeconds(2);
-        timer.Tick += (_, _) => SaveSettings();
+        timer.Tick += UiTimers.Guarded(() => SaveSettings());
         timer.Start();
         window.Closed += (_, _) =>
         {

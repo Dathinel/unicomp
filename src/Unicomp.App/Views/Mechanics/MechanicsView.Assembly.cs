@@ -905,7 +905,7 @@ internal sealed partial class MechanicsView
     private void Animate(Func<bool> tick)
     {
         _timer?.Stop();
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000.0 / 60) };
+        _timer = Shell.UiTimers.Track(new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000.0 / 60) });
         _timer.Tick += (_, _) =>
         {
             if (!tick()) _timer?.Stop();

@@ -88,10 +88,10 @@ internal sealed partial class TimelineView : UserControl, IEditorView
     {
         _services = services;
         _timer?.Stop();
-        _timer = DispatcherQueue.CreateTimer();
+        _timer = Shell.UiTimers.Create(DispatcherQueue);
         _timer.Interval = TimeSpan.FromMilliseconds(33);
         _timer.IsRepeating = true;
-        _timer.Tick += (_, _) => Tick();
+        _timer.Tick += Shell.UiTimers.Guarded(() => Tick());
     }
 
     /// <summary>Abre o cierra el panel: la escena enseña la pose animada mientras está abierto.</summary>

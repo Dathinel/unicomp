@@ -181,7 +181,9 @@ public sealed partial class ArduinoCli
             StandardErrorEncoding = Encoding.UTF8,
         };
         foreach (string a in ConfigFile is null ? arguments : ["--config-file", ConfigFile, .. arguments]) start.ArgumentList.Add(a);
+        using var temp = ProcessTemp.Give(start, "cli");
         using var process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo lanzar arduino-cli.");
+        temp.Process = process;
         if (OperatingSystem.IsWindows()) Job.TryAssign(process);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(Timeout);

@@ -81,10 +81,10 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         }
 
         // Por si WinUI no pintara mientras está oculta: a los 3 s se muestra igual.
-        var failsafe = DispatcherQueue.CreateTimer();
+        var failsafe = UiTimers.Create(DispatcherQueue);
         failsafe.Interval = TimeSpan.FromSeconds(3);
         failsafe.IsRepeating = false;
-        failsafe.Tick += (_, _) => OnFirstFrame();
+        failsafe.Tick += UiTimers.Guarded(() => OnFirstFrame());
         failsafe.Start();
 
         ThemeResources.ApplyRequestedTheme(Root);
@@ -98,9 +98,9 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         Catalog.DragStarted += OnCatalogDragStarted;
         Catalog.SheetRequested += OpenSheet;
         Canvas.Assembly.Painted += RefreshLiveReadout;
-        _liveReadoutTimer = DispatcherQueue.CreateTimer();
+        _liveReadoutTimer = UiTimers.Create(DispatcherQueue);
         _liveReadoutTimer.Interval = LiveReadout.Interval;
-        _liveReadoutTimer.Tick += (_, _) => { SyncLiveReadoutTimer(); RefreshLiveReadout(); };
+        _liveReadoutTimer.Tick += UiTimers.Guarded(() => { SyncLiveReadoutTimer(); RefreshLiveReadout(); });
         SetUpCameraAudio();
         CatalogSplitter.Resized += (_, size) => _settings.Current.CatalogWidth = size;
         RightSplitter.Resized += (_, size) => _settings.Current.RightPanelWidth = size;
@@ -110,7 +110,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         BenchSplitter.DoubleClicked += (_, _) => ToggleBench();
         SetUpTimeline();
         Root.SizeChanged += (_, e) => { FitSidePanels(e.NewSize.Width); ApplyBenchShare(); UpdateDragRegion(); };
-        Closed += (_, _) => { _closed = true; ThemeResources.ThemeChanged -= OnThemeChanged; Dispose(); };
+        Closed += (_, _) => { _closed = true; UiTimers.StopAll(); ThemeResources.ThemeChanged -= OnThemeChanged; Dispose(); };
         AppWindow.Closing += OnClosing;
         LoadCatalog();
         SetUpSelfTest(selfTest, measure);
@@ -174,6 +174,9 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _serialBridge?.Dispose();
         ChaosMark("lenguaje");
         Canvas.Code.ShutdownLanguage();
+        ArduinoLanguageServer.ShutdownAll();
+        if (OperatingSystem.IsWindows()) ArduinoDaemon.CloseAll();
+        ProcessTemp.ReleaseAll();
         _lockTimer?.Stop();
         ChaosMark("equipo");
         Team.Closed();

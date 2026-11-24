@@ -53,10 +53,10 @@ internal sealed partial class MainWindow
 
     private void SetUpNotifications()
     {
-        _notificationTimer = DispatcherQueue.CreateTimer();
+        _notificationTimer = UiTimers.Create(DispatcherQueue);
         _notificationTimer.IsRepeating = false;
         _notificationTimer.Interval = NotificationPolicy.AutoClose;
-        _notificationTimer.Tick += (_, _) => CloseNotification();
+        _notificationTimer.Tick += UiTimers.Guarded(() => CloseNotification());
     }
 
     public void Hint(string text) => HintText.Text = text;

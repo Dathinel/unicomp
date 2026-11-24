@@ -22,6 +22,7 @@ public sealed partial class ArduinoDaemon : IDisposable
     private static readonly Dictionary<(string, string?), ArduinoDaemon> s_running = [];
     private static readonly HashSet<(string, string?)> s_failed = [];
     private readonly Process _process;
+    private ProcessTemp? _temp;
     private readonly HttpClient _http;
     private readonly SemaphoreSlim _one = new(1, 1);
     private int _instance;
@@ -77,13 +78,25 @@ public sealed partial class ArduinoDaemon : IDisposable
         var start = new ProcessStartInfo(cli) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         if (configFile is not null) { start.ArgumentList.Add("--config-file"); start.ArgumentList.Add(configFile); }
         foreach (string a in (string[])["daemon", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture)]) start.ArgumentList.Add(a);
-        var process = Process.Start(start) ?? throw new InvalidOperationException("no se pudo lanzar arduino-cli daemon");
+        var temp = ProcessTemp.Give(start, "daemon");
+        Process process;
+        try
+        {
+            process = Process.Start(start) ?? throw new InvalidOperationException("no se pudo lanzar arduino-cli daemon");
+        }
+        catch
+        {
+            temp.Dispose();
+            throw;
+        }
+
+        temp.Process = process;
         Job?.TryAssign(process);
         process.OutputDataReceived += (_, _) => { };
         process.ErrorDataReceived += (_, _) => { };
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
-        var daemon = new ArduinoDaemon(process, port);
+        var daemon = new ArduinoDaemon(process, port) { _temp = temp };
         var clock = Stopwatch.StartNew();
         while (true)
         {
@@ -216,8 +229,9 @@ public sealed partial class ArduinoDaemon : IDisposable
     {
         // _one no se libera: una compilación en curso aún lo suelta (la llamada falla y vuelve a la línea de órdenes).
         _http.Dispose();
-        try { if (!_process.HasExited) _process.Kill(); } catch (InvalidOperationException) { }
+        try { if (!_process.HasExited) _process.Kill(entireProcessTree: true); _process.WaitForExit(2000); } catch (InvalidOperationException) { }
         _process.Dispose();
+        _temp?.Dispose();
     }
 
     /// <summary>Cierra los daemons de la sesión (al cerrar la ventana; el Job Object los mataría igual).</summary>

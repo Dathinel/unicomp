@@ -74,14 +74,14 @@ internal sealed partial class CodeEditor : UserControl
         Unloaded += (_, _) => Stop();
         ThemeResources.ThemeChanged += OnThemeChanged;
         var queue = DispatcherQueue;
-        _blink = queue.CreateTimer();
+        _blink = Shell.UiTimers.Create(queue);
         _blink.Interval = TimeSpan.FromMilliseconds(530);
-        _blink.Tick += (_, _) => { _caretOn = !_caretOn; Invalidate(); };
+        _blink.Tick += Shell.UiTimers.Guarded(() => { _caretOn = !_caretOn; Invalidate(); });
         // Lo que no hace falta en cada tecla (plegado, ancho máximo, búsqueda) se rehace cuando se deja de escribir.
-        _idle = queue.CreateTimer();
+        _idle = Shell.UiTimers.Create(queue);
         _idle.Interval = TimeSpan.FromMilliseconds(250);
         _idle.IsRepeating = false;
-        _idle.Tick += (_, _) => Idle();
+        _idle.Tick += Shell.UiTimers.Guarded(() => Idle());
         InitializeInput();
         InitializePopups();
     }

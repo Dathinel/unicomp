@@ -426,4 +426,17 @@ public sealed class ArduinoCliTests : IDisposable
         using (var process = System.Diagnostics.Process.GetProcessById(child.Value.Id)) Assert.True(ArduinoCli.Job.Contains(process));
         await running;
     }
+
+    /// <summary>
+    /// Modo caos, semillas 101-103: arduino-cli deja en TEMP carpetas con nombre de número que solo borra si acaba bien; matado a mitad
+    /// se quedaban. Cada orden lleva su TEMP propio y se borra al terminar.
+    /// </summary>
+    [Fact]
+    public async Task Lo_que_arduino_cli_deja_en_TEMP_se_borra_al_terminar()
+    {
+        string name = Random.Shared.Next(100_000_000, 999_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var (_, _, exit) = await ArduinoCli.RunProcessAsync("cmd.exe", ["/c", $@"mkdir %TEMP%\{name} && echo x> %TEMP%\{name}\a.txt"], null, CancellationToken.None);
+        Assert.Equal(0, exit);
+        Assert.False(Directory.Exists(Path.Combine(Path.GetTempPath(), name)), $@"quedó %TEMP%\{name}");
+    }
 }

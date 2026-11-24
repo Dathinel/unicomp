@@ -73,15 +73,15 @@ internal sealed partial class CodeEditor
             if (e.Key == VirtualKey.Enter) { e.Handled = true; _ = FinishRenameAsync(_renameBox.Text); }
             else if (e.Key == VirtualKey.Escape) { e.Handled = true; _renamePopup.IsOpen = false; Focus(FocusState.Programmatic); }
         };
-        _hoverTimer = DispatcherQueue.CreateTimer();
+        _hoverTimer = Shell.UiTimers.Create(DispatcherQueue);
         _hoverTimer.Interval = TimeSpan.FromMilliseconds(500);
         _hoverTimer.IsRepeating = false;
-        _hoverTimer.Tick += (_, _) => _ = HoverAsync(_hoverPoint);
+        _hoverTimer.Tick += Shell.UiTimers.Guarded(() => _ = HoverAsync(_hoverPoint));
         // Al escribir, la lista se pide cuando se para un momento (80 ms), no en cada tecla.
-        _completeTimer = DispatcherQueue.CreateTimer();
+        _completeTimer = Shell.UiTimers.Create(DispatcherQueue);
         _completeTimer.Interval = TimeSpan.FromMilliseconds(80);
         _completeTimer.IsRepeating = false;
-        _completeTimer.Tick += (_, _) => { if (_file is { } f) _ = CompleteAsync(f, explicitly: false); };
+        _completeTimer.Tick += Shell.UiTimers.Guarded(() => { if (_file is { } f) _ = CompleteAsync(f, explicitly: false); });
     }
 
     private CancellationToken NewRequest()

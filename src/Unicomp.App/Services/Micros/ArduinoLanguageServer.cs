@@ -17,6 +17,9 @@ public sealed class ArduinoLanguageServer : IAsyncDisposable
     // Si Unicomp termina de golpe, Windows mata el servidor y su clangd (como los emuladores de los micros).
     private static readonly McuJobObject Job = new();
 
+    // Los servidores vivos (también los que aún arrancan): al cerrar la ventana se cierran todos sin esperar a su DisposeAsync.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<ArduinoLanguageServer, byte> s_live = new();
+
     private readonly Process _process;
     private readonly StringBuilder _stderr = new();
 
@@ -27,6 +30,29 @@ public sealed class ArduinoLanguageServer : IAsyncDisposable
         Client = client;
         SketchFolder = sketchFolder;
         Fqbn = fqbn;
+        s_live[this] = 0;
+    }
+
+    /// <summary>
+    /// Al cerrar Unicomp: mata los servidores que queden (con su clangd) y borra sus carpetas temporales. Su <see cref="DisposeAsync"/>
+    /// va en segundo plano y el proceso terminaba antes: quedaba la carpeta «unicomp-lsp-…» en TEMP (modo caos, semillas 11, 21 y 22).
+    /// </summary>
+    public static void ShutdownAll()
+    {
+        foreach (var server in s_live.Keys)
+        {
+            try
+            {
+                if (!server._process.HasExited) server._process.Kill(entireProcessTree: true);
+                server._process.WaitForExit(2000);
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+            }
+
+            server.DeleteTemp();
+            s_live.TryRemove(server, out _);
+        }
     }
 
     /// <summary>
@@ -97,7 +123,17 @@ public sealed class ArduinoLanguageServer : IAsyncDisposable
         Directory.CreateDirectory(temp);
         start.Environment["TEMP"] = temp;
         start.Environment["TMP"] = temp;
-        var process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo lanzar arduino-language-server.");
+        Process process;
+        try
+        {
+            process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo lanzar arduino-language-server.");
+        }
+        catch
+        {
+            Directory.Delete(temp, recursive: true);
+            throw;
+        }
+
         Job.TryAssign(process);
         var rpc = new JsonRpcConnection(process.StandardOutput.BaseStream, process.StandardInput.BaseStream);
         var client = new LspClient(rpc, sketchFolder);
@@ -161,8 +197,9 @@ public sealed class ArduinoLanguageServer : IAsyncDisposable
             {
             }
 
-            _process.Dispose();
             DeleteTemp();
+            s_live.TryRemove(this, out _);
+            _process.Dispose();
         }
     }
 }

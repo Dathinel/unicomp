@@ -136,10 +136,10 @@ internal sealed partial class MainWindow
                 CloseButtonContent = "Entendido",
             };
             Root.Children.Add(_hintTip);
-            _hintTimer = DispatcherQueue.CreateTimer();
+            _hintTimer = UiTimers.Create(DispatcherQueue);
             _hintTimer.Interval = TimeSpan.FromSeconds(8);
             _hintTimer.IsRepeating = false;
-            _hintTimer.Tick += (_, _) => _hintTip.IsOpen = false;
+            _hintTimer.Tick += UiTimers.Guarded(() => _hintTip.IsOpen = false);
         }
 
         _hintTip.Title = hint.Title;

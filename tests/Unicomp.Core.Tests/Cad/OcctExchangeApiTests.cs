@@ -84,6 +84,50 @@ public class OcctExchangeApiTests
         }
     }
 
+    /// <summary>
+    /// Modo caos, semilla 101: «el kernel tuvo un fallo interno» al exportar a STEP justo tras lanzar el estudio de movimiento o FEA, que
+    /// usan el kernel en otro hilo sobre las mismas formas. Cuatro hilos a la vez (STEP, teselar, booleanas, masas) sobre una forma
+    /// compartida no dan ningún fallo: el kernel atiende de uno en uno.
+    /// </summary>
+    [OcctFact]
+    public void El_kernel_atiende_de_uno_en_uno_aunque_lo_llamen_varios_hilos()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "unicomp-xstep-hilos-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        using var box = K.Box(new Point3d(0, 0, 0), 20, 20, 20);
+        using var hole = K.Cylinder(new Point3d(10, 10, -1), new Point3d(0, 0, 1), 4, 22);
+        using var shape = K.Combine(BooleanOp.Cut, box, hole);
+        string fixed_ = Path.Combine(root, "fijo.step");
+        K.WriteStep(shape, fixed_);
+        var errors = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var until = DateTime.UtcNow.AddSeconds(4);
+        void Hammer(Action<int> work)
+        {
+            for (int i = 0; DateTime.UtcNow < until; i++)
+            {
+                try { work(i); }
+                catch (KernelException e) { errors.Add(e.Message); }
+            }
+        }
+        try
+        {
+            Parallel.Invoke(
+                () => Hammer(i => K.WriteStep(shape, Path.Combine(root, $"a{i % 3}.step"), StepSchema.Ap242)),
+                () => Hammer(i => K.WriteStepTree([new(-1, false, "Raíz", StepNode.Identity), new(0, true, "Pieza", StepNode.Identity) { Shape = shape }], Path.Combine(root, $"b{i % 3}.step"))),
+                () => Hammer(i => K.Mesh(shape, 0.01 + (i % 5) * 0.02)),
+                () => Hammer(i => { using var u = K.Combine(BooleanOp.Fuse, shape, box); K.MassProperties(u); }),
+                () => Hammer(i => K.Mesh(shape, 0.5 - (i % 5) * 0.09, 0.2 + (i % 3) * 0.1)),
+                () => Hammer(i => { using var cut = K.Section(shape, new Point3d(0, 0, 5 + i % 10), new Point3d(0, 0, 1)); }),
+                () => Hammer(i => { using var tree = K.ReadStepTree(fixed_); }),
+                () => Hammer(i => K.HiddenLines(shape, new Point3d(1, 1, 1), new Point3d(1, -1, 0))));
+            Assert.Empty(errors);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     /// <summary>Modo caos, semilla 101 (pasos 1134, 1238 y 1413): exportar a STEP en una carpeta con tildes, espacios y emojis, y en una ruta de más de 260.</summary>
     [OcctFact]
     public void Exporta_a_rutas_con_tildes_emojis_y_largas()

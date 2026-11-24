@@ -28,10 +28,31 @@ internal sealed partial class ConnectionsView : UserControl, IEditorView
     public void Refresh()
     {
         if (_services is not { } services) return;
+        // La tabla se rehace una vez, en baja prioridad, con lo último: una ráfaga de deshacer la rehacía entera en cada paso y la
+        // interfaz se quedaba más de 10 s sin atender (modo caos, semilla 101).
+        if (_model.Refresh(services.Session) && !_rebuildPending)
+        {
+            _rebuildPending = DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Rebuild);
+            if (_rebuildPending) return;
+        }
+
+        if (!_rebuildPending) Sync(services, rebuild: false);
+    }
+
+    private bool _rebuildPending;
+
+    private void Rebuild()
+    {
+        _rebuildPending = false;
+        if (_services is { } services) Sync(services, rebuild: true);
+    }
+
+    private void Sync(EditorServices services, bool rebuild)
+    {
         _refreshing = true;
         try
         {
-            if (_model.Refresh(services.Session))
+            if (rebuild)
             {
                 Rows.Items.Clear();
                 foreach (var row in _model.Rows)

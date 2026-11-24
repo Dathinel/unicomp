@@ -21,7 +21,9 @@ param(
     [string]$Resultados = (Join-Path ([IO.Path]::GetTempPath()) 'unicomp-caos-resultados'),
     [switch]$SinPublicar,
     # Guarda también el caos.log de las semillas que pasan (para ver qué hizo).
-    [switch]$GuardarRegistros
+    [switch]$GuardarRegistros,
+    # Otro exe (uno publicado con sus PDB, para leer con cdb el minivolcado de un cuelgue); implica -SinPublicar.
+    [string]$Exe = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -29,8 +31,8 @@ $ProgressPreference = 'SilentlyContinue'
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 
 $Raiz = Split-Path -Parent $PSScriptRoot
-$Exe = Join-Path $Raiz 'dist\Unicomp\Unicomp.exe'
-$ErrorTxt = Join-Path $Raiz 'dist\Unicomp\unicomp-error.txt'
+if ($Exe) { $SinPublicar = $true; $Exe = (Resolve-Path -LiteralPath $Exe).Path } else { $Exe = Join-Path $Raiz 'dist\Unicomp\Unicomp.exe' }
+$ErrorTxt = Join-Path (Split-Path -Parent $Exe) 'unicomp-error.txt'
 $Base = Join-Path ([IO.Path]::GetTempPath()) 'unicomp-caos'
 # El archivo con el que se reparten el PC las sesiones de la carpeta de arriba.
 $Coordinacion = 'D:\Programas de uso libre\medicion-en-curso.txt'

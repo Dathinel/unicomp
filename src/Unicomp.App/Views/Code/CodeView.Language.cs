@@ -183,10 +183,10 @@ internal sealed partial class CodeView
     {
         if (_lintTimer is null)
         {
-            _lintTimer = DispatcherQueue.CreateTimer();
+            _lintTimer = Shell.UiTimers.Create(DispatcherQueue);
             _lintTimer.Interval = TimeSpan.FromMilliseconds(500);
             _lintTimer.IsRepeating = false;
-            _lintTimer.Tick += (_, _) => Lint();
+            _lintTimer.Tick += Shell.UiTimers.Guarded(() => Lint());
         }
 
         _lintTimer.Stop();

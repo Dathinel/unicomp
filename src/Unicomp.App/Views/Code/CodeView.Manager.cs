@@ -169,10 +169,10 @@ internal sealed partial class CodeView
             }
         }
 
-        var debounce = DispatcherQueue.CreateTimer();
+        var debounce = Shell.UiTimers.Create(DispatcherQueue);
         debounce.Interval = TimeSpan.FromMilliseconds(400);
         debounce.IsRepeating = false;
-        debounce.Tick += (_, _) => UiRun(Load());
+        debounce.Tick += Shell.UiTimers.Guarded(() => UiRun(Load()));
         search.TextChanged += (_, _) => { debounce.Stop(); debounce.Start(); };
         installedOnly.Click += (_, _) => UiRun(Load());
         update.Click += async (_, _) =>
