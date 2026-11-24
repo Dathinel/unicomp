@@ -2636,7 +2636,7 @@ Revisión de lectura con ChatGPT (trabajo `codex-ucrevf10e-20261123-170255`), co
 
 Las tomas de A2 (`SimulationTake`) guardan en cada estado qué placas tienen su LED encendido (`SimulationSnapshot.BoardLeds`: D13, GP25, G2 o el WL_GPIO0 de la Pico W, de todas las familias) y la reproducción lo devuelve igual, antes y después de escribir el archivo. El archivo pasa a la versión 3: una lista más de nombres (las placas) tras las de antes y, al final de cada estado, los índices de las que lucen; la versión 2 se sigue leyendo (sus estados vuelven sin LED de placa). Pruebas en `SimulationTakeReviewTests`: la de grabar y repetir se vio fallar antes del cambio; la de leer una toma de la versión 2 (escrita a mano, byte a byte) pasaba antes y sigue pasando.
 
-{CIERRE}
+**Cierre de la sexta tanda (23-nov):** `main` (8ff2bcb) unida al empezar; `build\probar.ps1` (compila con `-warnaserror` sin advertencias): Core 3263 superadas y 1 omitida a propósito, App 660 superadas y 1 omitida (la placa real de MicroPython), sin ningún fallo (esta vez tampoco el intermitente de Collab de E1). `build\app.ps1 -Autoprueba` en verde con todas sus líneas, `animacion`, `rp2040`, `rp2040-depurador`, `stm32` y `stm32-depurador` incluidas.
 
 ## Resultado de F11 (STM32): hecha el 23-nov en `ronda/f11`
 
