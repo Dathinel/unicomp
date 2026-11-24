@@ -23,12 +23,13 @@ internal sealed partial class MainWindow
         OpenWithShell(path, "la guía de usuario");
     }
 
-    /// <summary>Ayuda › Hoja de atajos: HTML imprimible en temporal con las teclas vigentes (atajos.json incluido).</summary>
+    /// <summary>Ayuda › Hoja de atajos: HTML imprimible con las teclas vigentes (atajos.json incluido), en la carpeta de datos junto a atajos.json: en TEMP se quedaba para siempre (modo caos, semilla 102).</summary>
     private void OpenShortcutSheet()
     {
-        string path = Path.Combine(Path.GetTempPath(), "unicomp-atajos.html");
+        string path = Path.Combine(AppDataPaths.Root, "hoja-de-atajos.html");
         try
         {
+            Directory.CreateDirectory(AppDataPaths.Root);
             File.WriteAllText(path, ShortcutGuide.ToHtml(Shortcuts, $"Con tus cambios · {DateTime.Now:d}"), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

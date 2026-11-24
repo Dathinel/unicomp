@@ -125,4 +125,16 @@ public sealed class ChaosServicesTests
         starting.Cancel();
         Assert.True(again.IsCancellationRequested);
     }
+
+    /// <summary>
+    /// Semilla 103 (paso 1325): con el esquema sin tocar a mano, la app lo ordena sola al cambiar el circuito o lo que se enseña
+    /// (D-012), sin paso de deshacer; «deshacerlo todo» no puede exigir ese orden. Con el esquema hecho a mano, sí cuenta.
+    /// </summary>
+    [Fact]
+    public void El_esquema_ordenado_solo_no_cuenta_al_deshacerlo_todo()
+    {
+        string Json(string first, bool manual) => "{\"version\":5,\"schematic\":{\"manual\":" + (manual ? "true" : "false") + ",\"symbols\":[{\"reference\":\"" + first + "\"}],\"wires\":[]}}";
+        Assert.Equal(ChaosChecks.Edited(Json("U1", false)), ChaosChecks.Edited(Json("RD1", false)));
+        Assert.NotEqual(ChaosChecks.Edited(Json("U1", true)), ChaosChecks.Edited(Json("RD1", true)));
+    }
 }

@@ -41,6 +41,14 @@ public static class ChaosChecks
         var node = (JsonObject)JsonNode.Parse(assemblyJson)!;
         node.Remove("guidePath");
         node.Remove("guideStep");
+        // Un esquema que nadie tocó a mano lo ordena la app sola al cambiar el circuito o lo que se enseña (D-012), sin paso de
+        // deshacer: es derivado (semilla 103, paso 1325).
+        if (node["schematic"] is JsonObject schematic && schematic["manual"]?.GetValue<bool>() == false)
+        {
+            schematic.Remove("symbols");
+            schematic.Remove("wires");
+        }
+
         return node.ToJsonString();
     }
 
