@@ -245,7 +245,8 @@ public sealed class CircuitMcuPort : IMcuPort
         if (i < 0) return;
         _pins.SetPwm(i, pwm.Active ? pwm.Duty : null);
         // Retirar el PWM no cambia el reposo de una UART o un I²C que ya se haya quedado con el pin.
-        if (!pwm.Active && _pins.State(i) is { Mode: PinMode.PeripheralOutput, Signal: PinState.SimpleGpio } state)
+        if (!pwm.Active && _pins.State(i) is { Mode: PinMode.PeripheralOutput } state
+            && (state.Signal == PinState.SimpleGpio || (Family == McuFamily.Esp32 && state.Signal is >= 71 and <= 86)))
             _pins.SetState(i, new PinState((state.Raw & ~(1u << 11)) | (pwm.IdleLevel ? 1u << 11 : 0)));
         _devices.DeliverPwm(_pins.Nodes[3 + i], worldNs * 1e-9, pwm);
     }

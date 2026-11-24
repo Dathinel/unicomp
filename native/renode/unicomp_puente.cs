@@ -591,9 +591,10 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                 // El modelo GPIO del F1 necesita restaurar también CRL/CRH (RM0008 §9.2.1).
                 if (apb2 && pair.Key >= 2 && pair.Key <= 8)
                 {
-                    var port = (IDoubleWordPeripheral)peripheral;
-                    port.WriteDoubleWord(0, 0x44444444);
-                    port.WriteDoubleWord(4, 0x44444444);
+                    // Pasar por los hooks GPIO comunica también la liberación del maestro 1-Wire.
+                    ulong address = 0x40010800UL + (uint)(pair.Key - 2) * 0x400;
+                    _machine.SystemBus.WriteDoubleWord(address, 0x44444444);
+                    _machine.SystemBus.WriteDoubleWord(address + 4, 0x44444444);
                 }
             }
         }

@@ -2765,3 +2765,40 @@ $filtro = 'FullyQualifiedName~Stm32|FullyQualifiedName~Cosim|FullyQualifiedName~
 **Archivos fuente y documentación modificados (9):** `native/renode/unicomp_puente.cs`; `src/Unicomp.Core/Stm32/RenodeMcu.cs`; `src/Unicomp.Core/Cosim/CircuitMcuPort.cs`; `src/Unicomp.Core/Cosim/I2cBus.cs`; `tests/Unicomp.Core.Tests/Stm32/Stm32RevisionTests.cs`; `tests/Unicomp.Core.Tests/Stm32/F11BusFixture.cs` (nuevo); `tests/Unicomp.Core.Tests/Avr/AvrBench.cs`; `tests/Unicomp.Core.Tests/Rp2040/Rp2040Bench.cs`; este documento. Los registros nuevos están en `artifacts/f11/`; se conservó el contenido previo de `artifacts/`.
 
 **Entrega:** rama `codex/ucf11b`, HEAD `ad04c7c`; sin commit, push, merge, rebase ni cambio de rama. `build/probar.ps1` no tiene diferencias. La comprobación final no encontró procesos de Renode ni procesos de pruebas, compilación o depuración ligados a este worktree o su TEMP; no se abrieron interfaces gráficas. N1–N5 quedan listos para la revisión y confirmación de Claude.
+
+### Correcciones N6–N7 de la revisión de F11b (23-nov, `codex/ucf11b`, base `fd91cce`)
+
+Revisión de partida: `mesa-agentes/datos/trabajos/codex-ucrevf11d-20261123-173538/final.txt`. Cambios de producción limitados a la frontera PWM y a la restauración GPIO del RCC F1.
+
+| Hallazgo | Reproducción observada antes del arreglo | Corrección y comprobación posterior |
+|---|---|---|
+| **N6. Reposo LEDC del ESP32** | Los ocho casos de `N6_LEDC_al_parar_aplica_el_nuevo_reposo_sin_PIN_STATE` fallaron: el MNA mantuvo 0 V al pedir reposo alto y 3,3 V al pedir reposo bajo. Cubren las señales 71, 78, 79 y 86, en ambos sentidos, después de un PWM del 25 %. | `CircuitMcuPort.ApplyPwm` admite aplicar el reposo a las señales LEDC 71–86 únicamente en ESP32, además de `SimpleGpio`. Los ocho casos pasan. La retirada de PWM sigue respetando los pines reasignados a I²C/UART; N3 de RP2040 y H08 de STM32 pasan en la tanda específica. |
+| **N7. RCC conserva el bajo de 1-Wire** | `N7_RCC_libera_OneWire_del_puerto_reiniciado_y_conserva_el_otro` mantuvo PB12 bajo durante 500 µs y reinició GPIOB por `RCC_APB2RSTR.IOPBRST`. Después de 220 µs sin escribir GPIOB, IDR seguía devolviendo `libre: 0`, con un único flanco. | RCC restaura CRL/CRH a través de `SystemBus.WriteDoubleWord`, de modo que los hooks existentes comunican la liberación al dispositivo y terminan el pulso en ese instante. La misma prueba pasa: `libre: 1`, PC13 de otro puerto sigue en `otro: 0`, y la presencia cambia a los **30,12 y 150,12 µs**. También comprueba el orden de las cuatro llamadas y que sus duraciones coincidan con los sellos temporales. |
+
+**Prueba adicional de la estación:** `N6_Estacion_LEDC_del_ESP32_pasa_de_PWM_a_reposo_alto_y_bajo` compila una copia temporal de `estacion_meteo.ino`, conserva su programa y añade LEDC de alta velocidad en G25. Usa el montaje de la guía, QEMU y el módulo ESP32. Escribe directamente `LEDC_HSCH0_CONF0_REG` para detener el canal sin cambiar su matriz GPIO, y comprueba PWM → reposo alto → PWM → reposo bajo, además de la lectura del sensor y la ausencia de errores de bus o cierre del micro. Esta prueba complementaria también pasó con la DLL anterior: **no se presenta como reproducción roja**. La evidencia roja de N6 son los ocho casos de frontera sin un nuevo `PIN_STATE`.
+
+**Evidencias antes/después:** `artifacts/f11/f11-n6-n7-core-antes.trx` contiene **9 fallos funcionales válidos** (8 N6 y 1 N7); `f11-n6-n7-core-despues.trx`, **11 casos superados**, sin omisiones (los nueve nuevos, N3 y H08). Los intentos iniciales de compilación del test con un `using` incompleto no cuentan como reproducciones. `f11-n6-estacion-antes.trx` corresponde al primer ensayo mediante `ledc_stop()`; `f11-n6-estacion-conf0-antes.trx`, al ensayo definitivo por registro, ambos verdes. Para ese segundo ensayo se recompiló solo App.Tests con `-p:BuildProjectReferences=false`, conservando la DLL original de Core (SHA-256 `EFC360FAE50D5A8A02C5E4734F2D8F89B015A8294B2B2F8504D1E53CB0C1058E`).
+
+**Compilación de cierre:** `Unicomp.slnx` con `--no-restore -warnaserror -m:2 -p:UseSharedCompilation=false -nodeReuse:false`: **0 advertencias, 0 errores**, 3 min 17,54 s. Registro: `artifacts/f11/f11-n6-n7-build-final.log`.
+
+| Validación filtrada de cierre | Superadas | Fallos | Omitidas | Registro en `artifacts/f11/` |
+|---|---:|---:|---:|---|
+| Core: `Stm32`, `Cosim`, `Esp32`, `Estacion`, `Rp2040`, `Avr` | 532 | 0 | 0 | `f11-n6-n7-core-filtradas.trx` |
+| App: el mismo filtro | 34 | 0 | 0 | `f11-n6-n7-app-filtradas.trx` |
+
+Son **566 casos distintos superados**; los once de la tanda específica ya están incluidos en Core y no se vuelven a sumar. Core registró 8 min 41 s y App 34,10 min. Las ocho pruebas de `EstacionFirmwareTests` pasan, incluida la nueva de LEDC, que midió **0,828 V → 3,300 V → 0,828 V → 0,000 V**. El filtro también cubrió DallasTemperature/DS18B20 en ESP32 y STM32, los dos grupos de canales LEDC en la frontera, N3, H08, depuración, radio y las compilaciones de firmware que coinciden con esos nombres.
+
+Entorno usado: `UNICOMP_ENTORNO=D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-ucf11b\.entorno`, `DOTNET_PROCESSOR_COUNT=2`, `TEMP=TMP=D:\tmp-integracion\codex-f11`; SDK 10.0.401, caché NuGet y `DOTNET_CLI_HOME` bajo el entorno indicado. Compilación compartida y reutilización de nodos desactivadas. No se ejecutaron simultáneamente dos comandos `dotnet test`.
+
+Comandos de cierre (el script de evidencia fija esas variables y conserva los logs/TRX):
+
+```powershell
+$filtro = 'FullyQualifiedName~Stm32|FullyQualifiedName~Cosim|FullyQualifiedName~Esp32|FullyQualifiedName~Estacion|FullyQualifiedName~Rp2040|FullyQualifiedName~Avr'
+& ./artifacts/f11/run-n6-n7.ps1 -Action build -Name f11-n6-n7-build-final
+& ./artifacts/f11/run-n6-n7.ps1 -Action test -Project tests/Unicomp.Core.Tests/Unicomp.Core.Tests.csproj -Filter $filtro -Name f11-n6-n7-core-filtradas
+& ./artifacts/f11/run-n6-n7.ps1 -Action test -Project tests/Unicomp.App.Tests/Unicomp.App.Tests.csproj -Filter $filtro -Name f11-n6-n7-app-filtradas
+```
+
+**Archivos de código, pruebas y documentación modificados (6):** `src/Unicomp.Core/Cosim/CircuitMcuPort.cs`; `native/renode/unicomp_puente.cs`; `tests/Unicomp.Core.Tests/Cosim/Esp32PwmTests.cs` (nuevo); `tests/Unicomp.Core.Tests/Stm32/Stm32OneWireTests.cs`; `tests/Unicomp.App.Tests/Micros/EstacionFirmwareTests.cs`; este documento. Los registros y el script de ejecución nuevos quedan en `artifacts/f11/`, conservando el contenido anterior.
+
+**Estado de entrega:** rama `codex/ucf11b`, HEAD `fd91cce`, sin commit, push, merge, rebase ni cambio de rama. `git diff --check` no encontró errores de espacios y `build/probar.ps1` no tiene diferencias. La comprobación de procesos ligados al worktree, su TEMP o el host de pruebas terminó con **0 procesos restantes** (`f11-n6-n7-procesos-final.txt`). No se abrieron interfaces gráficas ni se ejecutaron suite completa, autoprueba o publicación Native AOT. Pendiente: revisión y confirmación de Claude.

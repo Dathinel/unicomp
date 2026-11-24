@@ -162,6 +162,53 @@ public sealed class Stm32OneWireTests(ITestOutputHelper output)
         Assert.Empty(sink.Calls);
     }
 
+    [Stm32Fact]
+    public void N7_RCC_libera_OneWire_del_puerto_reiniciado_y_conserva_el_otro()
+    {
+        const string source = """
+            void setup() {
+              Serial.begin(115200);
+              pinMode(PC13, OUTPUT); digitalWrite(PC13, LOW);
+              pinMode(PB12, OUTPUT); digitalWrite(PB12, LOW);
+              delayMicroseconds(500);
+              RCC->APB2RSTR |= RCC_APB2RSTR_IOPBRST;
+              RCC->APB2RSTR &= ~RCC_APB2RSTR_IOPBRST;
+              const uint32_t mhz = SystemCoreClock / 1000000;
+              uint32_t base = DWT->CYCCNT;
+              uint32_t times[4]; unsigned n = 0; bool last = true;
+              while ((uint32_t)(DWT->CYCCNT - base) < 220 * mhz) {
+                bool level = (GPIOB->IDR & (1 << 12)) != 0;
+                if (level != last && n < 4) { times[n++] = DWT->CYCCNT - base; last = level; }
+              }
+              Serial.print("libre: "); Serial.println((GPIOB->IDR >> 12) & 1);
+              Serial.print("otro: "); Serial.println((GPIOC->IDR >> 13) & 1);
+              Serial.print("flancos: "); Serial.println(n);
+              for (unsigned i = 0; i < n; ++i) Serial.println(times[i] / (double)mhz, 2);
+              GPIOC->CRH = (GPIOC->CRH & ~(15u << 20)) | (4u << 20);
+            }
+            void loop() {}
+            """;
+        using var engine = new RenodeMcu("U1", new(Stm32Bench.Elf("OneWireRcc", source), McuFamily.Stm32F1));
+        engine.PostBusPinsWide(0, CosimRecords.BusOneWire, (UInt128.One << 28) | (UInt128.One << 45));
+        var sink = new Sink();
+        engine.Release(50_000_000, CosimLayout.WorldBits.None);
+        Assert.NotNull(engine.Await(sink));
+        engine.ReadOutputs(sink);
+        Assert.Null(engine.Fault);
+        string serial = sink.Serial.ToString();
+        output.WriteLine(serial);
+        Assert.Contains("libre: 1\r\n", serial, StringComparison.Ordinal);
+        Assert.Contains("otro: 0\r\n", serial, StringComparison.Ordinal);
+        Assert.Contains("flancos: 2\r\n", serial, StringComparison.Ordinal);
+        string[] lines = serial.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.InRange(double.Parse(lines[3], System.Globalization.CultureInfo.InvariantCulture), 27, 31);
+        Assert.InRange(double.Parse(lines[4], System.Globalization.CultureInfo.InvariantCulture), 147, 151);
+        Assert.Equal(new uint[] { 45, 28, 28 | 256, 45 | 256 }, sink.Calls.Select(c => c.A));
+        Assert.InRange(sink.Calls[2].B, 500_000u, 550_000u);
+        Assert.Equal(sink.Calls[2].T - sink.Calls[1].T, sink.Calls[2].B);
+        Assert.Equal(sink.Calls[3].T - sink.Calls[0].T, sink.Calls[3].B);
+    }
+
     private sealed class Sink : IMcuOutputSink, IMcuCallHandler
     {
         public StringBuilder Serial { get; } = new();

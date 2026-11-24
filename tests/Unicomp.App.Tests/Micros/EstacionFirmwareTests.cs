@@ -50,6 +50,80 @@ public sealed class EstacionFirmwareTests(ITestOutputHelper output)
     private static IReadOnlyDictionary<string, double> Last(LiveSimulation live) => SerialFrames.Parse(live.Serial(Micro)).Frames[^1];
 
     [QemuFact]
+    public void N6_Estacion_LEDC_del_ESP32_pasa_de_PWM_a_reposo_alto_y_bajo()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "estacion-ledc");
+        Directory.CreateDirectory(folder);
+        string source = File.ReadAllText(Path.Combine(QemuBench.Sketch!, "estacion_meteo.ino"))
+            .Replace("void setup()", "void stationSetup()", StringComparison.Ordinal)
+            .Replace("void loop()", "void stationLoop()", StringComparison.Ordinal);
+        source += """
+
+            #include <driver/ledc.h>
+            #include <soc/ledc_reg.h>
+            uint32_t ledcStart;
+            unsigned ledcStage = 0;
+            void setup() {
+              stationSetup();
+              ledc_timer_config_t timer = {};
+              timer.speed_mode = LEDC_HIGH_SPEED_MODE;
+              timer.duty_resolution = LEDC_TIMER_8_BIT;
+              timer.timer_num = LEDC_TIMER_0;
+              timer.freq_hz = 1000;
+              timer.clk_cfg = LEDC_AUTO_CLK;
+              ledc_timer_config(&timer);
+              ledc_channel_config_t channel = {};
+              channel.gpio_num = 25;
+              channel.speed_mode = LEDC_HIGH_SPEED_MODE;
+              channel.channel = LEDC_CHANNEL_0;
+              channel.timer_sel = LEDC_TIMER_0;
+              channel.duty = 64;
+              ledc_channel_config(&channel);
+              ledcStart = millis();
+              Serial.println("# LEDC activo");
+            }
+            void loop() {
+              stationLoop();
+              uint32_t elapsed = millis() - ledcStart;
+              if (ledcStage == 0 && elapsed >= 1000) {
+                REG_WRITE(LEDC_HSCH0_CONF0_REG, (REG_READ(LEDC_HSCH0_CONF0_REG) & ~(1u << 2)) | (1u << 3));
+                Serial.println("# LEDC alto"); ledcStage++;
+              } else if (ledcStage == 1 && elapsed >= 2000) {
+                ledc_set_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0, 64);
+                ledc_update_duty(LEDC_HIGH_SPEED_MODE, LEDC_CHANNEL_0);
+                Serial.println("# LEDC reanudado"); ledcStage++;
+              } else if (ledcStage == 2 && elapsed >= 3000) {
+                REG_WRITE(LEDC_HSCH0_CONF0_REG, REG_READ(LEDC_HSCH0_CONF0_REG) & ~((1u << 2) | (1u << 3)));
+                Serial.println("# LEDC bajo"); ledcStage++;
+              }
+            }
+            """;
+        File.WriteAllText(Path.Combine(folder, "estacion-ledc.ino"), source);
+        var cli = new ArduinoCli(QemuBench.Cli!, QemuBench.StationCache) { ConfigFile = ArduinoToolchain.Detect()?.ConfigFile };
+        var build = cli.BuildAsync(folder, "esp32:esp32:nodemcu-32s").GetAwaiter().GetResult();
+        Assert.True(build.Ok, $"No compiló la estación con LEDC: {build.Message}\n{build.Log}");
+        using var host = new ModuleMcuHost(() => QemuBench.Module);
+        host.Load(Micro, build.Image!, Path.Combine(folder, "flash"), ArduinoCli.SoftApPassword(QemuBench.Sketch!));
+        host.SetFirmware(Micro, host.Options(Micro)! with { ForwardGuestPorts = [] });
+        using var live = new LiveSimulation(QemuBench.Catalog) { Micros = host };
+        live.Set(QemuBench.Station());
+        foreach (var (phase, min, max) in new[] { ("activo", 0.80, 0.85), ("alto", 3.29, 3.31), ("reanudado", 0.80, 0.85), ("bajo", -0.01, 0.01) })
+        {
+            while (!live.Serial(Micro).Contains("# LEDC " + phase, StringComparison.Ordinal))
+            {
+                var snap = live.Advance(0.05);
+                Assert.True(snap.Time < 10, $"No llegó LEDC {phase}: {live.Serial(Micro)}");
+            }
+            double volts = Volts(live.Advance(0.001), "G25");
+            output.WriteLine($"LEDC {phase}: {volts:0.000} V");
+            Assert.InRange(volts, min, max);
+        }
+        Assert.Null(host.Micro(Micro)!.Fault);
+        Assert.Equal(25.0, Last(live)["Tref_C"], 0.01);
+        Assert.DoesNotContain(live.Snapshot!.Warnings, w => w.Code is "MICRO_CERRADO" or "MICRO_BUS" or "MICRO_SIN_ABRIR");
+    }
+
+    [QemuFact]
     public void F1_3_el_firmware_real_lee_la_NTC_y_el_3V3_con_las_tensiones_del_MNA()
     {
         var (live, host) = Start();
