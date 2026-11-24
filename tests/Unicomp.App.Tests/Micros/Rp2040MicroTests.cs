@@ -36,6 +36,7 @@ public sealed class Rp2040MicroTests(ITestOutputHelper output)
         Assert.Equal(".ino.uf2", ArduinoCli.ImageSuffix("rp2040:rp2040:rpipico"));
         Assert.Equal("rp2040", ArduinoCli.FamilyOf("rp2040:rp2040:rpipico"));
         Assert.Same(FirmwareCatalog.RpiPico, MicroBench.Package(s_catalog.Value.Get("Placa_Pico")));
+        Assert.Same(FirmwareCatalog.RpiPicoW, MicroBench.Package(s_catalog.Value.Get("Placa_Pico_W")));
         Assert.Contains(FirmwareCatalog.RpiPico, FirmwareCatalog.All);
     }
 

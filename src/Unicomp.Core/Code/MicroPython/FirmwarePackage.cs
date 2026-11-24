@@ -34,7 +34,15 @@ public static class FirmwareCatalog
         "micropython-rpi-pico", "RPI_PICO", "1.29.0", new Uri("https://micropython.org/resources/firmware/RPI_PICO-20260824-v1.29.0.uf2"),
         "RPI_PICO-20260824-v1.29.0.uf2", "e1160e602e277d85920adb5fe741435edccba9ba6ecadc85fdab75252eeff4e9", 680_960, "MIT", 0, 2);
 
-    public static IReadOnlyList<FirmwarePackage> All { get; } = [Esp32Generic, RpiPico];
+    /// <summary>
+    /// MicroPython 1.29.0 para <c>RPI_PICO_W</c> (la Pico W, con su CYW43439: <c>network</c> y el LED de la placa por la radio): el UF2 oficial
+    /// de la misma versión, bajado con permiso de Daniel (23-nov-2026); el SHA-256 lo calculó Unicomp sobre ese archivo.
+    /// </summary>
+    public static readonly FirmwarePackage RpiPicoW = new(
+        "micropython-rpi-pico-w", "RPI_PICO_W", "1.29.0", new Uri("https://micropython.org/resources/firmware/RPI_PICO_W-20260824-v1.29.0.uf2"),
+        "RPI_PICO_W-20260824-v1.29.0.uf2", "f918c0a082c6daf53e27998b7f990ba5f065db2e298b21a34024532a20786794", 1_811_456, "MIT", 0, 2);
+
+    public static IReadOnlyList<FirmwarePackage> All { get; } = [Esp32Generic, RpiPico, RpiPicoW];
 
     public static FirmwarePackage? Find(string id) => All.FirstOrDefault(p => p.Id == id);
 }

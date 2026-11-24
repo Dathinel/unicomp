@@ -865,3 +865,38 @@ public sealed class RpSsi(Rp2040Chip chip) : RpPeripheral(chip)
         }
     }
 }
+
+/// <summary>
+/// BUSCTRL (§2.1.5): BUS_PRIORITY de los cuatro maestros y BUS_PRIORITY_ACK, que la confirma enseguida (el emulador no tiene transacciones
+/// en vuelo que esperar; el SDK la espera tras cambiarla). Los contadores de rendimiento y su selección se escriben y se leen; no cuentan.
+/// </summary>
+public sealed class RpBusCtrl(Rp2040Chip chip) : RpPeripheral(chip)
+{
+    private uint _priority;
+    private readonly uint[] _perf = new uint[8];
+
+    public override void Reset()
+    {
+        _priority = 0;
+        for (int i = 0; i < 4; i++) (_perf[2 * i], _perf[2 * i + 1]) = (0, 0x1F);
+    }
+
+    public override uint Read(uint offset) => offset switch
+    {
+        0x00 => _priority,
+        0x04 => 1,
+        >= 0x08 and <= 0x24 => _perf[(offset - 0x08) / 4],
+        _ => 0,
+    };
+
+    public override void Write(uint offset, uint value, uint mask)
+    {
+        if (offset == 0x00) _priority = Merge(_priority, value, mask) & 0x1111;
+        else if (offset is >= 0x08 and <= 0x24)
+        {
+            int i = (int)(offset - 0x08) / 4;
+            // Escribir un contador lo pone a 0; la selección se guarda.
+            _perf[i] = (i & 1) == 0 ? 0 : Merge(_perf[i], value, mask) & 0x1F;
+        }
+    }
+}

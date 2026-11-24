@@ -2136,8 +2136,7 @@
      },
      "notEmulated": [
       "wifi",
-      "ble",
-      "micropython-w"
+      "ble"
      ],
      "builtinLed": "WL_GPIO0"
     }
