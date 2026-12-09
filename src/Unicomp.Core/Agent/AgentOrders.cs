@@ -54,6 +54,17 @@ public static partial class AgentOrders
     [
         new("schema", "Versión del esquema y tabla de órdenes.", OrderTraits.None, [], Schema),
         new("status", "Documento abierto, cambios sin guardar, deshacer y recuentos.", OrderTraits.None, [], Status),
+        new("catalog.search", "Busca definiciones del catálogo.", OrderTraits.None, [new("text", ArgKind.Text), new("limit", ArgKind.Whole)], CatalogSearch),
+        new("catalog.get", "Definición completa del catálogo.", OrderTraits.None, [new("id", ArgKind.Text, true)], CatalogGet),
+        new("project.info", "Datos y conexiones del montaje.", OrderTraits.None, [], ProjectInfo),
+        new("warnings.list", "Avisos del montaje.", OrderTraits.None, [], WarningsList),
+        new("project.new", "Crea un montaje vacío.", OrderTraits.DiscardsDocument, [new("board", ArgKind.Text)], RunAsync: ProjectNew),
+        new("project.open", "Abre un montaje.", OrderTraits.ReadsFile | OrderTraits.DiscardsDocument, [new("path", ArgKind.Text, true)], RunAsync: ProjectOpen),
+        new("project.save", "Guarda el montaje.", OrderTraits.WritesFile, [Path], RunAsync: ProjectSave),
+        new("project.setInfo", "Datos del montaje y del informe.", OrderTraits.Edits,
+            [new("name", ArgKind.Text), new("student", ArgKind.Text), new("subject", ArgKind.Text), new("notes", ArgKind.Text), new("date", ArgKind.Text)], ProjectSetInfo),
+        new("board.add", "Añade una protoboard.", OrderTraits.Edits, [new("kind", ArgKind.Text, true), new("splitRails", ArgKind.Boolean)], BoardAdd),
+        new("board.remove", "Quita una protoboard vacía.", OrderTraits.Edits | OrderTraits.Deletes, [new("index", ArgKind.Whole, true)], BoardRemove),
         new("project.fingerprint", "Huella SHA-256 del montaje con los Uid normalizados: igual entre corridas.", OrderTraits.None, [], Fingerprint),
         new("component.add", "Coloca una pieza del catálogo en un hueco o suelta en la mesa.", OrderTraits.Edits,
         [
@@ -62,14 +73,32 @@ public static partial class AgentOrders
             new("rotation", ArgKind.Number, Summary: "Grados."), new("free", ArgKind.Array, Summary: "Posición suelta [x,y,z] en metros."), new("legSpan", ArgKind.Whole),
         ], ComponentAdd),
         new("component.remove", "Quita piezas con sus cables.", OrderTraits.Edits | OrderTraits.Deletes, [new("references", ArgKind.Array, true)], ComponentRemove),
+        new("component.place", "Mueve una pieza.", OrderTraits.Edits,
+            [new("reference", ArgKind.Text, true), new("hole", ArgKind.Text), new("free", ArgKind.Array), new("rotation", ArgKind.Number)], ComponentPlace),
+        new("component.set", "Edita las propiedades de una pieza.", OrderTraits.Edits,
+            [new("reference", ArgKind.Text, true), new("value", ArgKind.Any), new("newReference", ArgKind.Text), new("closed", ArgKind.Boolean),
+             new("position", ArgKind.Number), new("stimulus", ArgKind.Number), new("notes", ArgKind.Text), new("legSpan", ArgKind.Whole)], ComponentSet),
+        new("component.replace", "Cambia el modelo de una pieza.", OrderTraits.Edits,
+            [new("reference", ArgKind.Text, true), new("definition", ArgKind.Text, true)], ComponentReplace),
         new("wire.connect", "Tiende un cable entre dos terminales (pin «R1.1» o hueco «c10»).", OrderTraits.Edits,
-            [new("a", ArgKind.Text, true), new("b", ArgKind.Text, true), new("color", ArgKind.Text)], WireConnect),
+            [new("a", ArgKind.Text, true), new("b", ArgKind.Text, true), new("color", ArgKind.Text), new("shape", ArgKind.Text)], WireConnect),
+        new("wire.remove", "Quita un cable del montaje.", OrderTraits.Edits | OrderTraits.Deletes, [new("id", ArgKind.Text, true)], WireRemove),
+        new("wire.set", "Color y forma de un cable.", OrderTraits.Edits, [new("id", ArgKind.Text, true), new("color", ArgKind.Text), new("shape", ArgKind.Text)], WireSet),
+        new("schematic.arrange", "Ordena el esquema.", OrderTraits.Edits, [new("all", ArgKind.Boolean)], SchematicArrange),
+        new("sim.reset", "Reinicia la simulación.", OrderTraits.None, [], (c, _) => c.Session.Live.Reset()),
+        new("sim.advance", "Avanza la simulación pausada.", OrderTraits.None, [new("seconds", ArgKind.Number, true)], SimAdvance),
+        new("sim.read", "Tensiones de los pines.", OrderTraits.None, [new("pins", ArgKind.Array, true)], SimRead),
+        new("meter.read", "Mide entre terminales.", OrderTraits.None, [new("function", ArgKind.Text, true), new("a", ArgKind.Text, true), new("b", ArgKind.Text)], MeterRead),
+        new("measurement.note", "Anota la medida actual.", OrderTraits.Edits, [new("label", ArgKind.Text, true)], MeasurementNote),
         new("edit.undo", "Deshace pasos.", OrderTraits.Edits, [new("count", ArgKind.Whole)], (c, _) => Repeat(c, undo: true)),
         new("edit.redo", "Rehace pasos.", OrderTraits.Edits, [new("count", ArgKind.Whole)], (c, _) => Repeat(c, undo: false)),
         new("batch", "Varias órdenes de edición como un solo paso de deshacer; si una falla, no queda ninguna.", OrderTraits.Edits,
             [new("label", ArgKind.Text, true), new("orders", ArgKind.Array, true)], Batch),
         new("bom.get", "Lista de materiales.", OrderTraits.None, [], BomGet),
         new("export.bom", "Lista de materiales en CSV.", OrderTraits.WritesFile, [Path], RunAsync: (c, _) => c.WriteFileAsync(BillOfMaterials.Csv(Bom(c)), ".csv")),
+        new("export.schematic", "Esquema en SVG.", OrderTraits.WritesFile, [Path], RunAsync: ExportSchematic),
+        new("export.spice", "Circuito en SPICE.", OrderTraits.WritesFile, [Path], RunAsync: ExportSpice),
+        new("export.measurements", "Medidas en CSV.", OrderTraits.WritesFile, [Path], RunAsync: ExportMeasurements),
     ];
 
     /// <summary>Argumentos estrictos: una propiedad desconocida o de otro tipo es <c>bad_args</c>, no se ignora.</summary>
@@ -260,7 +289,7 @@ public static partial class AgentOrders
     {
         var views = call.Session.Views;
         var before = views.Layout.Wires.Select(w => w.Id).ToHashSet(StringComparer.Ordinal);
-        views.Connect3D(TerminalOf(call.Session, call.Text("a")), TerminalOf(call.Session, call.Text("b")), call.TextOrNull("color"));
+        views.Connect3D(TerminalOf(call.Session, call.Text("a")), TerminalOf(call.Session, call.Text("b")), call.TextOrNull("color"), ShapeOf(call));
         if (views.Layout.Wires.FirstOrDefault(w => !before.Contains(w.Id)) is { } wire) call.Result.WriteString("id", wire.Id);
     }
 
@@ -288,7 +317,7 @@ public static partial class AgentOrders
                 throw new AgentException("bad_args", "Cada orden del lote es {\"op\":…,\"args\":{…}}.");
             OrderSpec spec = Find(op.GetString()!) ?? throw new AgentException("unknown_order", $"Orden desconocida: {op.GetString()}");
             // Solo ediciones síncronas del documento: ni archivos, ni deshacer, ni otro lote dentro del grupo.
-            if (spec.Run is null || spec.Flags != OrderTraits.Edits && spec.Flags != (OrderTraits.Edits | OrderTraits.Deletes) || spec.Name is "batch" or "edit.undo" or "edit.redo")
+            if (spec.Run is null || spec.Flags != OrderTraits.Edits && spec.Flags != (OrderTraits.Edits | OrderTraits.Deletes) || spec.Name is "batch" or "edit.undo" or "edit.redo" or "project.setInfo")
                 throw new AgentException("bad_args", $"«{spec.Name}» no puede ir en un lote.");
             if ((spec.Flags & OrderTraits.Deletes) != 0 && !call.Confirm) throw AgentDispatcher.ConfirmFirst(spec.Name);
             JsonElement args = item.TryGetProperty("args", out JsonElement a) ? a : default;

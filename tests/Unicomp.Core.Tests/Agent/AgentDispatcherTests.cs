@@ -14,9 +14,14 @@ internal sealed class AgentFixture : IDisposable
     public AgentLog Log { get; }
     public bool Authorize { get; set; }
     public bool Busy { get; set; }
+    public bool HasChanges { get; set; }
+    public string? DocumentPath { get; set; }
+    public List<string?> Created { get; } = [];
+    public List<string> Opened { get; } = [];
+    public List<string?> Saved { get; } = [];
     public List<string> Asked { get; } = [];
 
-    public AgentFixture(bool alwaysDryRun = false)
+    public AgentFixture(bool alwaysDryRun = false, double maxAdvanceSeconds = 60)
     {
         var catalog = StudentTestSupport.ExportedCatalog();
         Session = new EditorSession(catalog);
@@ -32,7 +37,13 @@ internal sealed class AgentFixture : IDisposable
                 return Task.FromResult(Authorize);
             },
             Busy = () => Busy,
+            HasChanges = () => HasChanges,
+            DocumentPath = () => DocumentPath,
+            NewDocumentAsync = board => { Created.Add(board); return Task.CompletedTask; },
+            OpenAsync = path => { Opened.Add(path); return Task.CompletedTask; },
+            SaveAsync = path => { Saved.Add(path); return Task.CompletedTask; },
             AlwaysDryRun = alwaysDryRun,
+            MaxAdvanceSeconds = maxAdvanceSeconds,
         }, catalog);
     }
 
@@ -201,6 +212,7 @@ public class AgentDispatcherTests
     [InlineData("""{"op":"edit.undo"}""", "bad_args")]
     [InlineData("""{"op":"batch","args":{"label":"x","orders":[]}}""", "bad_args")]
     [InlineData("""{"op":"schema"}""", "bad_args")]
+    [InlineData("""{"op":"project.setInfo","args":{"name":"x"}}""", "bad_args")]
     [InlineData("""{"op":"shell.run"}""", "unknown_order")]
     [InlineData("""{"op":"component.remove","args":{"references":[]}}""", "confirmation_required")]
     public void A_batch_only_takes_document_edits(string step, string code)

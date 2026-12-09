@@ -1026,6 +1026,13 @@ public sealed partial class EditorSession
         }
     }
 
+    public void SetProbes(Terminal? a, Terminal? b)
+    {
+        (ProbeA, ProbeB) = (a, b);
+        ProbeWire = null;
+        Revision++;
+    }
+
     /// <summary>Pone una punta del multímetro: la primera (+) y luego la segunda (−); con las dos puestas, empieza de nuevo. La usan el 3D y el esquema.</summary>
     public void Probe(Terminal terminal)
     {

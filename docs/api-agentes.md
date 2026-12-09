@@ -143,12 +143,12 @@ Columna «Confirma»: **1** pide `confirm:true` en la petición (borrado que se 
 | `catalog.search` | `text?`, `limit?` ≤ 50 | Ids, nombre, pines | — | — |
 | `catalog.get` | `id` | Definición completa | — | — |
 | `project.info` | — | Nombre, piezas (valor y posición), cables, placas, redes (`Views.Nets()`) | — | — |
-| `project.fingerprint` | `scope?` | Huella canónica (§5) | — | — |
+| `project.fingerprint` | — | Huella canónica (§5) | — | — |
 | `warnings.list` | — | `EditorSession.AllWarnings` | — | — |
 | `bom.get` | — | `BillOfMaterials.Build` | — | — |
-| `project.new` | `board?` `"400"`/`"830"` | Montaje vacío (`DocumentSession.Replace`) | No | 2 si hay cambios sin guardar |
-| `project.open` | `path` | `DocumentSession.OpenAsync` | No | 2 si hay cambios sin guardar |
-| `project.save` | `path?` | `DocumentSession.SaveAsync` | No | 2 si `path` existe y no es el documento abierto |
+| `project.new` | `board?` `"400"`/`"830"` | Montaje vacío (`AgentHost.NewDocumentAsync`) | No | 2 si hay cambios sin guardar |
+| `project.open` | `path` | `AgentHost.OpenAsync` | No | 2 si hay cambios sin guardar |
+| `project.save` | `path?` | `AgentHost.SaveAsync` | No | 2 si `path` existe y no es el documento abierto |
 | `project.setInfo` | `name?`, `student?`, `subject?`, `notes?`, `date?` | `SetName`, `SetInfo` | Sí | — |
 | `board.add` | `kind`, `splitRails?` | `AddBoard` | Sí | — |
 | `board.remove` | `index` | `RemoveBoard` | Sí | 1 |
@@ -157,8 +157,8 @@ Columna «Confirma»: **1** pide `confirm:true` en la petición (borrado que se 
 | `component.set` | `reference`, `value?`, `newReference?`, `closed?`, `position?`, `stimulus?`, `notes?`, `legSpan?` | `SetValue`, `SetReference`, `SetClosed`, `SetPosition`, `SetStimulus`, `SetNotes`, `SetLegSpan` | Sí | — |
 | `component.replace` | `reference`, `definition` | `ReplaceDefinition` | Sí | — |
 | `component.remove` | `references[]` | `RemoveComponents` | Sí | 1 |
-| `wire.connect` | `a`, `b`, `color?`, `shape?`, `layer?` (`layout` por defecto, o `circuit`) | `Connect3D`; con `circuit`, `Connect` entre dos pines; devuelve `id` | Sí | — |
-| `wire.remove` | `id`, `layer?` | `Disconnect3D`, `Disconnect` | Sí | 1 |
+| `wire.connect` | `a`, `b`, `color?`, `shape?` (`arc`, `bridge` o `straight`) | `Connect3D`; devuelve `id` | Sí | — |
+| `wire.remove` | `id` | `Disconnect3D` | Sí | 1 |
 | `wire.set` | `id`, `color?`, `shape?` | `SetWireColor`, `SetWireShape` | Sí | — |
 | `schematic.arrange` | `all?` | `ArrangeSchematic`; con `all`, `RelayoutSchematic` | Sí | — |
 | `batch` | `label`, `orders[]` ≤ 500 | `Views.Group`: un solo paso de deshacer; si una falla se revierte todo y se devuelve su índice. Solo admite órdenes de edición | Sí | La de sus órdenes |
@@ -167,16 +167,16 @@ Columna «Confirma»: **1** pide `confirm:true` en la petición (borrado que se 
 | `sim.reset` | — | `Live.Reset()` | — | — |
 | `sim.advance` | `seconds` (≤ 60 sin ventana, ≤ 2 por la puerta) | `Live.Pause()` y `Live.Advance`; devuelve `time`, `converged`, `fault` | — | — |
 | `sim.read` | `pins[]` | Tensiones de la última instantánea | — | — |
-| `meter.read` | `function`, `a`, `b?` | `SetProbes` y `Meter`; devuelve `value` y `text` | — | — |
-| `measurement.note` | `label` | `AddMeasurement` | Sí | — |
+| `meter.read` | `function` (`voltsDc`, `voltsAc`, `amps`, `ohms`, `continuity`, `frequency`), `a`, `b?` | `SetProbes` y `Meter`; devuelve `value` y `text` | — | — |
+| `measurement.note` | `label` | `Views.AddMeasurement` con las dos puntas y `session.Reading` | Sí | — |
 | `export.bom` | `path?` (.csv) | `BillOfMaterials.Csv` | — | 2 si el archivo existe |
 | `export.schematic` | `path?` (.svg) | `SvgWriter.Write` | — | 2 si existe |
 | `export.spice` | `path?` (.cir) | `SpiceExporter.Export` | — | 2 si existe |
 | `export.measurements` | `path?` (.csv) | `MeasurementsCsv.Write` | — | 2 si existe |
-| `export.report` | `path`, `format` (`html` o `docx`), `date?` | `ReportModel.From` y `ToHtml` o `ToDocx` | — | 2 si existe |
 
 Notas de comportamiento:
 
+- `export.report` queda pendiente: el núcleo aún no ofrece `ReportModel.From`; no forma parte de la tabla 1.0 implementada.
 - Las exportaciones de texto sin `path` devuelven `text` y `sha256` y no tocan disco.
 - `component.set` no acepta `firmware`, `fqbn` ni `signal` en la 1.0.
 - `meter.read` mueve las puntas del multímetro de la sesión. Por la puerta, la persona lo ve.
@@ -254,7 +254,7 @@ Las pruebas marcadas [exe] corren en `build\escenarios.ps1 -Puerta` contra el ex
 **Huella.**
 
 - `project.fingerprint` es el SHA-256 de `AssemblyJson.Write` con los `Uid` sustituidos por su ordinal. Los `Uid` nacen de `Guid.NewGuid` y cambian entre corridas.
-- Admite ámbito: `circuit`, `layout` o `schematic`.
+- En la 1.0 la huella comprende el montaje completo.
 
 **Invariantes que todo escenario comprueba.**
 
