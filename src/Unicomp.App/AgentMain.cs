@@ -68,6 +68,19 @@ internal static class AgentMain
             if (args[i].Equals("--carpeta", StringComparison.OrdinalIgnoreCase)) folders.Add(args[i + 1]);
         }
 
+        if (Has(args, "--conectar"))
+        {
+            // La app abierta ya tiene su sesión, sus carpetas y sus permisos: aquí solo se llevan las peticiones.
+            if (Has(args, "--mcp")) throw new AgentException("bad_args", "--conectar va con --cli.");
+            using TextReader requests = ValueOf(args, "--lote") switch
+            {
+                "-" => new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)),
+                { } file => new StreamReader(file, Encoding.UTF8),
+                null => new StringReader(AgentStdio.Request(ValueOf(args, "--cli") ?? "", ValueOf(args, "--args"), Has(args, "--confirmar"))),
+            };
+            return await AgentPipe.ConnectAsync(AgentPipe.NameFor(AppDataPaths.Root), Environment.GetEnvironmentVariable(AgentPipe.TokenVariable), requests, output).ConfigureAwait(true);
+        }
+
         var options = new AgentHeadlessOptions(folders, Has(args, "--confirmar"), Has(args, "--simular"), ValueOf(args, "--proyecto"));
         using var host = new AgentHeadless(EditorServices.LoadLibrary().Catalog, options, AppDataPaths.Root);
         if (Has(args, "--mcp"))

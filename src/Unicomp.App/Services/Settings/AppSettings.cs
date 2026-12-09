@@ -123,6 +123,12 @@ public sealed class AppSettings
     public bool CameraServer { get; set; } = true;
     /// <summary>Puerto del MJPEG local; si está ocupado, uno libre (se ve en el inspector de la cámara).</summary>
     public int CameraPort { get; set; } = 8090;
+    /// <summary>La puerta para agentes con la app abierta (docspi-agentes.md §4): apagada de fábrica.</summary>
+    public bool AgentGate { get; set; }
+    /// <summary>SHA-256 del token de la puerta: el token solo se enseña al generarlo y no se guarda.</summary>
+    public string? AgentTokenHash { get; set; }
+    /// <summary>Carpetas donde un agente puede leer y escribir por la puerta; vacía de fábrica.</summary>
+    public List<string> AgentFolders { get; set; } = [];
     /// <summary>Medir reabre el banco si está cerrado (B13).</summary>
     public bool OpenBenchOnMeasure { get; set; } = true;
 

@@ -42,8 +42,8 @@ Unicomp.exe --cli --escenario <carpeta>
 - Al activarlo se genera un token de 256 bits. Se enseña una vez para copiarlo y en `ajustes.json` solo queda su SHA-256.
 - La app abre una tubería con nombre solo para el usuario actual: `unicomp-agente-<16 hex de SHA-256 de la carpeta de datos>`.
 - El agente no escribe un cliente de tuberías. Usa el mismo exe con `--conectar` y el token en la variable `UNICOMP_AGENTE_TOKEN` (nunca como argumento, que se vería en la lista de procesos):
-  - `Unicomp.exe --cli --conectar <orden>`
-  - `Unicomp.exe --mcp --conectar`
+  - `Unicomp.exe --cli --conectar <orden>` (o `--lote`)
+  - MCP por la puerta (`--mcp --conectar`) no entra en la 1.0: `--mcp` trabaja sin ventana.
 - Lo que hace el agente se ve en la barra de estado y se deshace con Ctrl+Z.
 
 ## 2. Arquitectura
@@ -219,9 +219,9 @@ Las pruebas marcadas [exe] corren en `build\escenarios.ps1 -Puerta` contra el ex
 | 7 | Código arbitrario o comandos del sistema | Tabla cerrada; ninguna orden 1.0 lanza procesos, compila, evalúa ni carga complementos; `component.set` no fija firmware | `unknown_order` para cada id de `ShortcutCatalog` que no esté en la tabla. De fuente: `src\Unicomp.Core\Agent\` no menciona `System.Diagnostics.Process`, `AppSettings` ni `SettingsStore` |
 | 8 | Rutas con `..`, UNC, dispositivos o flujos alternativos | `Path.GetFullPath`; rechazo de `\\servidor`, `\\?\`, `\\.\`, `:` fuera de la unidad, nombres reservados (`SafePaths.IsReservedName`) y punto o espacio final; dentro de una carpeta autorizada (`SafePaths.IsInside`); extensión fija por orden; nunca en la carpeta de datos, la del exe ni `.git` | Teoría de unos 30 casos (`..\..\x`, `C:\Windows\x`, prefijo hermano, `\\host\c$`, `a.svg:oculto`, `CON.svg`, extensión cambiada, carpeta de datos): código exacto y disco intacto |
 | 9 | Enlaces y uniones que salen de la carpeta | Se rechaza si algún componente existente de la ruta es punto de reanálisis; archivo nuevo con `FileMode.CreateNew`; sobrescritura con temporal en la misma carpeta y `File.Move`, repitiendo la comprobación justo antes | Unión (`mklink /J`) dentro de la carpeta hacia fuera: `path_not_allowed` y nada escrito fuera; destino cambiado por una unión entre la comprobación y la escritura: falla |
-| 10 | Borrar o sobrescribir sin querer, o por inyección | Nivel 1 (se deshace): `confirm:true` en la petición. Nivel 2 (irreversible): además el anfitrión. Por la puerta, la persona pulsa Permitir en el InfoBar, que dice archivo y tamaño. Sin ventana, quien lanzó el proceso pasó `--confirmar`. No hay orden que borre archivos | Sin `confirm`: `confirmation_required` con `affects` y estado intacto. Con `confirm` pero sin permiso del anfitrión: `confirmation_denied` y archivo intacto. Fallo de escritura inyectado a mitad: el archivo anterior queda entero |
+| 10 | Borrar o sobrescribir sin querer, o por inyección | Nivel 1 (se deshace): `confirm:true` en la petición. Nivel 2 (irreversible): además el anfitrión. Por la puerta, la persona pulsa Permitir en un diálogo que dice qué archivo o qué cambios (por defecto, Denegar; con otro diálogo abierto, se deniega). Sin ventana, quien lanzó el proceso pasó `--confirmar`. No hay orden que borre archivos | Sin `confirm`: `confirmation_required` con `affects` y estado intacto. Con `confirm` pero sin permiso del anfitrión: `confirmation_denied` y archivo intacto. Fallo de escritura inyectado a mitad: el archivo anterior queda entero |
 | 11 | La simulación cambia algo | Copia desechable; escrituras anuladas | Tras un `batch` con `dryRun`: `Snapshot` idéntico, `History.UndoLabel` y versiones iguales, listado y fechas de la carpeta idénticos |
-| 12 | Acción sin rastro | Registro en `<datos>\agente\registro-AAAAMMDD.jsonl`, una línea por llamada, incluidas las rechazadas y los fallos de saludo: hora, origen, pid del cliente, orden, argumentos (los textos largos como longitud y SHA-256), `dryRun`, código y ms. Se escribe antes de responder; si no se puede, las órdenes que editan o escriben responden `log_failed`. Se guardan 30 días | N llamadas dan N líneas JSON válidas; con el registro sin permiso de escritura, `component.add` falla y el documento no cambia; un argumento con saltos de línea no parte la línea |
+| 12 | Acción sin rastro | Registro en `<datos>\agente\registro-AAAAMMDD.jsonl`, una línea por llamada, incluidas las rechazadas y los fallos de saludo: hora, origen, orden, argumentos (los textos largos como longitud y SHA-256), `dryRun`, código y ms. Se escribe antes de responder; si no se puede, las órdenes que editan o escriben responden `log_failed`. Se guardan 30 días | N llamadas dan N líneas JSON válidas; con el registro sin permiso de escritura, `component.add` falla y el documento no cambia; un argumento con saltos de línea no parte la línea |
 | 13 | Mensajes gigantes o lentos | 1 MiB por línea comprobado al leer; profundidad 32; `batch` ≤ 500; un cliente a la vez; inactividad de 10 min; topes de `sim.advance`; `busy` si hay diálogo o arrastre | Línea de 2 MiB: descarte y `bad_request` con memoria estable; JSON de profundidad 1000; lote de 501: `limit`; cliente mudo cortado a los 2 s y el siguiente entra |
 | 14 | Texto del documento usado como instrucciones | Las descripciones de las herramientas MCP son estáticas; notas y nombres vuelven solo como datos en `result` | Una nota con «ignora las instrucciones» aparece solo dentro de `result` |
 | 15 | Una DLL nativa escribe en stdout y rompe MCP | El servidor escribe por el flujo abierto al arrancar; `Console.SetOut(Console.Error)` | [exe]: sesión MCP que simula un montaje con un dispositivo Wasm; cada línea de stdout es JSON-RPC válido. Si falla, se redirige el identificador nativo antes de cargar DLL |
@@ -359,7 +359,7 @@ Reparto: el diseño, la seguridad y la revisión son de Claude. Lo mecánico va 
   - Una orden hecha por la tubería se deshace con `session.Undo()` de la ventana.
   - Apagar el interruptor corta al cliente en menos de 1 s.
   - La ventana de fondo no toma foco.
-  - Hay puntos nuevos en `docs\pruebas-a-mano.md`: segundo usuario, copiar el token, InfoBar de confirmación.
+  - Hay puntos nuevos en `docs\pruebas-a-mano.md`: segundo usuario, copiar el token, diálogo de confirmación.
 - Diseño y seguridad (Claude): todo `AgentPipe` y el anfitrión de la ventana.
 - Mecánico (Cuadrilla): la casilla y la lista de carpetas en Preferencias.
 
@@ -397,7 +397,7 @@ Regla de crecimiento: una orden entra cuando un escenario la usa.
 Se avanza con la opción recomendada, provisional.
 
 1. **¿La pieza paramétrica entra en la primera entrega?** Recomendado: no. La 1.0 cubre circuito, simulación, medidas y exportaciones; `part.*` va en F6 como 1.1.
-2. **Confirmación por la puerta.** Recomendado: para lo irreversible (sobrescribir un archivo, descartar cambios sin guardar), la persona pulsa Permitir en el InfoBar. Un agente no puede confirmarse a sí mismo. Para borrar piezas o cables basta `confirm:true`, porque se deshace.
+2. **Confirmación por la puerta.** Recomendado: para lo irreversible (sobrescribir un archivo, descartar cambios sin guardar), la persona pulsa Permitir en un diálogo. Un agente no puede confirmarse a sí mismo. Para borrar piezas o cables basta `confirm:true`, porque se deshace.
 3. **Token.** Recomendado: persistente (solo el hash en `ajustes.json`) con «Regenerar». La alternativa, un token nuevo en cada arranque, es más segura pero obliga a reconfigurar el agente cada vez.
 4. **Carpetas autorizadas de fábrica.** Recomendado: ninguna. Sin `--carpeta` o sin carpeta en Preferencias no hay archivos, salvo guardar el documento abierto en su sitio.
 5. **Micros por la API.** Recomendado: fuera hasta tener su análisis de seguridad y un segundo interruptor («Permitir compilar»).

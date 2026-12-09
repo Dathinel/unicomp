@@ -99,6 +99,9 @@ public static class PreferencesDraft
         target.TeamAlias = draft.TeamAlias;
         target.TeamColor = draft.TeamColor;
         target.TeamInitials = draft.TeamInitials;
+        target.AgentGate = draft.AgentGate && draft.AgentTokenHash is not null;
+        target.AgentTokenHash = draft.AgentTokenHash;
+        target.AgentFolders = [.. draft.AgentFolders];
         target.Normalize();
     }
 }

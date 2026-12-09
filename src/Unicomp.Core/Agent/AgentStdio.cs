@@ -70,12 +70,13 @@ public static class AgentStdio
     }
 
     // Una línea que pasa del tope se descarta leyendo hasta su fin, sin guardarla: quien la manda no decide cuánta memoria gasta la app.
-    private static async Task<string?> ReadLineAsync(TextReader input)
+    public static async Task<string?> ReadLineAsync(TextReader input, CancellationToken cancellation = default)
     {
+        ArgumentNullException.ThrowIfNull(input);
         var line = new StringBuilder();
         var one = new char[1];
         bool any = false, over = false;
-        while (await input.ReadAsync(one.AsMemory()).ConfigureAwait(true) == 1)
+        while (await input.ReadAsync(one.AsMemory(), cancellation).ConfigureAwait(true) == 1)
         {
             any = true;
             if (one[0] == '\n') break;
