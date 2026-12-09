@@ -99,7 +99,7 @@ public sealed partial class Rp2040Chip : IArmBus
         Map(9, _xosc = new RpXosc(this));
         Map(10, Clocks.PllSys);
         Map(11, Clocks.PllUsb);
-        Map(12, BusCtrl = new RpScratch(this, 0x40030000, 0x28));
+        Map(12, BusCtrl = new RpBusCtrl(this));
         Map(13, Uarts[0]);
         Map(14, Uarts[1]);
         Map(15, Spis[0]);
@@ -214,7 +214,7 @@ public sealed partial class Rp2040Chip : IArmBus
 
     public RpSysCfg SysCfg { get; }
 
-    public RpScratch BusCtrl { get; }
+    public RpBusCtrl BusCtrl { get; }
 
     public RpScratch PadsQspi { get; }
 
