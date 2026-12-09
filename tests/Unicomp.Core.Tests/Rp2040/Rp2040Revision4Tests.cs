@@ -198,11 +198,16 @@ public sealed class Rp2040Revision4Tests(ITestOutputHelper output)
         Assert.Equal(1u << 13, i2c.Read(0x80) & 1u << 13);              // ABRT_SLVFLUSH_TXFIFO
     }
 
-    /// <summary>11: el STM32 de Renode no sabe esperar a mitad de una llamada de I²C: su bus no le devuelve «espera» (lo leía como dato).</summary>
+    /// <summary>
+    /// 11: el STM32 de Renode leía el «espera» del bus como dato. Al unir F9 (el puente de Renode reintenta el byte con el esclavo
+    /// estirando SCL, `Stm32I2c.Reintentar`) el STM32 sí espera: lo prueba `I2cCrossFamilyTests` con un STM32 maestro y un AVR o un
+    /// RP2040 esclavos. El ESP32 de QEMU solo con el módulo nuevo.
+    /// </summary>
     [Fact]
-    public void El_STM32_maestro_no_recibe_esperas_del_bus_I2C()
+    public void Quien_espera_al_esclavo_que_estira_SCL()
     {
-        Assert.False(McuFamily.Stm32F1.I2cMasterWaits);
+        Assert.True(McuFamily.Stm32F1.I2cMasterWaits);
+        Assert.True(McuFamily.Stm32F4.I2cMasterWaits);
         Assert.False(McuFamily.Esp32.I2cMasterWaits);
         Assert.True(McuFamily.Rp2040.I2cMasterWaits);
         Assert.True(McuFamily.Avr.I2cMasterWaits);

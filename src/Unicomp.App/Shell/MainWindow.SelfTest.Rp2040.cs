@@ -118,7 +118,59 @@ internal sealed partial class MainWindow
             $"rp2040: Pico compilada y cargada con Ctrl+R en {toRunning:0.0} s; GP26 = {a0:0.000} V → {expected} en {lines.Length} líneas por el USB; LED de GP15 cambió {changes} veces cada 0,5 s; {rp.Counters.Instructions / 1e6:0.0} M instrucciones, ×{speed:0.00} del tiempo real con el MNA");
         string debug = await SelfTestRp2040DebugAsync(pico, folder);
         string python = await SelfTestRp2040MicroPythonAsync(dist);
-        return debug + arduino + "; " + python + "\n";
+        string picoW = await SelfTestPicoWMicroPythonAsync(dist);
+        return debug + arduino + "; " + python + "; " + picoW + "\n";
+    }
+
+    private const string PicoWMain = """
+        from machine import Pin
+        import network
+        Pin('LED', Pin.OUT).on()
+        w = network.WLAN(network.STA_IF)
+        w.active(True)
+        print('scan', w.scan())
+        """;
+
+    /// <summary>
+    /// MicroPython en la Pico W (F10, séptima tanda): Ctrl+R carga un main.py que enciende Pin("LED") (el LED de la placa, por el CYW43439)
+    /// y escanea con network.WLAN: sale «scan []» (un aire sin redes), el LED se enciende en el montaje y el 3D lo pinta.
+    /// </summary>
+    private async Task<string> SelfTestPicoWMicroPythonAsync(string dist)
+    {
+        var store = new FirmwareStore(FirmwareStore.DefaultFolder(), FirmwareStore.DevelopmentFolder());
+        if (!store.IsInstalled(FirmwareCatalog.RpiPicoW)) return "Pico W omitida, falta el UF2 de MicroPython para la Pico W (.entorno\\micropython o el gestor de placas)";
+        var session = Session!;
+        session.Clear();
+        string w = session.Views.AddComponent("Placa_Pico_W");
+        session.ViewsChanged();
+        string folder = Path.Combine(dist, "autoprueba-micropython-pico-w");
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, MicroPythonProject.MainFile), PicoWMain, new System.Text.UTF8Encoding(false));
+        session.SetFirmware(w, folder);
+        session.Analysis.Wait();
+        EnsureMicros(session);
+        Invoke("view.code");
+        await Task.Delay(600);
+        var code = Canvas.Code;
+        code.Select(w);
+        var clock = Stopwatch.StartNew();
+        if (!await code.CompileAsync(load: true) || _microBench!.LastBuild is not { Ok: true })
+            throw new InvalidDataException($"Autoprueba (Pico W): no arrancó con MicroPython: {_microBench!.Status}");
+        var live = session.Live;
+        while (!live.Serial(w).Contains("scan []", StringComparison.Ordinal) || live.Snapshot?.BoardLeds.Contains(w) != true)
+        {
+            if (clock.Elapsed > TimeSpan.FromSeconds(180))
+                throw new InvalidDataException($"Autoprueba (Pico W): sin «scan []» o sin el LED de la placa a los 180 s (LED {live.Snapshot?.BoardLeds.Contains(w)}):\n{live.Serial(w)}");
+            await Task.Delay(100);
+        }
+        double seconds = clock.Elapsed.TotalSeconds;
+        _ = Canvas.Assembly.Paint(false);
+        if (Canvas.Assembly.BoardLedsPainted != 1)
+            throw new InvalidDataException($"Autoprueba (Pico W): el 3D pintó {Canvas.Assembly.BoardLedsPainted} LED de placa (se esperaba el de la Pico W).");
+        live.Pause();
+        session.Clear();
+        return string.Create(CultureInfo.InvariantCulture,
+            $"MicroPython en la Pico W: Pin(\"LED\") enciende el LED por el CYW43439 (en el montaje y en el 3D) y WLAN.scan() da [] a los {seconds:0.0} s de Ctrl+R");
     }
 
     /// <summary>MicroPython en la Pico: REPL por el monitor, el LED de GP25 con machine.Pin y el parpadeo por PIO del LED de GP15.</summary>

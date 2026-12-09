@@ -20,6 +20,10 @@ public sealed record NotedMeasurement(Terminal A, Terminal B, Measurement Readin
 /// <summary>montaje.json: el Circuit y sus dos vistas, con la versión del formato y los datos del alumno (v2).</summary>
 public sealed class Assembly
 {
+    public List<PackageRequirement> Requires { get; set; } = [];
+    public List<ComponentDefinition> Definitions { get; set; } = [];
+    [JsonIgnore]
+    public ComponentCatalog? DefinitionCatalog { get; set; }
     public int Version { get; set; } = FormatVersion.Current;
     public string Student { get; set; } = "";
     public string Subject { get; set; } = "";
@@ -53,6 +57,7 @@ public static class AssemblyJson
     {
         ArgumentNullException.ThrowIfNull(assembly);
         assembly.Circuit.EnsureUids();
+        if (assembly.DefinitionCatalog is { } catalog) AssemblyLibrary.Capture(assembly, catalog);
         var root = (JsonObject)JsonSerializer.SerializeToNode(assembly, AssemblyJsonContext.Default.Assembly)!;
         ComponentReferences.Capture(root);
         return root.ToJsonString(AssemblyJsonContext.Default.Options);
@@ -67,6 +72,7 @@ public static class AssemblyJson
         // Un null explícito (archivo escrito a mano o dañado) pasa el deserializador y fallaría después, lejos, con NullReferenceException.
         (string, object?)[] checks =
         [
+            ("requires", a.Requires), ("definitions", a.Definitions),
             ("circuit", a.Circuit), ("circuit.components", a.Circuit?.Components), ("circuit.wires", a.Circuit?.Wires),
             ("layout3D", a.Layout3D), ("layout3D.boards", a.Layout3D?.Boards), ("layout3D.placements", a.Layout3D?.Placements), ("layout3D.wires", a.Layout3D?.Wires),
             ("schematic", a.Schematic), ("schematic.symbols", a.Schematic?.Symbols), ("schematic.wires", a.Schematic?.Wires),
@@ -80,6 +86,10 @@ public static class AssemblyJson
             if (value is null) throw new JsonException($"montaje.json: «{name}» no puede ser null.");
             if (value is IEnumerable<object?> items && items.Contains(null)) throw new JsonException($"montaje.json: «{name}» trae un elemento null.");
         }
+        CatalogJson.Validate(new ComponentCatalog(3, a.Definitions));
+        foreach (var requirement in a.Requires)
+            if (!Rodaje.Packages.Identifiers.IsValid(requirement.Package) || !Rodaje.Packages.PackageVersion.TryParse(requirement.Min, out _))
+                throw new JsonException("Requisito de biblioteca no válido.");
         if (a.Animation?.Problem() is { } animationProblem) throw new JsonException("montaje.json: " + animationProblem);
         // v4 o anterior, o un Uid repetido a mano: Uid deterministas de la referencia (E0).
         a.Circuit!.EnsureUids();

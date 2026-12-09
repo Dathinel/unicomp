@@ -12,6 +12,28 @@ App para estudiantes: circuitos y montajes electrónicos en 3D con los component
 
 **Siguiente paso (para retomar):** (18-nov, Devin) Los fallos de la suite de la tanda de la biblioteca NO eran del producto, sino del entorno de la sesión: `TEMP` apuntaba a `C:\WINDOWS\TEMP` sin permiso usable y `cc1plus.exe` rechazaba su response-file (`@C:\WINDOWS\TEMP\cc…: Invalid argument`, «too many filenames»), tumbando las 3 pruebas de Arduino (`La_ESP32_DevKit…`, `ArduinoDaemonTests…por_el_daemon`, `ArduinoE01Tests…E01`); la de CodeText (36,7 ms) cayó por carga de CPU. Con `TEMP`/`TMP` a una carpeta escribible (`D:\tmp-integracion\t`) las 44 de «Arduino» y la de rendimiento pasan solas. Antes de abrir fallo en toolchain, revisar el TEMP (mismo síntoma que el `Add-Type` de mesa-agentes). Hecho el 18-nov: suite completa con TEMP limpio (3191 pruebas, las 2 de margen fino pasan solas) y `app.ps1 -Autoprueba` en verde, con la carpeta `dist\autoprueba-datos\fallos` vacía. (17-nov, noche) La tanda de la biblioteca (limpieza §7.6, DS18B20, SS49E, servos de 3 hilos, motores por hilos, carcasas, banda acoplada) quedó en commits hasta 195b4fe. Faltan las pruebas a mano con el ratón (pruebas-a-mano.md) y el número de pruebas de este archivo. 0) tras el próximo reinicio del equipo, antes de abrir nada, `Unicomp.bat -Medir -SinPublicar` y anotar `primer_cuadro_ms` en `experimentos.md` §9 (la única cifra de arranque sin medir); 1) revisión de bloque final (otro modelo, lectura) del repaso D6, del arranque y de los arreglos del 11-nov; 2) el repaso con ratón de Daniel (`docs/pruebas-a-mano.md`, 107 puntos); 3) sus decisiones: la única lista está al final de `docs/pendientes.md` (abiertas 1 a 11 y 19 a 22: PC817, KCD11, la «I» de los módulos de varios canales y el cable de una tira compartida); lo por arreglar, numerado en el mismo archivo. Antes de publicar: LICENSE, `LICENCIAS.md`, `docs/legal.md` y la licencia de la biblioteca 3D (obra propia: CC BY 4.0 o CC0).
 
+**Estado del 23-nov (parado a petición de Daniel, ~22:50):**
+
+En `main` (5f8435a):
+- E1/E2 completas;
+- F9 con SPM, OCM, el parche 0014 y simavr como oráculo;
+- F10 hasta la séptima tanda (MicroPython en la Pico W y rp2040js como oráculo);
+- F11 primera tanda;
+- P0/P1;
+- el modo caos (arnés).
+
+El módulo QEMU activo es el de SCL estirado (`modulo`); el anterior está en `modulo-pre-scl`. El submódulo `externo\rodaje` está en 564236a, que son commits locales con el mismo contenido que Rodaje e2482e0 (PR #737).
+
+Ramas por retomar:
+- `codex/uca3` (A3): revisada, falta su suite completa.
+- `codex/ucf11b` (F11, revisada): unión con main a medias, con conflictos sin resolver en `I2cBus.cs` y `unicomp_puente.cs`. El criterio que se estaba aplicando: un solo bus I²C, estado por bus, el STM32 espera.
+- `codex/uce3` (E3/E4): arreglo de raíz del documento «desfasado» en curso, con el agente de E1.
+- `codex/ucf12` (F12), `codex/uca4` (A4) y `codex/ucc6` (C6/C9): a medias, con un commit «En curso».
+- `ronda/sala-proto`: pasar el protocolo de módulos a Sala para subir a Rodaje e2482e0; también con commit «En curso».
+- `ronda/caos`: queda el cierre con 0xC000027B y las congelaciones.
+
+ChatGPT: usarlo en nivel medio, con 2–3 encargos a la vez.
+
 **Estado del 20-nov (cierre de las 16:00):** unidas a `main` F6 (cámara y audio), las barras de progreso, A1 (panel de animación), F8 (radio), F7 (MicroPython y REPL) y los arreglos de las revisiones ucrev1-3 (HEAD 83a3b37); el módulo QEMU de `.entorno\qemu-esp32\modulo` lleva los parches 0001–0013. Suite completa del 20-nov: 9 fallos bajo carga (cámara ×2 por ArUco/tiempo y 7 de App por la caché de compilación con TEMP nuevo y 2 núcleos); `EstacionFirmwareTests` (7) y `DepuradorTests` (4) pasan solas. Falta: autoprueba completa tras F7 y el arreglo del depurador (pantalla libre), repaso con ratón de lo nuevo (A1, progreso, F6, F8, F7), F9–F13, C6/P1, E1–E5, X0–X4. Daniel dio el ratón el 20-nov a las ~15:40 pero se paró a las 16:00 por su orden.
 
 **Rectificación del 18-nov (Devin):** «3191 pruebas» significa casos descubiertos en la corrida, NO 3191 superadas: hubo una omisión y dos fallos por tiempo bajo carga (`CodeText`, `SpiceCompareTests`), aunque pasaron aisladas. El protocolo movido a Sala y sus suites/autopruebas no acreditan todavía el plan de colaboración: Rodaje 1a-6 y Unicomp E1-E5, A1-A4 y X0-X4 siguen pendientes según `docs/diseno-equipo-animacion-plataformas.md` y `docs/propuestas/colaboracion.md` de Rodaje. La rama local `integracion/sala` y `docs/estado-colaboracion.md` contienen el inventario y los fallos del worktree. No unir ni publicar por el mero hecho de compilar.

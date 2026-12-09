@@ -9,6 +9,18 @@ namespace Unicomp.App.Tests.Views;
 /// <summary>Lo que enseña la pestaña Mecánica con la estación de serie (guias\estacion-mecanica.unicomp, ronda M1.8).</summary>
 public sealed class MechanicsPanelTests
 {
+    [Fact]
+    public void Materiales_y_comerciales_se_leen_de_paquetes_sin_tablas_sueltas()
+    {
+        string root = NoLooseColorsTest.RepositoryRoot();
+        string included = Path.Combine(root, "dist", "paquetes", "biblioteca");
+        var locations = Rodaje.Packages.PackageLocations.Under(Path.Combine(Path.GetTempPath(), "sin-datos-" + Guid.NewGuid().ToString("N")), [included]);
+        var (materials, commercials, error) = MechanicsPanel.Load(included, locations);
+        Assert.Null(error);
+        Assert.NotNull(materials);
+        Assert.NotNull(commercials);
+    }
+
     private static MechanicsPanel Station(string file = "estacion-mecanica.unicomp")
     {
         string root = NoLooseColorsTest.RepositoryRoot();

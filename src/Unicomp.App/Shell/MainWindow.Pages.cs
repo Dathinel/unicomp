@@ -68,8 +68,20 @@ internal sealed partial class MainWindow
 
     /// <summary>Ficha del componente (diseno.md §3.1), desde el catálogo o desde la pieza seleccionada; «Colocar» la cierra y arranca el fantasma.</summary>
     private void OpenSheet(ComponentDefinition definition)
+        => OpenSheet(definition, null);
+
+    private void OpenSheet(ComponentDefinition definition, string? reference)
     {
-        var sheet = new ComponentSheetView(definition, GuideIndex.TitlesUsing(EditorServices.GuidesDirectory, definition.Id));
+        var sheet = new ComponentSheetView(definition, GuideIndex.TitlesUsing(EditorServices.GuidesDirectory, definition.Id),
+            reference is not null && Session?.CanUpdateDefinition(reference) == true);
+        sheet.UpdateRequested += () =>
+        {
+            if (reference is not null && Session is { } session)
+            {
+                session.UpdateDefinition(reference);
+                ClosePage(); Refresh(session.Notice);
+            }
+        };
         sheet.PlaceRequested += () =>
         {
             ClosePage();
@@ -92,7 +104,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        OpenSheet(session.Views.Catalog.Get(session.Views.Circuit.Component(reference).DefinitionId));
+        OpenSheet(session.Views.Catalog.Get(session.Views.Circuit.Component(reference).DefinitionId), reference);
     }
 
     private void OpenAbout()

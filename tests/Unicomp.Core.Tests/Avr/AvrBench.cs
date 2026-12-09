@@ -48,6 +48,13 @@ internal static class AvrBench
         return File.ReadAllText(hex);
     }
 
+    /// <summary>El ELF de un sketch ya compilado con <see cref="Hex"/> (el mismo programa, con sus símbolos: para simavr).</summary>
+    public static string ElfOf(string name, string source, string fqbn = "arduino:avr:uno")
+    {
+        string print = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fqbn + "\n" + source)))[..16];
+        return Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "avr", $"{name}-{print}", "out", name + ".ino.elf");
+    }
+
     /// <summary>El HEX de un ejemplo de la instalación de arduino:avr o de las bibliotecas que trae el IDE.</summary>
     public static string Example(string name, string source) => Hex(name, source);
 }

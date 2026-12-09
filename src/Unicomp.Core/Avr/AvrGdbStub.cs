@@ -372,7 +372,7 @@ public sealed class AvrGdbStub : IDisposable
     private byte Peek(long addr) => addr switch
     {
         >= EepromBase => addr - EepromBase < _core.Eeprom.Length ? _core.Eeprom[addr - EepromBase] : (byte)0,
-        >= SramBase => addr - SramBase >= AvrCore.IoStart && addr - SramBase < _core.IoEnd && !_effects.Contains((int)(addr - SramBase)) ? _core.ReadIo((int)(addr - SramBase)) : _core.PeekIo((int)(addr - SramBase)),
+        >= SramBase => _core.PeekIo((int)(addr - SramBase)),
         _ => addr / 2 < _core.Flash.Length ? (byte)(_core.Flash[addr / 2] >> (int)(addr % 2 * 8)) : (byte)0xFF,
     };
 

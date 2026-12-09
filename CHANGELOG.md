@@ -2,6 +2,14 @@
 
 ## Sin publicar
 
+### P0 y P1: biblioteca en paquetes y puertos (23-nov, `codex/ucp0`)
+
+- Ocho paquetes por categoría reproducibles, con licencia y revisión de datos personales, y su contenido extraído para distribuir sin conexión. Catálogo combinado de las raíces incluida, instalada y propia, con versión y procedencia por componente.
+- Complementos: instalación desde archivo con aviso de origen, cliente del índice firmado, actualización y desinstalación. La clave y publicación oficiales quedan pendientes de Daniel; la integración se prueba con el servidor local de Rodaje y una clave efímera.
+- Los montajes guardan requisitos y definiciones de respaldo; se abren sin paquetes y mantienen los modelos de simulación. Actualizar una pieza es explícito, afecta solo a esa instancia y se puede deshacer.
+- Guardar una pieza CAD en Mis piezas y exportarla como paquete, con autor inicialmente vacío, licencia elegida, árbol, BREP, GLB y miniatura.
+- Catálogo v3 con puertos, fijaciones y zonas reservadas. El exportador usa metadatos añadidos al índice y crea empties en memoria, sin modificar los `.blend`. Las medidas no verificadas se identifican como inferidas. Validación y pendientes en «Resultado de P0 y P1» de `docs/diseno-cad.md`.
+
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
 ### E3 y E4: unir, Git, tareas y autoría (23-nov, `codex/uce3`, para revisión)
@@ -11,6 +19,12 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - **Miembros y tareas:** partes por persona, tareas con ancla, fecha opcional y cuatro estados, tareas opcionales desde avisos rojos y avance por parte y persona en Equipo e Inicio. Se guardan aparte del montaje.
 - **Informe HTML y Word:** tabla opcional «Quién hizo qué», apagada por defecto, con partes declaradas y resumen del historial local; aclara que mide cambios, no esfuerzo.
 - **Verificación:** 179 pruebas filtradas superadas (160 Core y 19 App; 0 fallos, 0 omitidas), incluidos los ocho casos de Git local, persistencia y autoría del informe de la estación, más regresiones de E1/E2 y del hilo de interfaz. Build de la solución con 0 advertencias y 0 errores. Detalle y comandos en «Resultado de E3 y E4» de `docs/diseno-equipo-animacion-plataformas.md`; uso en `docs/guia/equipo.md`. Sin suite completa ni apertura de la app.
+### F9: décima revisión del emulador AVR (23-nov, `codex/ucf9j`)
+
+- TWI conserva los sellos del maestro: el esclavo no ejecuta su interrupción antes de la petición. En la Mega, configurar Timer1 ya no desconecta el PWM de Timer0 en D13; al dormir, el PWM detenido queda estático y vuelve al despertar.
+- Corregidos TEMP al leer OCR y al inspeccionar temporizadores por GDB, la selección de canal/referencia ADC durante una conversión, el tercer byte recibido por USART y los datos de tramas de 5–7 bits, EEPROM durante RESET, las causas de MCUSR, la transferencia asíncrona de Timer2, RAMPZ con ELPM y el borrado de WCOL/TWWC.
+- SPM deja de pasar silenciosamente como NOP: detiene el micro con un diagnóstico de autoprogramación no soportada. La guía declara esta exclusión y la del modulador OCM simultáneo de PB7.
+- Evidencia: 28 casos de `AvrRevision10Tests` vistos fallar antes de los arreglos, cubriendo los 15 hallazgos; 40 casos finales superados. Filtro AVR: Core 156 superadas y 1 omitida (Jolt no disponible), App 4 superadas, cero fallos; compilación con `-warnaserror`, cero advertencias y errores. Detalle en «F9, décima tanda» de `docs/diseno-micros-fisica.md`. La espera de SCL del ESP32 requiere todavía cambios nativos y un módulo nuevo; el diseño explica por qué no se ejecutó el procedimiento actual de QEMU con las restricciones de esta tarea. No se sustituyó el módulo instalado.
 
 ### E1 y E2: comentarios, historial, comparar y restaurar (22-nov, `ronda/e1`)
 

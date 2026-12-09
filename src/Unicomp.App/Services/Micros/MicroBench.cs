@@ -37,7 +37,8 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
         Package(board) is var p && Firmware.IsInstalled(p) ? Firmware.BuildFlashImage(p, Path.Combine(dataRoot, "micropython")) : null;
 
     /// <summary>El paquete de MicroPython de la placa: el de la Pico para el RP2040; el ESP32 genérico para el resto.</summary>
-    public static FirmwarePackage Package(ComponentDefinition? board) => board is not null && McuFamily.IsRp2040(board) ? FirmwareCatalog.RpiPico : FirmwareCatalog.Esp32Generic;
+    public static FirmwarePackage Package(ComponentDefinition? board) => board is null || !McuFamily.IsRp2040(board) ? FirmwareCatalog.Esp32Generic
+        : board.Id == "Placa_Pico_W" ? FirmwareCatalog.RpiPicoW : FirmwareCatalog.RpiPico;
 
     /// <summary>Carpeta de las imágenes compiladas.</summary>
     public string BuildCache => Path.Combine(dataRoot, "arduino");

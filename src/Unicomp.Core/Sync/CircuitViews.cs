@@ -13,8 +13,32 @@ public sealed partial class CircuitViews(ComponentCatalog catalog, Assembly asse
 {
     private bool _schematicPending = true;
 
-    public ComponentCatalog Catalog { get; } = catalog;
-    public Assembly Assembly { get; private set; } = assembly;
+    public ComponentCatalog Catalog { get; private set; } = catalog;
+    public void SetCatalog(ComponentCatalog value)
+    {
+        Catalog = value ?? throw new ArgumentNullException(nameof(value));
+        Assembly.DefinitionCatalog = value;
+        _snapshot = null;
+    }
+
+    /// <summary>Una definición nueva solo para esa instancia; el respaldo anterior sigue disponible al deshacer.</summary>
+    public void UpdateDefinition(string reference, ComponentDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        int index = Circuit.Components.FindIndex(c => c.Reference == reference);
+        if (index < 0) throw new InvalidOperationException("La pieza ya no está en el montaje.");
+        var instance = Circuit.Components[index];
+        string id = definition.Id + ".revision-" + Guid.NewGuid().ToString("N");
+        SetCatalog(Catalog with { Components = [.. Catalog.Components, definition with { Id = id }] });
+        Edit($"actualizar {reference} a la definición nueva", false, () => Circuit.Components[index] = instance with { DefinitionId = id });
+    }
+    public Assembly Assembly { get; private set; } = AttachCatalog(assembly, catalog);
+
+    private static Assembly AttachCatalog(Assembly value, ComponentCatalog definitions)
+    {
+        value.DefinitionCatalog = definitions;
+        return value;
+    }
     public Circuit.Circuit Circuit => Assembly.Circuit;
     public Layout3D.Layout3D Layout => Assembly.Layout3D;
     /// <summary>Completa los trazados pendientes del 3D una vez, al consultar el esquema.</summary>
@@ -618,6 +642,8 @@ public sealed partial class CircuitViews(ComponentCatalog catalog, Assembly asse
     private Assembly Restore(string json)
     {
         var a = AssemblyJson.Read(json);
+        Catalog = AssemblyLibrary.Restore(a, Catalog);
+        a.DefinitionCatalog = Catalog;
         a.Mechanics.Meshes = Assembly.Mechanics.Meshes;
         a.Mechanics.Files = Assembly.Mechanics.Files;
         // La guía abierta no pasa por deshacer: se queda la de ahora.

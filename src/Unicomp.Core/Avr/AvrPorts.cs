@@ -73,7 +73,7 @@ public sealed class AvrPorts : AvrPeripheral
         core.MapIo(_eifr, _ => _eifrValue, (_, v) => { _eifrValue &= (byte)~v; Irqs(); }, writeOneSemantics: true);
         core.MapIo(_pcicr, _ => _pcicrValue, (_, v) => { _pcicrValue = v; Irqs(); });
         core.MapIo(_pcifr, _ => _pcifrValue, (_, v) => { _pcifrValue &= (byte)~v; Irqs(); }, writeOneSemantics: true);
-        core.MapIo(_mcucr, a => core.Data[a], (a, v) => { core.Data[a] = v; RefreshAll(); });
+        core.MapIo(_mcucr, _ => core.ReadMcuControl(), (_, v) => { core.WriteMcuControl(v); RefreshAll(); });
         for (int i = 0; i < external.Length; i++)
         {
             int bit = i;
@@ -147,9 +147,52 @@ public sealed class AvrPorts : AvrPeripheral
 
     public PinOverride? Override(int gpio) => Exists(gpio) ? _override[gpio] : null;
 
+    private sealed record TimerPin(string Owner, PinOverride Value, PwmDescriptor? Pwm, Action<ulong, PwmDescriptor> Emit, Func<bool>? Level);
+    private readonly Dictionary<int, List<TimerPin>> _timerPins = [];
+    private readonly Dictionary<int, TimerPin> _timerPwm = [];
+
+    public bool TimerModulated(int gpio) => Exists(gpio) && _ports[_portOf[gpio]].Letter == 'B' && _bitOf[gpio] == 7 &&
+        _timerPins.TryGetValue(gpio, out var claims) && claims.Exists(p => p.Owner == "Timer0") && claims.Exists(p => p.Owner == "Timer1");
+
+    /// <summary>Cada temporizador suelta solo su salida. OC0A conserva PB7 aunque OC1C esté desconectado.</summary>
+    public bool SetTimerOutput(int gpio, string owner, PinOverride? value, PwmDescriptor? pwm, Action<ulong, PwmDescriptor> emit, Func<bool>? level = null)
+    {
+        if (!Exists(gpio)) return false;
+        if (!_timerPins.TryGetValue(gpio, out var claims)) _timerPins[gpio] = claims = [];
+        var before = claims.FirstOrDefault();
+        claims.RemoveAll(p => p.Owner == owner);
+        if (value is { } pin)
+        {
+            var claim = new TimerPin(owner, pin, pwm, emit, level);
+            if (owner == "Timer0") claims.Insert(0, claim);
+            else claims.Add(claim);
+        }
+        var after = claims.FirstOrDefault();
+        if (before is null && after is null) return false;
+        bool modulated = TimerModulated(gpio);
+        var active = modulated ? null : after;
+        if (_timerPwm.TryGetValue(gpio, out var previous) && previous.Pwm != active?.Pwm)
+        {
+            previous.Emit(Core.Cycle, previous.Pwm!.Value with { Flags = 0, HighPs = 0 });
+            _timerPwm.Remove(gpio);
+        }
+        SetOverride(gpio, after?.Value);
+        if (active?.Pwm is { } descriptor && !_timerPwm.ContainsKey(gpio))
+        {
+            active.Emit(Core.Cycle, descriptor);
+            _timerPwm[gpio] = active;
+        }
+        Refresh(gpio);
+        return modulated;
+    }
+
     /// <summary>Al reiniciar: todo en entrada sin pull-up, sin interrupciones pedidas (los niveles del mundo se quedan).</summary>
     public void Reset()
     {
+        foreach (var claims in _timerPins.Values)
+            if (claims.FirstOrDefault() is { Pwm: { } pwm } pin) pin.Emit(Core.Cycle, pwm with { Flags = 0, HighPs = 0 });
+        _timerPins.Clear();
+        _timerPwm.Clear();
         Array.Clear(_ddr);
         Array.Clear(_port);
         Array.Clear(_pcmsk);
@@ -206,6 +249,15 @@ public sealed class AvrPorts : AvrPeripheral
         bool portBit = (_port[p] >> b & 1) != 0, output = Direction(g);
         var o = _override[g];
         bool level = o?.Level ?? portBit;
+        if (TimerModulated(g))
+        {
+            var claims = _timerPins[g];
+            var a = claims.First(t => t.Owner == "Timer0");
+            var c = claims.First(t => t.Owner == "Timer1");
+            bool av = a.Level?.Invoke() ?? a.Value.Level ?? false, cv = c.Level?.Invoke() ?? c.Value.Level ?? false;
+            level = portBit ? av || cv : av && cv;
+            o = new PinOverride(null, level, Peripheral: false);
+        }
         bool pull = portBit && !PullUpDisabled && (!output || o is { OpenDrain: true });
         var mode = !output ? PinMode.Input : o is { Peripheral: true } ? PinMode.PeripheralOutput : PinMode.GpioOutput;
         var state = PinState.Create(g, mode, level: output && level, pullUp: pull, inputEnabled: true, openDrain: output && o is { OpenDrain: true },

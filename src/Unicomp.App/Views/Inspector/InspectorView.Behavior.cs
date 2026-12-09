@@ -38,7 +38,7 @@ internal sealed partial class InspectorView
     {
         _behaviorReference = reference;
         _behaviorCount = -1;
-        var factories = definitionId is null ? [] : DeviceRegistry.For(definitionId);
+        var factories = reference is null || _services?.Session.Definition(reference) is not { } definition ? [] : DeviceRegistry.For(definition);
         Show(BehaviorSection, factories.Count > 0);
         if (factories.Count == 0)
         {

@@ -109,6 +109,8 @@ public sealed record ComponentDefinition(
 {
     /// <summary>Ruta del GLB relativa a la carpeta del catálogo.</summary>
     public string? File { get; init; }
+    /// <summary>Huella del GLB validado; permite recuperar su geometría sin sustituir una versión guardada.</summary>
+    public string? ModelSha256 { get; init; }
     public string? Description { get; init; }
     /// <summary>Otros nombres con los que se busca en el catálogo («infrarrojo» para el FC-51); de <c>build/electrico.json</c>.</summary>
     public IReadOnlyList<string>? Aliases { get; init; }
@@ -139,6 +141,10 @@ public sealed record ComponentDefinition(
     public long Bytes { get; init; }
     /// <summary>Masa y datos mecánicos (catálogo v3); null en un catálogo v1 o v2.</summary>
     public MechanicalSpec? Mechanical { get; init; }
+    public IReadOnlyList<ComponentPort>? Ports { get; init; }
+    public IReadOnlyList<MountingHole>? MountingHoles { get; init; }
+    public IReadOnlyList<ComponentKeepout>? Keepouts { get; init; }
+    public ComponentSource? Source { get; init; }
 
     /// <summary>Densidad con que se estima la masa de una pieza sin pesar (g/cm³, diseno-mecanica.md §2.1).</summary>
     public const double EstimatedDensity = 1.5;

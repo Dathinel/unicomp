@@ -11,7 +11,9 @@ public sealed class TeamGitThreadTests
         Assert.DoesNotContain("await MergeReadAsync", source, StringComparison.Ordinal);
         Assert.DoesNotContain("ApplyProposal(proposal)", source, StringComparison.Ordinal);
         Assert.DoesNotContain("PrepareSave(", source, StringComparison.Ordinal);
-        Assert.DoesNotContain("views.Snapshot", source, StringComparison.Ordinal);
+        // Solo como respaldo del texto en caché (documento recién recuperado, sin historial): nunca la serialización directa.
+        Assert.DoesNotContain("= views.Snapshot", source, StringComparison.Ordinal);
+        Assert.Contains("views.CachedSnapshot ?? (DocumentHasChanges?.Invoke() == true ? views.Snapshot : null)", source, StringComparison.Ordinal);
     }
 
     [Fact]

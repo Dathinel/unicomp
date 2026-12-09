@@ -4,7 +4,25 @@ La biblioteca de Unicomp reúne los modelos 3D, las fichas eléctricas, los comp
 
 ## Qué trae la biblioteca
 
-La biblioteca contiene actualmente **236 piezas** (168 componentes de electrónica y 68 elementos y subconjuntos de mecánica), organizadas en tres bloques de archivos:
+La biblioteca exportada el 23 de noviembre contiene **246 piezas** (178 componentes de electrónica y 68 elementos y subconjuntos de mecánica), organizadas en ocho paquetes.
+
+## Complementos y piezas propias
+
+En **Archivo › Complementos** puedes instalar un `.paquete`, consultar el catálogo firmado, actualizar y desinstalar paquetes descargados. Los incluidos con la aplicación son de solo lectura. Si la misma categoría está incluida e instalada, se usa la versión mayor; a igualdad de versión, la instalada. Un archivo recibido de otra persona muestra «Origen desconocido» antes de instalarlo. Se admiten paquetes de hasta 64 MB de contenido; no ejecutables.
+
+El catálogo oficial aún necesita que Daniel decida su publicación y su clave pública. Mientras tanto, instalar desde archivo funciona sin red. No hay ninguna clave de prueba habilitada en la aplicación.
+
+Al guardar, el montaje incluye los paquetes requeridos y una definición de respaldo de cada componente usado. Si falta un paquete, abre con sus pines y sus modelos eléctricos y muestra la pieza como una caja cuando falta el GLB. El aviso permite abrir Complementos. Instalar una actualización conserva las definiciones que usa el montaje abierto. En la ficha de una pieza seleccionada aparece **Actualizar a la definición nueva** si hay una versión posterior; cambia solo esa instancia y se puede deshacer. Si la versión nueva elimina pines conectados, hay que desconectarlos primero.
+
+Para reutilizar una pieza CAD, ábrela en el contexto Pieza y elige **Archivo › Guardar en mi biblioteca**. Escribe un identificador propio, el autor opcional (vacío inicialmente) y la licencia (CC BY 4.0 inicialmente). Se guardan el árbol, el cuerpo BREP, el GLB y una miniatura de la pieza. Aparece en **Mis piezas** sin reiniciar. Desde su fila en Complementos, **Exportar como paquete** crea el archivo que puede instalar otra persona.
+
+Los puertos, fijaciones y zonas reservadas se conservan en el catálogo v3. Las posiciones se obtienen de pines y anclas del modelo; las dimensiones deducidas llevan `inferred: true` y requieren comprobación antes de fabricar una caja.
+
+## Preparar la distribución sin conexión
+
+`build\empaquetar.ps1` toma `dist\biblioteca`, revisa rutas personales y marcas y produce ocho archivos reproducibles en `dist\paquetes`. Su subcarpeta `biblioteca` contiene los mismos paquetes extraídos; la publicación local de la app los copia a `app\biblioteca\<id>` (la carpeta concreta del ejecutable se llama `Unicomp`). Las tablas de materiales, comerciales y agujeros acompañan al paquete mecánico. `catalogo.anterior.json` queda fuera.
+
+El exportador acepta `UNICOMP_MODELADO` o `--origen` apuntando directamente a la carpeta con `INDICE.json`, o a su carpeta padre. `build\puertos-biblioteca.py --indice <ruta>` añade metadatos después de crear `INDICE.json.bak-p0`. El exportador genera los empties de interfaces en memoria y los incluye en el GLB; no guarda cambios en los `.blend` originales.
 
 ### 1. Modelos tridimensionales (`*.glb`)
 - Archivos en formato binario glTF (GLB), optimizados para renderizado en tiempo real.
@@ -45,17 +63,17 @@ Los modelos 3D son **generadores procedurales escritos a mano** en Python para B
 3. Ejecuta el script de exportación en modo lote (`-b`), indicando la ruta donde se encuentra la carpeta de trabajo de los modelos de Blender:
 
 ```powershell
-"C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" -b --python build\exportar-biblioteca.py -- --origen "ruta\a\Modelado 3D"
+& "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" --factory-startup -b --python-exit-code 1 --python build\exportar-biblioteca.py -- --origen "ruta\a\componentes"
 ```
 
 Alternativamente, si tienes definida la variable de entorno `UNICOMP_MODELADO` apuntando a la carpeta de los modelos:
 
 ```powershell
-"C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" -b --python build\exportar-biblioteca.py
+& "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" --factory-startup -b --python-exit-code 1 --python build\exportar-biblioteca.py
 ```
 
 ### Opciones del exportador
-- `--solo <id1> <id2>...`: exporta únicamente las piezas indicadas (útil para pruebas puntuales sin esperar la exportación completa de los 236 componentes).
+- `--solo <id1> <id2>...`: exporta únicamente las piezas indicadas (útil para pruebas puntuales sin esperar la exportación completa de los 246 componentes).
 - `--salida <carpeta>`: genera los archivos en una carpeta de destino alternativa a `dist\biblioteca`.
 
 ### Qué hace el proceso de exportación

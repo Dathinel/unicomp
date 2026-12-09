@@ -1,0 +1,37 @@
+From 00e72c8a7f7ff4932fbd78011f94904b1a2783d7 Mon Sep 17 00:00:00 2001
+From: Dathinel <danielgustavopp@gmail.com>
+Date: Mon, 23 Nov 2026 17:35:11 -0500
+Subject: [PATCH] =?UTF-8?q?Packages:=20recuperaci=C3=B3n=20tras=20una=20in?=
+ =?UTF-8?q?stalaci=C3=B3n=20interrumpida=20(revisi=C3=B3n=20de=20P0)?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Co-Authored-By: Codex (OpenAI, gpt-6-astra) <noreply@openai.com>
+---
+ src/Rodaje.Packages/PackageInstaller.cs | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/src/Rodaje.Packages/PackageInstaller.cs b/src/Rodaje.Packages/PackageInstaller.cs
+index 834f824..e1e4c0b 100644
+--- a/src/Rodaje.Packages/PackageInstaller.cs
++++ b/src/Rodaje.Packages/PackageInstaller.cs
+@@ -411,9 +411,12 @@ public sealed class PackageInstaller(PackageLocations locations, string appId, I
+ 
+         try
+         {
+-            return ManifestReader.ReadFile(Path.Combine(directory, PackageManifest.FileName), options: readOptions).Manifest?.Id == id;
++            var manifest = ManifestReader.ReadFile(Path.Combine(directory, PackageManifest.FileName), options: readOptions).Manifest;
++            if (manifest?.Id != id) return false;
++            ValidateContent?.Invoke(new InstalledPackage(manifest, directory, PackageOrigin.Installed));
++            return true;
+         }
+-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
++        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or ArgumentException)
+         {
+             return false;
+         }
+-- 
+2.54.0.windows.1
+

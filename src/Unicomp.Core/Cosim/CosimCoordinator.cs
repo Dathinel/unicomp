@@ -15,7 +15,7 @@ public interface ICosimWorld
 }
 
 /// <summary>Un cambio de nivel lógico en la entrada de un pin (o en EN, con <see cref="Gpio"/> = −1), en ns del mundo.</summary>
-public readonly record struct McuEdge(ulong WorldNs, int Gpio, bool Level)
+public readonly record struct McuEdge(ulong WorldNs, int Gpio, bool Level, bool Brownout = false)
 {
     public const int En = -1;
 }
@@ -233,6 +233,7 @@ public sealed class CosimCoordinator : IDisposable
         if (_world.NowNs % engine.GranularityNs != 0) throw new InvalidOperationException("El mundo no está en un instante alineado a la granularidad del micro.");
         if (_run is not null) throw new InvalidOperationException("Un micro se une entre corridas, no a mitad de la fase W de una.");
         var slot = new Slot(this, engine, port, _world.NowNs);
+        foreach (var target in engine.I2cTargets) target.TimeOriginNs = _world.NowNs;
         port.SampleAnalog(slot.LastSample);
         _slots.Add(slot);
         _meter.SetMicros([.. _slots.Select(s => (s.Engine.Reference, s.Port.Board))]);
@@ -645,7 +646,7 @@ public sealed class CosimCoordinator : IDisposable
             _lastPosted = t;
             // El micro para hasta 3 ns después de T_w (icount corta por instrucciones): lo que cae antes de donde quedó va en T_m0.
             ulong mt = Math.Max(Micro(t), Engine.ReachedNs);
-            bool ok = e.Gpio == McuEdge.En ? Engine.PostEnLevel(mt, e.Level) : Engine.PostPinLevel(mt, e.Gpio, e.Level);
+            bool ok = e.Gpio == McuEdge.En ? Engine.PostResetLevel(mt, e.Level, e.Brownout) : Engine.PostPinLevel(mt, e.Gpio, e.Level);
             if (!ok) Fail("W2M lleno");
         }
 

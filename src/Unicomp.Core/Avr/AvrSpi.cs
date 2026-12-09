@@ -17,17 +17,17 @@ public sealed class AvrSpi : AvrPeripheral
     private readonly AvrPorts _pins;
     private readonly Func<uint, uint, uint, uint> _call;
     private byte _spcr, _spsr, _spdr, _reply;
-    private bool _spifSeen;
+    private byte _flagsSeen;
 
     public AvrSpi(AvrCore core, int vector, AvrPorts pins, int sck, int mosi, int miso, Func<uint, uint, uint, uint> call) : base(core)
     {
         (_vector, _pins, _sck, _mosi, _miso, _call) = (vector, pins, sck, mosi, miso, call);
         core.MapIo(Spcr, _ => _spcr, (_, v) => { _spcr = v; Pins(); Irq(); });
-        core.MapIo(Spsr, _ => { _spifSeen = (_spsr & 0x80) != 0; return _spsr; }, (_, v) => _spsr = (byte)((_spsr & 0xC0) | (v & 1)));
+        core.MapIo(Spsr, _ => { _flagsSeen = (byte)(_spsr & 0xC0); return _spsr; }, (_, v) => _spsr = (byte)((_spsr & 0xC0) | (v & 1)));
         core.MapIo(Spdr, _ => { Touch(); return _spdr; }, (_, v) => Transfer(v));
         core.MapPeek(Spsr, () => _spsr);
         core.MapPeek(Spdr, () => _spdr);
-        core.OnAcknowledge(vector, _ => { _spsr &= 0x3F; Irq(); });
+        core.OnAcknowledge(vector, _ => { _spsr &= 0x7F; Irq(); });
         pins.OutputChanged += (cycle, gpio, level) =>
         {
             if (gpio < 128 && ((CsMask >> gpio) & UInt128.One) != 0) _call(CosimRecords.CallSpi, 1u << 8 | (uint)gpio << 16 | (level ? 0 : 1u << 24), 0);
@@ -42,6 +42,7 @@ public sealed class AvrSpi : AvrPeripheral
     public void Reset()
     {
         (_spcr, _spsr, _spdr, _pendingTx) = (0, 0, 0, -1);
+        _flagsSeen = 0;
         Pins();
         Irq();
         Reschedule(ulong.MaxValue);
@@ -50,8 +51,8 @@ public sealed class AvrSpi : AvrPeripheral
     // SPIF se borra leyendo SPSR con SPIF a 1 y después accediendo a SPDR.
     private void Touch()
     {
-        if (_spifSeen) _spsr &= 0x3F;
-        _spifSeen = false;
+        _spsr &= (byte)~_flagsSeen;
+        _flagsSeen = 0;
         Irq();
     }
 
@@ -104,7 +105,7 @@ public sealed class AvrSpi : AvrPeripheral
     {
         Next = ulong.MaxValue;
         _spdr = _reply;
-        _spsr = (byte)((_spsr & ~0x40) | 0x80);
+        _spsr |= 0x80;
         Irq();
     }
 

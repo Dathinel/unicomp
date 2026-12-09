@@ -108,6 +108,12 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
         return true;
     }
 
+    public bool PostResetLevel(ulong t, bool level, bool brownout)
+    {
+        At(t, () => _chip.SetResetPin(level, brownout));
+        return true;
+    }
+
     public bool PostUartRx(ulong t, int uart, ReadOnlySpan<byte> bytes)
     {
         if (uart >= 0 && uart < _chip.Usarts.Count) _chip.Usarts[uart].Receive(AvrChip.NsToCycles(t), bytes);
@@ -259,7 +265,7 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
     /// <summary>La tensión del canal en ese ciclo, interpolada en la pista de la corrida (filas 0–7 = canales del ADC, 8 = AVcc).</summary>
     double IAvrHost.Analog(int channel, ulong cycle) => Track(channel, cycle);
 
-    double IAvrHost.Vcc => Track(SupplyRow, _chip.Core.Cycle) is var v && double.IsFinite(v) && v > 0.5 ? v : 5.0;
+    double IAvrHost.Vcc => _trackCount == 0 ? 5.0 : Track(SupplyRow, _chip.Core.Cycle) is var v && double.IsFinite(v) ? v : 5.0;
 
     private double Track(int row, ulong cycle)
     {

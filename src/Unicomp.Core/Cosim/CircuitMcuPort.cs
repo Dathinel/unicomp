@@ -37,6 +37,7 @@ public sealed class CircuitMcuPort : IMcuPort
     private readonly int[] _uartTx = [-1, -1, -1, -1], _uartRx = [-1, -1, -1, -1];
     private readonly List<(int Uart, byte[] Bytes)> _serialIn = [];
     private bool _primed, _busCalls;
+    private bool _resetBrownout;
     private readonly string? _mac;
     private Radio.McuRadioNode? _radio;
 
@@ -206,6 +207,7 @@ public sealed class CircuitMcuPort : IMcuPort
         double en = _sim.Voltage(_en) - _sim.Voltage(_gnd);
         (_prev[Pins], _level[Pins]) = (en, en >= 0.5 * vdd);
         _sent[Pins] = _level[Pins];
+        _resetBrownout = vdd < Family.BrownoutVolts;
     }
 
     public bool Level(int gpio)
@@ -295,7 +297,7 @@ public sealed class CircuitMcuPort : IMcuPort
         // EN: su nivel lógico, y la caída de tensión lo baja como el detector del IDF.
         double en = _sim.Voltage(_en) - _sim.Voltage(_gnd);
         if (vdd < Family.BrownoutVolts) en = 0;
-        Edge(Pins, _en, en, Math.Max(vdd, Family.BrownoutVolts), fromNs, toNs, true, into);
+        Edge(Pins, _en, en, Math.Max(vdd, Family.BrownoutVolts), fromNs, toNs, true, into, brownout: vdd < Family.BrownoutVolts);
         // El cambio del dispositivo se ve en la tensión un paso después; pasado eso, ya no es de ningún flanco.
         if (_deviceSwitch.Count > 0)
             foreach (int key in _deviceSwitch.Keys.ToArray())
@@ -308,7 +310,7 @@ public sealed class CircuitMcuPort : IMcuPort
     }
 
 
-    private void Edge(int g, int node, double v, double vdd, ulong from, ulong to, bool inputEnabled, List<McuEdge> into)
+    private void Edge(int g, int node, double v, double vdd, ulong from, ulong to, bool inputEnabled, List<McuEdge> into, bool brownout = false)
     {
         double before = _prev[g];
         _prev[g] = v;
@@ -325,9 +327,11 @@ public sealed class CircuitMcuPort : IMcuPort
         }
         else if (g < Pins && _pendingEnable[g] is ulong enabled) at = Math.Max(from, enabled);
         if (g < Pins) _pendingEnable[g] = null;
-        if (!inputEnabled || _sent[g] == _level[g]) return;
+        bool causeChanged = g == Pins && !_level[g] && brownout != _resetBrownout;
+        if (g == Pins) _resetBrownout = brownout;
+        if (!inputEnabled || (_sent[g] == _level[g] && !causeChanged)) return;
         _sent[g] = _level[g];
-        into.Add(new McuEdge(Math.Min(at, to - 1), g == Pins ? McuEdge.En : g, _level[g]));
+        into.Add(new McuEdge(Math.Min(at, to - 1), g == Pins ? McuEdge.En : g, _level[g], brownout));
     }
 
     /// <summary>Los nodos de pines con un dispositivo de salida temporizada y si además cuelga un condensador.</summary>

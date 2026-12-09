@@ -25,18 +25,56 @@ public sealed class RpI2c : RpPeripheral, II2cTarget
     private uint _ackGc = 1;
     private ushort? _retry;
     private readonly RpEvent _done;
+    private readonly RpEvent _input;
+    private readonly PriorityQueue<Action, (ulong At, ulong Order)> _inputs = new();
+    private ulong _inputAt, _inputOrder;
+    private (ulong At, int Address, bool Read, int Result)? _probe;
     private Action? _finish;
 
     public RpI2c(Rp2040Chip chip, int index) : base(chip)
     {
         _index = index;
         _done = new RpEvent(chip, _ => Done());
+        _input = new RpEvent(chip, _ => Present());
     }
 
     public int Starts { get; private set; }
 
+    public ulong TimeOriginNs { get; set; }
+
+    public void At(ulong worldNs) => _inputAt = (worldNs > TimeOriginNs ? worldNs - TimeOriginNs : 0) * 1000;
+
+    public int PollAddress(int address, bool read)
+    {
+        lock (Chip.Sync)
+        {
+            if (_probe is not { } p || p.At != _inputAt || p.Address != address || p.Read != read)
+                _probe = (_inputAt, address, read, -1);
+            Present();
+            return _probe.Value.Result;
+        }
+    }
+
+    private void Post(Action action)
+    {
+        _inputs.Enqueue(action, (Math.Max(Chip.NowPs, _inputAt), _inputOrder++));
+        Present();
+    }
+
+    private void Present()
+    {
+        _input.Cancel();
+        if (_probe is { Result: -1 } p && p.At <= Chip.NowPs)
+            _probe = (p.At, p.Address, p.Read, Answers(p.Address, p.Read) ? 0 : 1);
+        while (_inputs.TryPeek(out _, out var when) && when.At <= Chip.NowPs) _inputs.Dequeue()();
+        ulong next = _probe is { Result: -1 } pending ? pending.At : ulong.MaxValue;
+        if (_inputs.TryPeek(out _, out var first)) next = Math.Min(next, first.At);
+        if (next != ulong.MaxValue) _input.Arm(next);
+    }
+
     public override void Reset()
     {
+        if (_active) Stop();
         _tx.Clear();
         _rx.Clear();
         _done.Cancel();
@@ -228,11 +266,18 @@ public sealed class RpI2c : RpPeripheral, II2cTarget
         if (!_active || restart || read != _reading)
         {
             bits++;
+            uint result = Call(read ? 0 : 1, MasterPins());
+            if (result == I2cBus.StretchWrite)
+            {
+                _active = true;
+                Stretch((ushort)(cmd | 0x400), address: true);
+                return;
+            }
             Starts++;
             _raw |= 1u << 10 | 1u << 8;
             _active = true;
             _reading = read;
-            if (Call(read ? 0 : 1, MasterPins()) != 0) abort = 1;
+            if (result != 0) abort = 1;
         }
         if (abort == 0)
         {
@@ -285,9 +330,9 @@ public sealed class RpI2c : RpPeripheral, II2cTarget
     }
 
     /// <summary>El esclavo estira SCL: el mismo byte, sin otro inicio, dentro de un periodo de SCL.</summary>
-    private void Stretch(ushort cmd)
+    private void Stretch(ushort cmd, bool address = false)
     {
-        _retry = (ushort)(cmd & ~0x400);
+        _retry = address ? cmd : (ushort)(cmd & ~0x400);
         _busy = true;
         _finish = null;
         _done.Arm(Chip.NowPs + BitPs);
@@ -352,58 +397,70 @@ public sealed class RpI2c : RpPeripheral, II2cTarget
     {
         lock (Chip.Sync)
         {
-            if (!Answers(address, read)) return false;
-            // Lo que quedó de una lectura anterior no sale en esta: se tira con TX_ABRT (ABRT_SLVFLUSH_TXFIFO, §4.3.10.1.2).
-            if (read && _tx.Count > 0)
+            bool matches = _probe is { Result: >= 0 } p && p.At == _inputAt && p.Address == address && p.Read == read
+                ? p.Result == 0 : Answers(address, read);
+            if (!matches) return false;
+            Post(() =>
             {
-                _tx.Clear();
-                _abortSource |= 1u << 13;
-                _raw |= 1u << 6;
-            }
-            (_addressed, _slaveRead, _firstByte, _generalCall) = (true, read, true, address == 0);
-            _raw |= 1u << 10;
-            Irq();
+                // Lo que quedó de una lectura anterior no sale en esta: se tira con TX_ABRT (ABRT_SLVFLUSH_TXFIFO, §4.3.10.1.2).
+                if (read && _tx.Count > 0)
+                {
+                    _tx.Clear();
+                    _abortSource |= 1u << 13;
+                    _raw |= 1u << 6;
+                }
+                (_addressed, _slaveRead, _firstByte, _generalCall) = (true, read, true, address == 0);
+                _raw |= 1u << 10;
+                Irq();
+            });
             return true;
         }
     }
 
     /// <summary>Estira SCL: la FIFO de recepción llena, o una lectura con la de envío vacía (RD_REQ sin atender).</summary>
-    public bool Busy => _addressed && (_slaveRead ? _tx.Count == 0 : _rx.Count >= 16);
+    public bool Busy => _inputs.Count > 0 || (_addressed && (_slaveRead ? _tx.Count == 0 : _rx.Count >= 16));
 
     public int Write(byte value, bool force = false)
     {
         lock (Chip.Sync)
         {
-            if (!_addressed || _slaveRead) return 1;
-            if (_rx.Count >= 16)
-            {
-                if (!force) return -1;
-                _raw |= 2;
-                Irq();
-                return 0;
-            }
-            _rx.Enqueue((ushort)(value | (_firstByte ? 1u << 11 : 0)));
-            _firstByte = false;
-            if (_generalCall) _raw |= 1u << 11;
-            Irq();
+            if (Busy && !force) return -1;
+            if ((!_addressed || _slaveRead) && _inputs.Count == 0) return 1;
+            Post(() => Receive(value));
             return 0;
         }
+    }
+
+    private void Receive(byte value)
+    {
+        if (!_addressed || _slaveRead) return;
+        if (_rx.Count >= 16)
+        {
+            _raw |= 2;
+            Irq();
+            return;
+        }
+        _rx.Enqueue((ushort)(value | (_firstByte ? 1u << 11 : 0)));
+        _firstByte = false;
+        if (_generalCall) _raw |= 1u << 11;
+        Irq();
     }
 
     public int Read(bool masterAck, bool force = false)
     {
         lock (Chip.Sync)
         {
+            if (_inputs.Count > 0 && !force) return -1;
             if (!_addressed || !_slaveRead) return 0xFF;
+            // El cierre de la escritura debe llegar a onReceive antes de pedir onRequest en la siguiente transacción.
+            if (!force && (_raw & _mask & (1u << 9)) != 0) return -1;
             if (_tx.Count == 0)
             {
-                _raw |= 1u << 5;
-                Irq();
+                Post(() => { _raw |= 1u << 5; Irq(); });
                 return force ? 0xFF : -1;
             }
             byte v = (byte)_tx.Dequeue();
-            if (!masterAck) _raw |= 1u << 7;
-            Irq();
+            Post(() => { if (!masterAck) _raw |= 1u << 7; Irq(); });
             return v;
         }
     }
@@ -412,10 +469,13 @@ public sealed class RpI2c : RpPeripheral, II2cTarget
     {
         lock (Chip.Sync)
         {
-            if (!_addressed) return;
-            _addressed = false;
-            _raw |= 1u << 9;
-            Irq();
+            Post(() =>
+            {
+                if (!_addressed) return;
+                _addressed = false;
+                _raw |= 1u << 9;
+                Irq();
+            });
         }
     }
 }
