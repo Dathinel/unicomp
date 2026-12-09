@@ -22,7 +22,12 @@ public class ElectricalModelRegressionTests
         Assert.Equal("Switch", rule.GetProperty("model").GetString());
         string[][]? bonds = rule.TryGetProperty("bonds", out var groups)
             ? groups.EnumerateArray().Select(g => g.EnumerateArray().Select(p => p.GetString()!).ToArray()).ToArray() : null;
-        return new(id, id, "basicos", "S", pins.Select(p => Pin(p)).ToArray(), new(ElectricalModel.Switch), new(SymbolKind.Switch)) { Bonds = bonds };
+        var electrical = new ElectricalSpec(ElectricalModel.Switch)
+        {
+            Changeover = rule.TryGetProperty("changeover", out var contacts)
+                ? new(contacts.GetProperty("common").GetString()!, contacts.GetProperty("first").GetString()!, contacts.GetProperty("second").GetString()!) : null,
+        };
+        return new(id, id, "basicos", "S", pins.Select(p => Pin(p)).ToArray(), electrical, new(SymbolKind.Switch)) { Bonds = bonds };
     }
 
     private static ComponentCatalog Catalog(params ComponentDefinition[] definitions) =>

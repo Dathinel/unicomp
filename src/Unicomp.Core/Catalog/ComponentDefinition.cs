@@ -42,11 +42,14 @@ public sealed record FootprintPin(string Pin, int ColumnOffset, int RowOffset);
 
 public sealed record Footprint(float PitchMeters, IReadOnlyList<FootprintPin> Pins);
 
+public sealed record ChangeoverSpec(string Common, string First, string Second);
+
 /// <summary>Valor y límites para la simulación y los avisos: Value en ohmios, faradios, henrios, voltios (fuente, Vf del LED, umbral del MOSFET, tensión de salida del buck) o beta (BJT) según el modelo.</summary>
 /// <summary>Pnp: BJT PNP o MOSFET de canal P (su hermano N va con false). Zener: diodo con clamp en inversa a su tensión (MaxVoltage o Value). Polarized: electrolítico/tántalo.
 /// Behavior: en un Module, el comportamiento con que lo simula <c>ModuleBehaviors</c> (rgb-led, ldo, hbridge…); null = caja negra (solo «alimentado»).</summary>
 public sealed record ElectricalSpec(ElectricalModel Model, double Value = 0, double MaxVoltage = 0, double MaxCurrent = 0, bool Polarized = false, bool Pnp = false, bool Zener = false, string? Behavior = null)
 {
+    public ChangeoverSpec? Changeover { get; init; }
     /// <summary>Parámetros numéricos del modelo de esta pieza (vos, dropHi, r25, b…): lo que distingue un LM358 de un MCP6002 sale de aquí, no de constantes del código. Los nombres los define cada modelo (docs/modelos.md).</summary>
     public IReadOnlyDictionary<string, double>? Params { get; init; }
     /// <summary>La pieza mide una magnitud física que se cambia simulando (temperatura, luz, viento); null = no es un sensor.</summary>

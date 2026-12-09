@@ -573,9 +573,9 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         }
         var def = Views.Catalog.Get(Views.Circuit.Component(_references[0]).DefinitionId);
         string shown = SymbolShapes.ValueText(def, Views.Circuit.Component(_references[0]).Value);
-        Changed(_references.Count == 1
+        Changed(Views.Notice ?? (_references.Count == 1
             ? $"{_references[0]} = {shown}{(def.Id == before ? "" : $" (ahora {def.Name})")}."
-            : $"{_references.Count} piezas a {shown}.");
+            : $"{_references.Count} piezas a {shown}."));
     }
 
     private void Rename(string text)
@@ -637,7 +637,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
             return;
         }
 
-        Changed($"{reference} ahora es {model.Name}.");
+        Changed(Views.Notice ?? $"{reference} ahora es {model.Name}.");
     }
 
     /// <summary>Separación de patas (B9): un paso de deshacer si cabe; si no, la barra dice por qué y el campo vuelve a lo que había.</summary>
