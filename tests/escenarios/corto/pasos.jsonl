@@ -1,0 +1,16 @@
+{"v":1,"op":"project.new","args":{"board":"830"}}
+{"v":1,"op":"project.fingerprint","args":{},"save":"initial"}
+{"v":1,"op":"component.add","args":{"definition":"Fuente_12V_5A","reference":"V1","free":[0.2,0,0]},"expect":{"reference":"V1"}}
+{"v":1,"op":"wire.connect","args":{"a":"V1.+V1","b":"V1.-V1"}}
+{"v":1,"op":"warnings.list","args":{},"expect":{"warnings":[{"code":"CORTO","component":"V1"}]}}
+{"v":1,"op":"sim.advance","args":{"seconds":0.01},"expect":{"fault":"Corto: V1.+V1 (12,00 V) y V1.-V1 (0 V) están en la misma red por el cable w1 (V1.+V1–V1.-V1), sin nada que limite la corriente. Quita ese cable o pon la carga entre los dos."}}
+{"v":1,"op":"project.fingerprint","args":{},"save":"before"}
+{"v":1,"op":"component.add","args":{"definition":"Resistencia_330","reference":"DRY","free":[2,0,0]},"dryRun":true,"expect":{"reference":"DRY","dryRun":true}}
+{"v":1,"op":"project.fingerprint","args":{},"expect":"$before"}
+{"v":1,"op":"edit.undo","args":{"count":100}}
+{"v":1,"op":"project.fingerprint","args":{},"expect":"$initial"}
+{"v":1,"op":"edit.redo","args":{"count":100}}
+{"v":1,"op":"project.fingerprint","args":{},"expect":"$before"}
+{"v":1,"op":"project.save","args":{"path":"{salida}/montaje.unicomp"}}
+{"v":1,"op":"project.open","args":{"path":"{salida}/montaje.unicomp"}}
+{"v":1,"op":"project.fingerprint","args":{},"expect":"$before"}

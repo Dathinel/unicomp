@@ -1,0 +1,14 @@
+{"v":1,"op":"project.new","args":{"board":"830"}}
+{"v":1,"op":"project.fingerprint","args":{},"save":"initial"}
+{"v":1,"op":"batch","args":{"label":"Montaje agrupado","orders":[{"op":"component.add","args":{"definition":"Resistencia_330","reference":"R1","free":[0.2,0,0]}},{"op":"component.set","args":{"reference":"R1","value":470}}]},"expect":{"results":[{"reference":"R1"},{}]}}
+{"v":1,"op":"status","args":{},"expect":{"components":1}}
+{"v":1,"op":"project.fingerprint","args":{},"save":"before"}
+{"v":1,"op":"component.add","args":{"definition":"Resistencia_330","reference":"DRY","free":[2,0,0]},"dryRun":true,"expect":{"reference":"DRY","dryRun":true}}
+{"v":1,"op":"project.fingerprint","args":{},"expect":"$before"}
+{"v":1,"op":"edit.undo","args":{"count":100}}
+{"v":1,"op":"project.fingerprint","args":{},"expect":"$initial"}
+{"v":1,"op":"edit.redo","args":{"count":100}}
+{"v":1,"op":"project.fingerprint","args":{},"expect":"$before"}
+{"v":1,"op":"project.save","args":{"path":"{salida}/montaje.unicomp"}}
+{"v":1,"op":"project.open","args":{"path":"{salida}/montaje.unicomp"}}
+{"v":1,"op":"project.fingerprint","args":{},"expect":"$before"}

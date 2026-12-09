@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <None Include="..\escenarios\**\*" Link="escenarios\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Unicomp.Core.Tests\Datos\catalogo.json" Link="Datos\catalogo.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Unicomp.Core.Tests\Datos\catalogo-f4.json" Link="Datos\catalogo-f4.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Unicomp.Core.Tests\Datos\catalogo-f6.json" Link="Datos\catalogo-f6.json" CopyToOutputDirectory="PreserveNewest" />
