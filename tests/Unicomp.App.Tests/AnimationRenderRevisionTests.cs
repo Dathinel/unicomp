@@ -1,7 +1,6 @@
 using System.Text.Json;
 using Unicomp.App.Gpu;
 using Unicomp.Core.Animation;
-using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Serialization;
@@ -108,7 +107,7 @@ public sealed class AnimationRenderRevisionTests
     public unsafe void Partial_asset_upload_releases_already_created_gpu_buffers()
     {
         string library = Library();
-        var session = new EditorSession(CatalogJson.ReadFile(Path.Combine(library, "catalogo.json")));
+        var session = new EditorSession(AnimationRenderLibrary.Load());
         using var live = session.Live;
         using var gpu = GpuDevice.Create();
         using var renderer = new SceneRenderer(gpu);
@@ -132,7 +131,7 @@ public sealed class AnimationRenderRevisionTests
     public unsafe void Partial_trail_constructor_releases_already_created_gpu_buffers()
     {
         string library = Library();
-        var session = new EditorSession(CatalogJson.ReadFile(Path.Combine(library, "catalogo.json")));
+        var session = new EditorSession(AnimationRenderLibrary.Load());
         using var live = session.Live;
         session.Views.EditAnimation("Trayectorias", model =>
         {
@@ -161,7 +160,7 @@ public sealed class AnimationRenderRevisionTests
     public async Task Scene_waits_for_pending_analysis_and_can_cancel_that_wait()
     {
         string library = Library();
-        var session = new EditorSession(CatalogJson.ReadFile(Path.Combine(library, "catalogo.json")));
+        var session = new EditorSession(AnimationRenderLibrary.Load());
         using var live = session.Live;
         await session.Analysis;
         using var entered = new ManualResetEventSlim();
@@ -187,13 +186,13 @@ public sealed class AnimationRenderRevisionTests
         finally { release.Set(); await session.Analysis; }
     }
 
-    private static string Library() => Path.Combine(NoLooseColorsTest.RepositoryRoot(), "dist", "biblioteca");
+    private static string Library() => AnimationRenderLibrary.Directory;
 
     [Fact]
     public void Recorded_warning_icons_remain_visible_with_frozen_static_analysis()
     {
         string library = Library();
-        var session = new EditorSession(CatalogJson.ReadFile(Path.Combine(library, "catalogo.json")));
+        var session = new EditorSession(AnimationRenderLibrary.Load());
         using var live = session.Live;
         using var gpu = GpuDevice.Create();
         using var renderer = new SceneRenderer(gpu);

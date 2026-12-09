@@ -1,8 +1,6 @@
 using System.Text;
 using Rodaje.Core.Timing;
 using Unicomp.App.Services.Animation;
-using Unicomp.App.Tests.Theme;
-using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Serialization;
 
@@ -313,13 +311,12 @@ public sealed class AnimationRenderLifecycleTests
     {
         Output = Path.Combine(folder, format == AnimationExportFormat.Png ? "png" : "result.gif"),
         Format = format, Width = 32, Height = 32,
-        Library = Path.Combine(NoLooseColorsTest.RepositoryRoot(), "dist", "biblioteca"),
+        Library = AnimationRenderLibrary.Directory,
     };
 
     private static byte[] Snapshot()
     {
-        string library = Path.Combine(NoLooseColorsTest.RepositoryRoot(), "dist", "biblioteca");
-        var session = new EditorSession(CatalogJson.ReadFile(Path.Combine(library, "catalogo.json")));
+        var session = new EditorSession(AnimationRenderLibrary.Load());
         using var live = session.Live;
         session.Views.EditAnimation("Rango", model => model.Range = new(0, Time.TicksPerSecond / 5));
         using var stream = new MemoryStream();

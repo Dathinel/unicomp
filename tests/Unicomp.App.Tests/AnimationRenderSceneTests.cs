@@ -1,7 +1,6 @@
 using Unicomp.App.Gpu;
 using Unicomp.App.Services.Animation;
 using Unicomp.App.Tests.Theme;
-using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Guides;
 using Unicomp.Core.Animation;
@@ -13,8 +12,8 @@ public class AnimationRenderSceneTests
     [Fact]
     public void A_hidden_component_does_not_leave_its_reference_label_in_the_export()
     {
-        string library = Path.Combine(NoLooseColorsTest.RepositoryRoot(), "dist", "biblioteca");
-        var session = new EditorSession(CatalogJson.ReadFile(Path.Combine(library, "catalogo.json")));
+        string library = AnimationRenderLibrary.Directory;
+        var session = new EditorSession(AnimationRenderLibrary.Load());
         using var live = session.Live;
         using var gpu = GpuDevice.Create();
         using var renderer = new SceneRenderer(gpu);
@@ -38,8 +37,8 @@ public class AnimationRenderSceneTests
     public void Offline_scene_shows_the_recorded_board_LED()
     {
         string root = NoLooseColorsTest.RepositoryRoot();
-        string library = Path.Combine(root, "dist", "biblioteca");
-        var session = new EditorSession(CatalogJson.ReadFile(Path.Combine(library, "catalogo.json")));
+        string library = AnimationRenderLibrary.Directory;
+        var session = new EditorSession(AnimationRenderLibrary.Load());
         using var live = session.Live;
         GuideReplay.Run(session, GuideJson.ReadFile(Path.Combine(root, "guias", "estacion-meteorologica.json")));
         var snapshot = live.Advance(0.02);

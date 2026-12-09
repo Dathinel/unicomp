@@ -63,9 +63,9 @@ internal sealed partial class AnimationRenderScene : IDisposable
                         if (shown.Mesh is null) throw new InvalidDataException($"No se pudo preparar la pieza {part.Name} para renderizar.");
                         model.ModeledMeshes[part.Id] = PartMesh.FromSolidMesh(shown.Mesh);
                     }
-                var materials = MechanicsLibraryJson.ReadMaterials(File.ReadAllText(Path.Combine(_library, "materiales.json")));
-                var commercials = MechanicsLibraryJson.ReadCommercials(File.ReadAllText(Path.Combine(_library, "comerciales.json")));
-                _parts = new MechanicsPanel(model, materials, commercials).Scene();
+                var (materials, commercials, error) = MechanicsPanel.Load(_library, AppDataPaths.LibraryLocations(_library));
+                if (error is not null) throw new InvalidDataException(error);
+                _parts = new MechanicsPanel(model, materials!, commercials!).Scene();
                 if (_parts.Count > 0) _camera.Frame(MechanicsPanel.Bounds(_parts));
             }
             else _camera.Frame(session.SceneBounds());

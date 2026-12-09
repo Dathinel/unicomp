@@ -103,8 +103,8 @@ internal static class AnimationExporter
         cancellationToken.ThrowIfCancellationRequested();
         if (!Enum.IsDefined(request.Format)) throw new ArgumentException("Formato de render desconocido.", nameof(request));
         byte[] saved = File.ReadAllBytes(request.Snapshot);
-        var catalog = CatalogJson.ReadFile(Path.Combine(request.Library, "catalogo.json"));
-        var session = new EditorSession(catalog);
+        var library = LibrarySet.Load(AppDataPaths.LibraryLocations(request.Library));
+        var session = new EditorSession(library.Catalog);
         using var live = session.Live;
         using (var input = new MemoryStream(saved, writable: false)) session.Load(input);
         var model = session.Views.Assembly.Animation ?? throw new InvalidOperationException("El montaje no contiene una animación.");
@@ -141,7 +141,7 @@ internal static class AnimationExporter
             }, cancellationToken);
         if (request.Format == AnimationExportFormat.Png)
         {
-            using var sequence = new AnimationPngSequence(plan, output, Identity(request, saved, catalog, session));
+            using var sequence = new AnimationPngSequence(plan, output, Identity(request, saved, library, session));
             var missing = sequence.MissingFrames(cancellationToken);
             completed = plan.FrameCount - missing.Count;
             // Tramos consecutivos: los cuadros que ya estaban no vuelven a pintarse ni codificarse.
@@ -204,13 +204,17 @@ internal static class AnimationExporter
         }
     }
 
-    private static string Identity(AnimationExportRequest request, byte[] saved, ComponentCatalog catalog, EditorSession session)
+    private static string Identity(AnimationExportRequest request, byte[] saved, LibrarySet library, EditorSession session)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
         hash.AppendData(saved);
         hash.AppendData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{request.Mechanics}|{request.Trails}|{request.Transparent}|{string.Join(',', (request.Camera ?? []).Select(v => v.ToString("R", CultureInfo.InvariantCulture)))}")));
+        var catalog = session.Views.Catalog;
         var files = session.Views.Circuit.Components.Select(c => catalog.Get(c.DefinitionId).File)
-            .Concat(new[] { catalog.Find("Protoboard_830")?.File, catalog.Find("Protoboard_400")?.File, "catalogo.json", "materiales.json", "comerciales.json" })
+            .Concat(new[] { catalog.Find("Protoboard_830")?.File, catalog.Find("Protoboard_400")?.File })
+            .Concat(library.Scan.Packages.SelectMany(p => p.Manifest.Items
+                .Where(i => i.File is not null && i.OtherKind is "component" or "part" or "material" or "commercial-table")
+                .Select(i => LibrarySet.Inside(p.Directory, i.File!))))
             .Where(f => f is not null).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
         foreach (string? file in files)
         {

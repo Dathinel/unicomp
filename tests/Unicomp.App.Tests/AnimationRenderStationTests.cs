@@ -3,7 +3,6 @@ using Rodaje.Core.Timing;
 using Unicomp.App.Services.Animation;
 using Unicomp.App.Tests.Theme;
 using Unicomp.Core.Animation;
-using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Guides;
 using Unicomp.Core.Serialization;
@@ -17,9 +16,8 @@ public class AnimationRenderStationTests
     [InlineData(true)]
     public void Cancelling_video_preserves_the_previous_output_and_removes_temporaries(bool gif)
     {
-        string root = NoLooseColorsTest.RepositoryRoot();
-        string library = Path.Combine(root, "dist", "biblioteca");
-        var session = new EditorSession(CatalogJson.ReadFile(Path.Combine(library, "catalogo.json")));
+        string library = AnimationRenderLibrary.Directory;
+        var session = new EditorSession(AnimationRenderLibrary.Load());
         using var live = session.Live;
         session.Views.EditAnimation("Rango", model => model.Range = new(0, Time.TicksPerSecond));
         string folder = Path.Combine(Path.GetTempPath(), "uca3-cancelar-" + Guid.NewGuid().ToString("N"));
@@ -46,8 +44,8 @@ public class AnimationRenderStationTests
     public void Station_exports_png_mp4_and_an_editable_Rodaje_project_without_changing_the_assembly()
     {
         string root = NoLooseColorsTest.RepositoryRoot();
-        string library = Path.Combine(root, "dist", "biblioteca");
-        var session = new EditorSession(CatalogJson.ReadFile(Path.Combine(library, "catalogo.json")));
+        string library = AnimationRenderLibrary.Directory;
+        var session = new EditorSession(AnimationRenderLibrary.Load());
         using var live = session.Live;
         var guide = GuideJson.ReadFile(Path.Combine(root, "guias", "estacion-meteorologica.json"));
         GuideReplay.Run(session, guide);
