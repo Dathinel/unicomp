@@ -25,7 +25,7 @@ Unicomp.exe --cli --escenario <carpeta>
 
 - `--lote` trae una petición por línea; todas corren en orden sobre la misma sesión.
 - La salida es una respuesta JSON por línea en stdout, en UTF-8 sin BOM.
-- Códigos de salida: 0 bien, 1 argumentos, 2 una orden o una expectativa falló, 3 excepción.
+- Códigos de salida: 0 bien, 1 argumentos, 2 una orden falló; los escenarios devuelven 1 si hay diferencias, 3 excepción.
 - El exe es `WinExe`: stdout solo existe si está redirigido o en una tubería (un agente, `| ConvertFrom-Json`, `Start-Process -RedirectStandardOutput`; comprobado el 9-dic en Debug). En PowerShell 5.1, `$o = & Unicomp.exe …` sin tubería no espera al proceso: se usa `| Out-String` o `--salida`.
 
 **`--mcp`**
@@ -237,8 +237,8 @@ Las pruebas marcadas [exe] corren en `build\escenarios.ps1 -Puerta` contra el ex
 **Formato.** Cada escenario es una carpeta `tests\escenarios\<nombre>\`:
 
 - `pasos.jsonl`: una petición del esquema por línea, con tres campos opcionales que solo lee el corredor:
-  - `"save":"nombre"` guarda el resultado o la huella del paso.
-  - `"expect":{…}` compara el resultado.
+  - `"save":"nombre"` guarda el objeto `result` completo del paso (incluye `sha256` en una huella).
+  - `"expect":{…}` compara `result`; las rutas de diferencias empiezan en `$.result`. Sin `expectError`, todo paso exige éxito.
   - `"expectError":"código"` espera ese error.
 - `oro\`: archivos de referencia.
 
@@ -246,10 +246,12 @@ Las pruebas marcadas [exe] corren en `build\escenarios.ps1 -Puerta` contra el ex
 
 | Forma | Compara |
 |---|---|
-| Objeto o valor | Subconjunto: lo que el esperado omite no cuenta |
+| Objeto o valor | Objetos por subconjunto: lo que el esperado omite no cuenta; valores exactos; arrays con igual longitud y elementos en orden |
 | `{"approx":3.30,"tol":0.05}` | Número con tolerancia absoluta (`"rel"` para relativa) |
-| `"$nombre"` | Igual a lo guardado con `save` |
-| `{"golden":"oro/bom.csv"}` | Texto igual al archivo, normalizado a LF |
+| `"$nombre"` | Igualdad completa con lo guardado con `save` |
+| `{"golden":"oro/bom.csv"}` | Texto igual al archivo, normalizado a LF; ruta relativa dentro del escenario, sin `..` ni enlaces |
+
+Las cadenas de las peticiones sustituyen `{salida}` por la carpeta autorizada de la corrida; no se sustituye texto sobre el JSON sin analizar. Cada diferencia incluye número de paso y ruta JSON.
 
 **Huella.**
 
@@ -266,10 +268,10 @@ Las pruebas marcadas [exe] corren en `build\escenarios.ps1 -Puerta` contra el ex
 **Dos corredores, mismos archivos**
 
 1. **En proceso.** `tests\Unicomp.App.Tests\Agent\ScenarioTests.cs` es una `[Theory]` por carpeta. Usa `AgentHeadless`, el catálogo de `Datos\catalogo.json` y una carpeta temporal como única autorizada. Entra en `Probar.bat`, sin exe ni ventana.
-2. **Exe AOT.** `build\escenarios.ps1 [-Filtro texto] [-Paralelo n] [-Puerta] [-ActualizarOro] [-Exe ruta]`.
+2. **Exe sin ventana (Debug o publicado).** `build\escenarios.ps1 [-Filtro texto] [-Paralelo n=2] [-Exe ruta]`.
    - Por escenario lanza `Unicomp.exe --cli --escenario <carpeta> --carpeta <salida> --salida <salida>\resultado.json` con `Start-Process -WindowStyle Hidden` y lee el código de salida.
    - Lista las diferencias con su ruta JSON.
-   - `-Puerta` abre una instancia con `--fondo` y el ajuste sembrado (el script genera el token y escribe su hash) y manda el mismo escenario con `--cli --conectar`. Las huellas deben coincidir con las del modo sin ventana.
+   - `-Puerta` y la actualización automática de oros quedan pendientes para fases posteriores; no son opciones del corredor F3.
 
 **Paralelismo y aislamiento.** Todo cuelga de la raíz del worktree del script:
 
@@ -292,7 +294,7 @@ Sin `UNICOMP_DATOS`, cargar la biblioteca toma el cerrojo del instalador y limpi
 | `led` | Placa 830, fuente, resistencia y LED; `sim.advance`; `meter.read` de V y A con tolerancia; BOM y SPICE contra oro |
 | `estacion` | Las 28 piezas y 17 redes de `StationCircuit` con `component.add` (con `reference`) y `wire.connect`; redes y avisos iguales a los de la prueba existente |
 | `deshacer` | Lote, `edit.undo` hasta el principio, huella vacía, `edit.redo`, huella previa |
-| `guardar-abrir` | `.unicomp` y `.unicompdir`; misma huella; informe HTML con `date` fija, comparado por contenido |
+| `guardar-abrir` | `.unicomp` y `.unicompdir`; misma huella tras cada reapertura; `export.report` queda fuera de la 1.0 |
 | `corto` | Aviso de cortocircuito y `fault` en `sim.advance` |
 | `seguridad` | Ruta fuera de carpeta, sobrescribir sin `confirm`, borrar sin `confirm`, `dryRun`, orden desconocida, versión no soportada |
 

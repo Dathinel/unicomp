@@ -90,6 +90,14 @@ internal static class AgentMain
             return 0;
         }
 
+        if (Has(args, "--escenario"))
+        {
+            string scenario = ValueOf(args, "--escenario") ?? throw new AgentException("bad_args", "Falta la carpeta del escenario.");
+            if (folders.Count != 1) throw new AgentException("bad_args", "El escenario requiere una única --carpeta de salida.");
+            ScenarioResult result = await AgentScenario.RunAsync(host.Dispatcher, scenario, folders[0]).ConfigureAwait(true);
+            await output.WriteLineAsync(result.ToJson()).ConfigureAwait(true);
+            return result.Ok ? 0 : 1;
+        }
         if (ValueOf(args, "--lote") is { } batch)
         {
             using TextReader lines = batch == "-" ? new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)) : new StreamReader(batch, Encoding.UTF8);

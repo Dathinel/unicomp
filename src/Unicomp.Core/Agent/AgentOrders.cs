@@ -256,7 +256,12 @@ public static partial class AgentOrders
         return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
     }
 
-    private static void Fingerprint(AgentCall call, AgentDispatcher dispatcher) => call.Result.WriteString("sha256", FingerprintOf(call.Session.Views.Assembly));
+    private static void Fingerprint(AgentCall call, AgentDispatcher dispatcher)
+    {
+        // Guardar materializa el esquema pendiente: la huella lo hace igual, o cambiaría al guardar y abrir.
+        _ = call.Session.Views.Schematic;
+        call.Result.WriteString("sha256", FingerprintOf(call.Session.Views.Assembly));
+    }
 
     private static void ComponentAdd(AgentCall call, AgentDispatcher dispatcher)
     {
