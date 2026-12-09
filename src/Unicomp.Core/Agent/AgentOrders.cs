@@ -148,11 +148,11 @@ public static partial class AgentOrders
     }
 
     /// <summary>Los argumentos como JSON Schema: lo mismo sirve a <c>schema</c> y al <c>inputSchema</c> de MCP.</summary>
-    public static void WriteArgs(Utf8JsonWriter w, OrderSpec order)
+    public static void WriteArgs(Utf8JsonWriter w, OrderSpec order, string property = "args", bool callOptions = false)
     {
         ArgumentNullException.ThrowIfNull(w);
         ArgumentNullException.ThrowIfNull(order);
-        w.WriteStartObject("args");
+        w.WriteStartObject(property);
         w.WriteString("type", "object");
         w.WriteStartObject("properties");
         foreach (ArgSpec a in order.Args)
@@ -169,6 +169,18 @@ public static partial class AgentOrders
 
             if (a.Summary.Length > 0) w.WriteString("description", a.Summary);
             w.WriteEndObject();
+        }
+
+        if (callOptions)
+        {
+            // En MCP las opciones de la llamada viajan junto a los argumentos.
+            foreach ((string name, string summary) in new[] { ("dryRun", "Simula: dice lo que haría sin cambiar nada."), ("confirm", "Confirma una orden que borra o sobrescribe.") })
+            {
+                w.WriteStartObject(name);
+                w.WriteString("type", "boolean");
+                w.WriteString("description", summary);
+                w.WriteEndObject();
+            }
         }
 
         w.WriteEndObject();
