@@ -34,6 +34,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (AgentMain.Handles(args))
+        {
+            return AgentMain.Run(args);
+        }
+
         Metrics.Milestone("main");
         Capture = CaptureOptions.Parse(args, out string? captureError);
         if (captureError is not null)
