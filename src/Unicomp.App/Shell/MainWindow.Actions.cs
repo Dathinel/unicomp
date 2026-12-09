@@ -306,6 +306,7 @@ internal sealed partial class MainWindow
             return;
         }
 
+        if (id.StartsWith("mode.", StringComparison.Ordinal) && id != "mode.hand") Canvas.Assembly.HandMode = Canvas.Schematic.HandMode = false;
         switch (id)
         {
             case "file.new": UiTask.Run(NewAsync()); break;
@@ -414,6 +415,12 @@ internal sealed partial class MainWindow
                 if (session.Mode == EditorMode.Wire) ShowHint(OnboardingGuide.FirstWire);
                 Refresh(session.Mode == EditorMode.Wire ? "Modo cable: clic en un pin o hueco y clic en otro." : "Modo selección.");
                 break;
+            case "mode.hand":
+                session.Cancel();
+                session.Schematic.Cancel();
+                Canvas.Assembly.HandMode = Canvas.Schematic.HandMode = !Canvas.Assembly.HandMode;
+                Refresh(Canvas.Assembly.HandMode ? "Modo mano: arrastra para desplazar la vista." : "Modo selección.");
+                break;
             case "mode.measure":
                 session.BeginMeasure();
                 if (session.Mode == EditorMode.Measure && _settings.Current.BenchCollapsed && _settings.Current.OpenBenchOnMeasure) ToggleBench();
@@ -456,6 +463,10 @@ internal sealed partial class MainWindow
                 Canvas.Assembly.Invalidate();
                 SyncModeButtons();
                 Hint(_settings.Current.ShowGrid ? "Rejilla visible." : "Rejilla oculta.");
+                break;
+            case "view.pinLabels":
+                _settings.Current.ShowPinLabels = !_settings.Current.ShowPinLabels;
+                Refresh(_settings.Current.ShowPinLabels ? "Nombres de pines visibles al acercar." : "Nombres de pines ocultos.");
                 break;
             case "view.layerWires": ToggleLayer(AppSettings.LayerWires, "cables"); break;
             case "view.layerLabels": ToggleLayer(AppSettings.LayerLabels, "etiquetas"); break;

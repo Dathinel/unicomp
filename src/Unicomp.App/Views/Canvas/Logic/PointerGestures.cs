@@ -13,13 +13,14 @@ public enum CameraGesture
 
 /// <summary>
 /// Traduce el ratón sobre el lienzo 3D a gestos de cámara, sin WinUI: el izquierdo orbita solo tras recorrer
-/// <see cref="DragGesture.Threshold"/> (un clic con pulso no mueve la cámara); el derecho o el central desplazan
+/// <see cref="DragGesture.Threshold"/> (un clic con pulso no mueve la cámara); el derecho, el central o el izquierdo con Mayús o Mano desplazan
 /// desde el primer píxel. La decisión «clic o arrastre» es la de <paramref name="gesture"/>, la misma que usa
 /// <see cref="EditorSession"/> para la pieza bajo el ratón: nunca deciden distinto.
 /// </summary>
 public sealed class PointerGestures(DragGesture gesture)
 {
     private Point2 _last;
+    public bool HandMode { get; set; }
 
     public void Press(Point2 at)
     {
@@ -28,7 +29,7 @@ public sealed class PointerGestures(DragGesture gesture)
     }
 
     /// <summary>Devuelve el gesto y el desplazamiento desde el último movimiento, en píxeles.</summary>
-    public (CameraGesture Gesture, float Dx, float Dy) Move(Point2 at, bool left, bool right, bool middle)
+    public (CameraGesture Gesture, float Dx, float Dy) Move(Point2 at, bool left, bool right, bool middle, bool shift = false)
     {
         float dx = at.X - _last.X, dy = at.Y - _last.Y;
         _last = at;
@@ -38,7 +39,7 @@ public sealed class PointerGestures(DragGesture gesture)
         }
 
         gesture.Move(at);
-        if (right || middle)
+        if (right || middle || (left && (shift || HandMode)))
         {
             return (CameraGesture.Pan, dx, dy);
         }

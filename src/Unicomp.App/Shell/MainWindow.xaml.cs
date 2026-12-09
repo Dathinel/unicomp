@@ -361,7 +361,14 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
             return;
         }
 
-        SelectButton.IsChecked = session.Mode is not (EditorMode.Wire or EditorMode.Measure);
+        if (session.Mode != EditorMode.Select) Canvas.Assembly.HandMode = Canvas.Schematic.HandMode = false;
+        Canvas.Schematic.HandMode = Canvas.Assembly.HandMode;
+        SelectButton.IsChecked = !Canvas.Assembly.HandMode && session.Mode is not (EditorMode.Wire or EditorMode.Measure);
+        foreach (ToggleButton toggle in Toolbar.Children.OfType<ToggleButton>())
+        {
+            if (Equals(toggle.Tag, "mode.hand")) toggle.IsChecked = Canvas.Assembly.HandMode;
+            if (Equals(toggle.Tag, "view.pinLabels")) toggle.IsChecked = _settings.Current.ShowPinLabels;
+        }
         GridButton.IsChecked = _settings.Current.ShowGrid;
         WireButton.IsChecked = session.Mode == EditorMode.Wire;
         MeasureButton.IsChecked = session.Mode == EditorMode.Measure;

@@ -91,6 +91,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     };
     private InputSystemCursor? _hand;
     private PointerGestures _gestures = new(new DragGesture());
+    public bool HandMode { get => _gestures.HandMode; set => _gestures.HandMode = value; }
+    private bool _cameraDrag;
     private readonly Dictionary<string, GpuMesh> _meshes = [];
     // Por modelo: el hash del GLB con el que subió su malla (la misma clave que ThumbnailCache).
     private readonly Dictionary<string, string> _meshHashes = [];
@@ -864,7 +866,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _renderer.DrawBoardLabels(_boardLabels.Plus, BoardLabelWidth, ThemeResources.Vector("WireRedColor"));
         _renderer.DrawBoardLabels(_boardLabels.Minus, BoardLabelWidth, ThemeResources.Vector("WireBlueColor"));
         string? hovered = !_exporting && _pointerPosition is { } pointer ? session.Pick(RayAt(pointer)) : null;
-        var labels = camera.Distance < LabelDistance ? LabelLayout.Pins(session, hovered).ToList() : [];
+        var labels = camera.Distance < LabelDistance ? LabelLayout.Pins(session, hovered, _services!.Settings.Current.ShowPinLabels).ToList() : [];
         // Rótulo con el valor propio sobre las piezas cuyo modelo no lo enseña (un cerámico a 47 nF); las resistencias ya lo dicen con las bandas.
         // Con varias placas, cada una lleva su número junto a un borde libre (el izquierdo si puede): es el prefijo de sus huecos («2:j30»).
         if (session.Board.Boards.Count > 1)
@@ -1266,6 +1268,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         PointerPoint point = e.GetCurrentPoint(Viewport);
         _gestures.Press(Screen(point.Position));
         Viewport.CapturePointer(e.Pointer);
+        _cameraDrag = HandMode || (!ShowingMechanics && e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Shift));
+        if (_cameraDrag) return;
         if (ShowingMechanics) PressMechanics(point, e);
         else if (point.Properties.IsLeftButtonPressed) Session?.PressAt(RayAt(point.Position), Screen(point.Position));
     }
@@ -1279,7 +1283,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         if (ShowingMechanics || path.Count == 0) return false;
         HideHover();
         _gestures.Press(Screen(path[0]));
-        if (!right) Session?.PressAt(RayAt(path[0]), Screen(path[0]));
+        if (!right && !HandMode) Session?.PressAt(RayAt(path[0]), Screen(path[0]));
         for (int i = 1; i < path.Count; i++)
         {
             var (gesture, dx, dy) = _gestures.Move(Screen(path[i]), !right, right, false);
@@ -1288,7 +1292,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
 
         bool dragged = _gestures.Dragged;
         _gestures.Release();
-        ReleaseAt(path[^1], dragged, right ? PointerUpdateKind.RightButtonReleased : PointerUpdateKind.LeftButtonReleased, extend);
+        if (right || !HandMode) ReleaseAt(path[^1], dragged, right ? PointerUpdateKind.RightButtonReleased : PointerUpdateKind.LeftButtonReleased, extend);
         _dirty = true;
         return true;
     }
@@ -1303,8 +1307,10 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _pointerPosition = !point.Properties.IsLeftButtonPressed && !point.Properties.IsRightButtonPressed && !point.Properties.IsMiddleButtonPressed
             && position.X >= 0 && position.Y >= 0 && position.X < Viewport.ActualWidth && position.Y < Viewport.ActualHeight ? position : null;
         bool left = point.Properties.IsLeftButtonPressed, right = point.Properties.IsRightButtonPressed, middle = point.Properties.IsMiddleButtonPressed;
-        var (gesture, dx, dy) = _gestures.Move(Screen(position), left, right, middle);
-        if (ShowingMechanics && left && MoveMechanics(position))
+        var (gesture, dx, dy) = _gestures.Move(Screen(position), left, right, middle,
+            _cameraDrag || (!ShowingMechanics && e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Shift)));
+        if (left && gesture == CameraGesture.Pan && !_cameraDrag) { Session?.Cancel(); _cameraDrag = true; }
+        if (ShowingMechanics && left && !_cameraDrag && MoveMechanics(position))
         {
             _dirty = true;
             return;
@@ -1317,7 +1323,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     /// <summary>El puntero en <paramref name="position"/> tras el gesto: mueve la pieza agarrada, orbita, desplaza o sigue el cursor de la sesión.</summary>
     private void Steer(Point position, bool left, CameraGesture gesture, float dx, float dy)
     {
-        if (left)
+        if (left && gesture != CameraGesture.Pan)
         {
             // Pulsar sobre una pieza clavada y arrastrar la mueve (la sesión decide al superar el umbral); en el vacío, orbita.
             if (!ShowingMechanics && Session is { } s && s.MoveTo(RayAt(position), Screen(position))) _dirty = true;
@@ -1412,6 +1418,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _gestures.Release();
         // Soltar la captura dispara PointerCaptureLost: con el gesto ya cerrado, ese manejador no hace nada.
         Viewport.ReleasePointerCapture(e.Pointer);
+        if (_cameraDrag) { _cameraDrag = false; return; }
         PointerPoint point = e.GetCurrentPoint(Viewport);
         if (ShowingMechanics)
         {
