@@ -49,7 +49,8 @@ public sealed class PartSession(EditorSession owner)
     {
         ArgumentNullException.ThrowIfNull(part);
         var m = model ?? Mechanics;
-        return PartContext.For(m, instance ?? Instances(part, m).FirstOrDefault());
+        var context = PartContext.For(m, instance ?? Instances(part, m).FirstOrDefault());
+        return part.Enclosure is { } spec ? context with { EnclosurePlan = EnclosurePlanner.Plan(spec, Views.Circuit, Views.Layout, Views.Catalog) } : context;
     }
 
     /// <summary>Abre una pieza en el contexto Pieza (null vuelve a Ensamblaje).</summary>
@@ -72,6 +73,23 @@ public sealed class PartSession(EditorSession owner)
     {
         string id = "";
         Views.EditCad("pieza nueva", () => id = Views.Assembly.Mechanics.AddModeledPart(name, materialId, thickness));
+        Activate(id);
+        return id;
+    }
+
+    public string NewEnclosure(EnclosureSpec spec)
+    {
+        var plan = EnclosurePlanner.Plan(spec, Views.Circuit, Views.Layout, Views.Catalog);
+        var definition = EnclosureCad.Create(spec, plan);
+        string id = "";
+        Views.EditCad("caja para el montaje", () =>
+        {
+            var model = Views.Assembly.Mechanics;
+            id = model.AddModeledPart(definition.Name, "pla", 0);
+            int index = model.PartDefinitions.FindIndex(d => d.Id == id);
+            definition.Id = id;
+            model.PartDefinitions[index] = definition;
+        });
         Activate(id);
         return id;
     }

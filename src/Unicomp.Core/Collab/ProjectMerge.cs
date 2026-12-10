@@ -285,7 +285,17 @@ public sealed partial class ProjectMerge
                         var instances = a.Mechanics.Parts.Where(p => p.DefinitionId == part.Id).ToArray();
                         foreach (var instance in instances.Length == 0 ? new MechPart?[] { null } : instances)
                         {
-                            var regenerated = regenerator.Regenerate(part, PartContext.For(a.Mechanics, instance));
+                            var context = PartContext.For(a.Mechanics, instance);
+                            if (part.Enclosure is { } spec)
+                            {
+                                try { context = context with { EnclosurePlan = EnclosurePlanner.Plan(spec, a.Circuit, a.Layout3D, catalog) }; }
+                                catch (ArgumentException e)
+                                {
+                                    result.Add(new("mechanics", $"cad:{part.Id}:caja", "No se pudo validar la caja: " + e.Message));
+                                    continue;
+                                }
+                            }
+                            var regenerated = regenerator.Regenerate(part, context);
                             foreach (var feature in regenerated.Features.Where(f => f.Status is FeatureStatus.Error or FeatureStatus.Blocked))
                                 result.Add(new("mechanics", $"cad:{part.Id}:{feature.FeatureId}", feature.Message ?? "No regenera la pieza " + part.Name));
                             if (instance is not null && regenerated.Body is { } body)

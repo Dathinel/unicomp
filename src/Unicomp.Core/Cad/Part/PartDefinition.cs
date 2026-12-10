@@ -194,6 +194,7 @@ public sealed record PartConfiguration(string Name)
 /// </summary>
 public sealed class PartDefinition
 {
+    public EnclosureSpec? Enclosure { get; set; }
     public string Id { get; set; } = "PD1";
     public string Name { get; set; } = "Pieza 1";
     public List<CadVariable> Variables { get; set; } = [];
@@ -274,7 +275,7 @@ public sealed class PartDefinition
 
     public PartDefinition Clone() => new()
     {
-        Id = Id, Name = Name, Variables = [.. Variables], Configurations = [.. Configurations], Rollback = Rollback, MaterialId = MaterialId, Process = Process, Appearance = Appearance,
+        Id = Id, Name = Name, Variables = [.. Variables], Configurations = [.. Configurations], Rollback = Rollback, MaterialId = MaterialId, Process = Process, Appearance = Appearance, Enclosure = Enclosure,
         Features = [.. Features.Select(f => f.Sketch is { } s ? f with { Sketch = s.Clone() } : f)],
     };
 }

@@ -609,6 +609,8 @@ Autoprueba, línea `chapa:` (16-nov): caja de 120 × 80 × 60 por dentro con fon
 | C6.5 | Torres, ganchos y arranque de tornillo (§6.4) | Pruebas de libro |
 | C6.6 | Prueba de fuego: caja impresa de la estación y del monitor de estrés | Se imprime y cierra (prueba a mano de Daniel) |
 
+**Resultado de C6 (base)** (10-dic-2026, `codex/ucc6`): hechas C6.1 y C6.2; C6.3 en mínimo (`cable`/`PG7`); C6.4 con el caso de libro; torres con taladro de C6.5. La comprobación al unir proyectos (`ProjectMerge`) calcula el plan de la caja y señala las especificaciones inválidas como problemas de mecánica. Pendientes: el asistente en la App, la orden de la API de agentes, C6.4 con el montaje real del monitor de estrés (el fixture actual es sintético), ganchos y arranque de tornillo de C6.5 y C6.6 (impresión, prueba a mano de Daniel). Validación: pendiente de ejecutar los filtros Enclosure, Collab y Part y la compilación sin advertencias; el turno no llegó a arrancar por otros trabajos en cola y se canceló la espera, sin ejecutar pruebas.
+
 ### C7: impresión 3D (necesita C2 y M2.2)
 
 Orientación, voladizos, soportes estimados, imprimibilidad, holguras, roscas impresas, probeta de calibración y 3MF con materiales (§9). **Terminado cuando:** las piezas de las monedas dan la orientación que eligió Daniel a mano (o explican por qué otra), y la probeta se imprime y calibra.

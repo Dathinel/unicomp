@@ -14,6 +14,7 @@ namespace Unicomp.Core.Cad;
 /// </summary>
 public sealed record PartContext(IReadOnlyList<CadVariable> Globals, double? Thickness = null, double Kerf = 0.15, string? Configuration = null, PrinterSettings? Printer = null, IReadOnlyDictionary<string, byte[]>? Files = null)
 {
+    public EnclosurePlan? EnclosurePlan { get; init; }
     /// <summary>El material de la instancia: la chapa saca de él su K y su radio mínimo (build\chapa.json).</summary>
     public string? MaterialId { get; init; }
 
@@ -50,7 +51,7 @@ public sealed partial class PartRegenerator
     /// pueda cambiar una forma. Entra en la huella con la API del DLL y la versión de Unicomp.Core, así que una caché guardada
     /// por una versión anterior deja de casar y la pieza se regenera (D-001: la verdad es el árbol, la caché solo la acelera).
     /// </summary>
-    public const int RegenVersion = 5;
+    public const int RegenVersion = 6;
 
     private static readonly string CoreVersion = typeof(PartRegenerator).Assembly.GetName().Version?.ToString() ?? "?";
 
@@ -148,6 +149,7 @@ public sealed partial class PartRegenerator
     {
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(context);
+        if (part.Enclosure is not null) part = EnclosureCad.Refresh(part, context.EnclosurePlan);
         var clock = Stopwatch.StartNew();
         var values = Variables(part, context);
         var config = context.Configuration is { } c ? part.Configurations.Find(x => x.Name == c) : null;
@@ -257,6 +259,7 @@ public sealed partial class PartRegenerator
     {
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(context);
+        if (part.Enclosure is not null) part = EnclosureCad.Refresh(part, context.EnclosurePlan);
         var values = Variables(part, context);
         var config = context.Configuration is { } c ? part.Configurations.Find(x => x.Name == c) : null;
         string hash = Seed(part, kernelVersion, context), body = hash;
@@ -284,6 +287,7 @@ public sealed partial class PartRegenerator
         var ctx = new BuildContext(this, part, feature, key, body, done, values, cancel) { Sheet = sheet, Context = context, Files = context.Files };
         try
         {
+            if (feature.Param("originError") is { Length: > 0 } originError) throw new FeatureException(originError);
             if (!FeatureKinds.Known.Contains(feature.Kind))
                 throw new FeatureException($"«{feature.Kind}» es una operación de una versión más nueva de Unicomp: este montaje no se puede regenerar aquí.");
             return feature.Kind switch
