@@ -65,8 +65,18 @@ public static class AssemblyJson
 
     public static Assembly Read(string json)
     {
-        var root = JsonNode.Parse(json) as JsonObject ?? throw new JsonException("montaje.json vacío.");
-        ComponentReferences.Restore(root);
+        JsonObject root;
+        try
+        {
+            root = JsonNode.Parse(json) as JsonObject ?? throw new JsonException("montaje.json vacío.");
+            ComponentReferences.Restore(root);
+        }
+        // Un archivo roto o con tipos cambiados se rechaza siempre igual, como JSON no válido.
+        catch (Exception ex) when (ex is InvalidOperationException || (ex is JsonException && ex.GetType() != typeof(JsonException)))
+        {
+            throw new JsonException("montaje.json no es válido: " + ex.Message, ex);
+        }
+
         var a = root.Deserialize(AssemblyJsonContext.Default.Assembly) ?? throw new JsonException("montaje.json vacío.");
         if (a.Version > FormatVersion.Current) throw new JsonException($"montaje.json versión {a.Version}; esta app lee hasta la {FormatVersion.Current}.");
         // Un null explícito (archivo escrito a mano o dañado) pasa el deserializador y fallaría después, lejos, con NullReferenceException.
