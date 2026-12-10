@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\externo\rodaje\src\Rodaje.Media\Rodaje.Media.csproj" />
+  </ItemGroup>
 
   <!--
     Pruebas de la lógica de la App que no depende de WinUI: compila aquí los fuentes de src\Unicomp.App\Services y de
@@ -7,6 +10,7 @@
     los XAML de la App desde la raíz del repositorio.
   -->
   <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.26100.0</TargetFramework>
     <IsPackable>false</IsPackable>
     <RootNamespace>Unicomp.App.Tests</RootNamespace>
     <NoWarn>$(NoWarn);CA1707;CA1515;CA1861</NoWarn>
@@ -16,6 +20,9 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <!-- A3: render a texturas D3D sin crear ventanas ni SwapChainPanel. -->
+    <Compile Include="..\..\src\Unicomp.App\Gpu\*.cs" Exclude="..\..\src\Unicomp.App\Gpu\SwapChainPanelNative.cs" Link="Gpu\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\src\Unicomp.App\Shaders\*.hlsl" LogicalName="Unicomp.App.Shaders.%(Filename).hlsl" />
     <None Include="..\Unicomp.Core.Tests\Datos\catalogo.json" Link="Datos\catalogo.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Unicomp.Core.Tests\Datos\catalogo-f4.json" Link="Datos\catalogo-f4.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Unicomp.Core.Tests\Datos\catalogo-f6.json" Link="Datos\catalogo-f6.json" CopyToOutputDirectory="PreserveNewest" />

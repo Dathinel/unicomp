@@ -127,6 +127,7 @@ internal sealed partial class TimelineView : UserControl, IEditorView
             TimeText.Text = $"Cuadro {new Time(shown).ToFrames(t.Rate)} · {(shown / (double)Time.TicksPerSecond).ToString("0.00", CultureInfo.InvariantCulture).Replace('.', ',')} s";
             PlayButton.Content = ThemeResources.Icon(t.Playing ? "PauseIcon" : "PlayIcon");
             LoopButton.IsChecked = t.Loop;
+            TrailsButton.IsChecked = anim.ShowTrails;
             AutoKeyButton.IsChecked = anim.AutoKey;
             if (anim.AutoKey) AutoKeyButton.Foreground = ThemeResources.Brush("WarningErrorBrush"); else AutoKeyButton.ClearValue(ForegroundProperty);
             LookThroughButton.IsChecked = anim.LookThrough;

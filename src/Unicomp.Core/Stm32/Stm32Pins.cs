@@ -22,6 +22,7 @@ public sealed class Stm32Pins
     private readonly uint[][] _timers;
     private readonly PinState[] _states = new PinState[64];
     private readonly PinFunction[] _functions = new PinFunction[64];
+    private uint _mapr;
 
     public Stm32Pins(McuFamily family)
     {
@@ -52,11 +53,12 @@ public sealed class Stm32Pins
         if (port is < 0 or > 3) return [];
         if (regs.Length < (_f1 ? 4 : 7)) throw new CosimProtocolException($"foto del puerto {port} con {regs.Length} registros");
         _ports[port] = regs.ToArray();
+        bool remapped = _f1 && regs.Length > 4 && _mapr != regs[4];
+        if (_f1 && regs.Length > 4) _mapr = regs[4];
         var changed = new List<int>();
         // Una UART del F1 cuyo TX está en función alternativa hace de RX en su pin de entrada (el F1 no lo dice en el registro).
-        for (int pin = 0; pin < 16; pin++)
+        for (int g = remapped ? 0 : port * 16; g < (remapped ? 64 : (port + 1) * 16); g++)
         {
-            int g = port * 16 + pin;
             var (state, function) = Decode(g);
             if (state != _states[g] || function != _functions[g])
             {
@@ -92,7 +94,7 @@ public sealed class Stm32Pins
         if (!_f1) return changed;
         for (int g = 0; g < 64; g++)
         {
-            if (_ports[g / 16] is null || F1Timer(g).Unit != index + 1) continue;
+            if (_ports[g / 16] is null || F1Timer(g, _mapr).Unit != index + 1) continue;
             var (state, function) = Decode(g);
             if (state == _states[g] && function == _functions[g]) continue;
             (_states[g], _functions[g]) = (state, function);
@@ -101,16 +103,22 @@ public sealed class Stm32Pins
         return changed;
     }
 
-    /// <summary>El canal de temporizador del pin en el F1 sin remapear (tabla 5 de la hoja del F103); Role.None si no lleva ninguno.</summary>
-    private static PinFunction F1Timer(int g) => g switch
+    /// <summary>RM0008 §9.3.7 y AFIO_MAPR: canales principales de TIM1–4, incluidos los remapeos.</summary>
+    private static PinFunction F1Timer(int g, uint mapr)
     {
-        >= 8 and <= 11 => new(Role.Timer, 1, g - 8),
-        >= 0 and <= 3 => new(Role.Timer, 2, g),
-        6 or 7 => new(Role.Timer, 3, g - 6),
-        16 or 17 => new(Role.Timer, 3, g - 14),
-        >= 22 and <= 25 => new(Role.Timer, 4, g - 22),
-        _ => default,
-    };
+        uint t1 = (mapr >> 6) & 3, t2 = (mapr >> 8) & 3, t3 = (mapr >> 10) & 3;
+        if (t1 < 2 && g is >= 8 and <= 11) return new(Role.Timer, 1, g - 8);
+        for (int ch = 0; ch < 4; ch++)
+        {
+            int pin2 = ch switch { 0 => (t2 & 1) != 0 ? 15 : 0, 1 => (t2 & 1) != 0 ? 19 : 1,
+                2 => (t2 & 2) != 0 ? 26 : 2, _ => (t2 & 2) != 0 ? 27 : 3 };
+            if (g == pin2) return new(Role.Timer, 2, ch);
+            int pin3 = t3 == 3 ? 38 + ch : ch < 2 ? (t3 == 2 ? 20 : 6) + ch : 14 + ch;
+            if (t3 != 1 && g == pin3) return new(Role.Timer, 3, ch);
+            if (g == (((mapr & (1u << 12)) != 0 ? 60 : 22) + ch)) return new(Role.Timer, 4, ch);
+        }
+        return default;
+    }
 
     private bool ChannelEnabled(PinFunction t) =>
         t.Unit >= 1 && t.Unit <= _timers.Length && _timers[t.Unit - 1] is { } r && ((r[3] >> (4 * t.Channel)) & 1) != 0;
@@ -139,8 +147,11 @@ public sealed class Stm32Pins
             return new PwmDescriptor(gpio, f.Channel, false, 0, 0, 0, (uint)bits, high ? 2u : 0u);
         }
         double tick = (psc + 1.0) / TimerClockHz * 1e12;
-        ulong period = (ulong)Math.Round((arr + 1.0) * tick);
-        ulong high1 = (ulong)Math.Round(Math.Min(ccr, arr + 1.0) * tick);
+        // RM0008 §14.3.2/§15.3.2: en CMS el contador recorre 0 → ARR → 0 (2·ARR ticks).
+        bool centered = (cr1 & 0x60) != 0;
+        double counts = centered ? 2.0 * arr : arr + 1.0;
+        ulong period = (ulong)Math.Round(counts * tick);
+        ulong high1 = (ulong)Math.Round(Math.Min(centered ? 2.0 * ccr : ccr, counts) * tick);
         uint flags = 1u | ((mode == 7) ^ polarity ? 4u : 0u);
         return new PwmDescriptor(gpio, f.Channel, false, period, high1, 0, (uint)bits, flags);
     }
@@ -177,7 +188,7 @@ public sealed class Stm32Pins
         uint cr = (pin < 8 ? regs[0] : regs[1]) >> (4 * (pin % 8));
         uint mode = cr & 3, cnf = (cr >> 2) & 3;
         bool odr = ((regs[3] >> pin) & 1) != 0;
-        uint mapr = regs.Length > 4 ? regs[4] : 0;
+        uint mapr = _mapr;
         if (mode == 0)
         {
             if (cnf == 0) return (PinState.Create(g, PinMode.Analog), default);
@@ -199,7 +210,7 @@ public sealed class Stm32Pins
         // El núcleo STM32 pone el MISO también en función alternativa push-pull: con el SCK de su SPI activo, es el MISO.
         var (sck, spi) = g switch { 6 when (mapr & 1) == 0 => (5, 0), 20 when (mapr & 1) != 0 => (19, 0), 30 => (29, 1), _ => (-1, 0) };
         if (!openDrain && sck >= 0 && SpiActive(sck) && !(f.Role == Role.Timer && ChannelEnabled(f))) f = new(Role.SpiMiso, spi);
-        if (!openDrain && f.Role != Role.Timer && F1Timer(g) is { Role: Role.Timer } timer && ChannelEnabled(timer)) f = timer;
+        if (!openDrain && f.Role != Role.Timer && F1Timer(g, mapr) is { Role: Role.Timer } timer && ChannelEnabled(timer)) f = timer;
         return (Peripheral(g, f, openDrain), f);
     }
 
@@ -226,9 +237,8 @@ public sealed class Stm32Pins
     private static int Signal(PinFunction f) => f.Role switch
     {
         Role.UartTx or Role.UartRx => UartSignals[f.Unit],
-        // La frontera conoce dos buses I²C: el I2C3 de la Nucleo va sin señal (no llega al montaje).
-        Role.I2cScl when f.Unit < 2 => I2cBus.Signals[f.Unit].Scl,
-        Role.I2cSda when f.Unit < 2 => I2cBus.Signals[f.Unit].Sda,
+        Role.I2cScl when f.Unit < I2cBus.Signals.Length => I2cBus.Signals[f.Unit].Scl,
+        Role.I2cSda when f.Unit < I2cBus.Signals.Length => I2cBus.Signals[f.Unit].Sda,
         _ => PinState.SimpleGpio,
     };
 
@@ -271,19 +281,14 @@ public sealed class Stm32Pins
             21 when spi1Remap => new(Role.SpiMosi, 0),
             29 => new(Role.SpiSck, 1),
             31 => new(Role.SpiMosi, 1),
-            >= 8 and <= 11 => new(Role.Timer, 1, g - 8),
-            >= 0 and <= 3 => new(Role.Timer, 2, g),
-            6 or 7 => new(Role.Timer, 3, g - 6),
-            16 or 17 => new(Role.Timer, 3, g - 14),
-            >= 22 and <= 25 => new(Role.Timer, 4, g - 22),
-            _ => default,
+            _ => F1Timer(g, mapr),
         };
     }
 
     /// <summary>El RX (o el MISO) de un F1 en un pin de entrada: el de la UART cuyo TX está en función alternativa.</summary>
     private PinFunction F1Rx(int g)
     {
-        uint mapr = _ports[0] is { Length: > 4 } a ? a[4] : 0;
+        uint mapr = _mapr;
         bool usart1Remap = (mapr & 4) != 0, spi1Remap = (mapr & 1) != 0;
         return g switch
         {
@@ -298,9 +303,9 @@ public sealed class Stm32Pins
         };
     }
 
-    private bool TxActive(int tx) => _ports[tx / 16] is { } r && F1Alternate(tx, false, r.Length > 4 ? r[4] : 0).Role == Role.UartTx && IsAlternatePushPull(tx);
+    private bool TxActive(int tx) => _ports[tx / 16] is not null && F1Alternate(tx, false, _mapr).Role == Role.UartTx && IsAlternatePushPull(tx);
 
-    private bool SpiActive(int sck) => _ports[sck / 16] is { } r && IsAlternatePushPull(sck) && F1Alternate(sck, false, r.Length > 4 ? r[4] : 0).Role == Role.SpiSck;
+    private bool SpiActive(int sck) => _ports[sck / 16] is not null && IsAlternatePushPull(sck) && F1Alternate(sck, false, _mapr).Role == Role.SpiSck;
 
     private bool IsAlternatePushPull(int g)
     {

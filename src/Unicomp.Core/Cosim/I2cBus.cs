@@ -60,8 +60,8 @@ public interface II2cTarget
 /// </summary>
 public sealed class I2cBus
 {
-    /// <summary>Señales de la matriz GPIO del ESP32 (gpio_sig_map.h): SCL y SDA de I2CEXT0 e I2CEXT1.</summary>
-    public static readonly (int Scl, int Sda)[] Signals = [(29, 30), (95, 96)];
+    /// <summary>I2CEXT0/1 del ESP32 (gpio_sig_map.h); 253/254 reservadas por la frontera para el tercer bus de otras familias.</summary>
+    public static readonly (int Scl, int Sda)[] Signals = [(29, 30), (95, 96), (253, 254)];
 
     /// <summary>Los pines de <c>Wire</c> por omisión en el ESP32 (SDA 21, SCL 22), mientras el firmware no diga otros.</summary>
     public const int DefaultSda = 21, DefaultScl = 22;
@@ -98,11 +98,12 @@ public sealed class I2cBus
         public Attached? Target;
         public bool Failed;
         public (ulong At, uint Command)? AddressWait;
+        public uint Route;
         public double StartTime;
         public List<II2cTarget> Slaves { get; } = [];
     }
 
-    private readonly BusState[] _buses = [new(), new()];
+    private readonly BusState[] _buses = [new(), new(), new()];
 
     private sealed record Attached(DeviceEntry Device, int Vdd, int Gnd, int Sda, int Scl)
     {
@@ -163,20 +164,29 @@ public sealed class I2cBus
 
     /// <summary>
     /// Un evento de QEMU (§2.4.6): <paramref name="a"/> trae bus, dirección y evento; <paramref name="b"/>, el byte escrito. En el inicio, un
-    /// maestro que sabe sus pines (el RP2040) los manda en <paramref name="b"/>: SDA + 1 en el byte bajo y SCL + 1 en el siguiente.
+    /// maestro que sabe sus pines los manda en <paramref name="b"/>: con <see cref="CosimRecords.I2cExplicitPins"/> (el STM32), la ruta
+    /// manda (SDA + 1 en el byte 1 y SCL + 1 en el 2); sin él (el RP2040), son una pista para cuando aún no hay PIN_STATE (SDA + 1 en el
+    /// byte bajo y SCL + 1 en el siguiente).
     /// </summary>
     public uint Event(ulong worldNs, uint a, uint b)
     {
         int bus = (int)(a & 0xFF), address = (int)((a >> 8) & 0x7F), ev = (int)((a >> 16) & 0xFF);
-        if ((uint)bus >= _buses.Length) return ev == 6 ? 0xFFu : 1u;
+        if ((uint)bus >= _buses.Length)
+        {
+            Fail($"pines {bus}", $"El bus I²C {bus} de {_micro} no existe");
+            return ev == 6 ? 0xFFu : ev is 0 or 1 or 5 ? 1u : 0u;
+        }
         var state = _buses[bus];
         double t = worldNs * 1e-9;
         switch (ev)
         {
             case 0 or 1:
-                if (b != 0 && bus is >= 0 and <= 1) _pinsOf[bus] = ((int)(b & 0xFF) - 1, (int)(b >> 8 & 0xFF) - 1);
+                uint route = b & CosimRecords.I2cExplicitPins;
+                if (route != 0) route = b;
+                else if (b != 0) _pinsOf[bus] = ((int)(b & 0xFF) - 1, (int)(b >> 8 & 0xFF) - 1);
+                state.Route = route;
                 HashSet<II2cTarget>? matches = null;
-                if (MasterWaits && BusNodes(bus) is { } lines)
+                if (MasterWaits && BusNodes(bus, route) is { } lines)
                 {
                     ulong at = state.AddressWait is { } wait && wait.Command == a ? wait.At : worldNs;
                     matches = [];
@@ -201,7 +211,7 @@ public sealed class I2cBus
                 foreach (var s in state.Slaves) { s.At(worldNs); s.StopCondition(); }
                 state.Slaves.Clear();
                 state.StartTime = t;
-                state.Failed = !Check(bus, state, address, read, out state.Target, matches);
+                state.Failed = !Check(bus, state, address, read, route, out state.Target, matches);
                 if (state.Slaves.Count > 0)
                 {
                     state.Pending.Append(string.Create(CultureInfo.InvariantCulture, $"{(read ? "R" : "W")} 0x{address:X2}"));
@@ -236,7 +246,7 @@ public sealed class I2cBus
                 if (state.Slaves.Count > 0)
                 {
                     state.Slaves[0].At(worldNs);
-                    int mv = state.Slaves[0].Read(masterAck: b == 0, force: !MasterWaits);
+                    int mv = state.Slaves[0].Read(masterAck: (b & 255) == 0, force: !MasterWaits);
                     if (mv < 0) return StretchRead;
                     state.Pending.Append(string.Create(CultureInfo.InvariantCulture, $" {mv:X2}"));
                     return (uint)mv;
@@ -280,7 +290,7 @@ public sealed class I2cBus
     public const uint StretchWrite = 2, StretchRead = 0x100;
 
     // Los pines que el maestro dijo en el último inicio de cada bus.
-    private readonly (int Sda, int Scl)?[] _pinsOf = new (int, int)?[2];
+    private readonly (int Sda, int Scl)?[] _pinsOf = new (int, int)?[3];
 
     private void Flush(BusState state)
     {
@@ -298,11 +308,17 @@ public sealed class I2cBus
         if (device.Device.Fault is { } fault) Fail($"fallo {device.Device.Component} {device.Name}", fault);
     }
 
-    /// <summary>Las redes de SDA y SCL de ese bus: los pines con esas señales en su último PIN_STATE, o 21/22 en el bus 0.</summary>
-    private (int Sda, int Scl, int SdaGpio, int SclGpio)? BusNodes(int bus)
+    /// <summary>Las redes de SDA y SCL: la ruta explícita del maestro, las señales del último PIN_STATE, la pista del inicio o 21/22 en el ESP32.</summary>
+    private (int Sda, int Scl, int SdaGpio, int SclGpio)? BusNodes(int bus, uint route)
     {
-        if (bus is < 0 or > 1) return null;
+        if (bus < 0 || bus >= Signals.Length) return null;
         int sda = -1, scl = -1;
+        if ((route & CosimRecords.I2cExplicitPins) != 0)
+        {
+            sda = _pins.IndexOf((int)((route >> 8) & 255) - 1);
+            scl = _pins.IndexOf((int)((route >> 16) & 255) - 1);
+            return sda < 0 || scl < 0 ? null : (_pins.Nodes[3 + sda], _pins.Nodes[3 + scl], _pins.Gpios[sda], _pins.Gpios[scl]);
+        }
         for (int i = 0; i < _pins.Gpios.Count; i++)
         {
             var s = _pins.State(i);
@@ -311,17 +327,17 @@ public sealed class I2cBus
             if (s.Signal == Signals[bus].Scl) scl = i;
         }
         // Sin PIN_STATE todavía (la primera transacción llega antes que las salidas de la corrida): los pines que dijo el maestro al
-        // empezar; si no dijo nada, los de siempre del ESP32 en el bus 0.
+        // empezar; si no dijo nada, los de siempre del ESP32 en el bus 0 (solo en el ESP32).
         if (sda < 0 && scl < 0 && _pinsOf[bus] is var (hs, hc)) (sda, scl) = (_pins.IndexOf(hs), _pins.IndexOf(hc));
-        else if (bus == 0 && sda < 0 && scl < 0) (sda, scl) = (_pins.IndexOf(DefaultSda), _pins.IndexOf(DefaultScl));
+        else if (_pins.Family == McuFamily.Esp32 && bus == 0 && sda < 0 && scl < 0) (sda, scl) = (_pins.IndexOf(DefaultSda), _pins.IndexOf(DefaultScl));
         if (sda < 0 || scl < 0) return null;
         return (_pins.Nodes[3 + sda], _pins.Nodes[3 + scl], _pins.Gpios[sda], _pins.Gpios[scl]);
     }
 
-    private bool Check(int bus, BusState state, int address, bool read, out Attached? device, HashSet<II2cTarget>? matches = null)
+    private bool Check(int bus, BusState state, int address, bool read, uint route, out Attached? device, HashSet<II2cTarget>? matches = null)
     {
         device = null;
-        if (BusNodes(bus) is not { } lines)
+        if (BusNodes(bus, route) is not { } lines)
             return Fail($"pines {bus}", $"El bus I²C {bus} de {_micro} no tiene sus pines SDA y SCL en ningún GPIO");
         var (sda, scl, sdaGpio, sclGpio) = lines;
         int gnd = _pins.Nodes[0];

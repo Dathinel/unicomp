@@ -130,7 +130,7 @@ internal sealed partial class MainWindow
             return true;
         }
 
-        if (ExecuteGenerated(id))
+        if (ExecuteRender(id) || ExecuteGenerated(id))
         {
             SyncAutoKeyFrame();
             return true;

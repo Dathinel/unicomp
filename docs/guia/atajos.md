@@ -164,7 +164,7 @@ Sin tecla de fábrica: Proponer relaciones de las uniones, Calcular el estudio d
 | Hoja de claves o Curvas | Ctrl+Tab |
 | Grabar o parar la toma de la simulación | Mayús+R |
 
-Sin tecla de fábrica: Autoclave, Añadir cámara desde la vista, Insertar clave de ubicación, Insertar clave de giro, Insertar clave: visible, Insertar clave: oculta, Escalar las claves ×2 en el tiempo, Escalar las claves ×0,5 en el tiempo, Reproducir en bucle, Generar el montaje paso a paso desde la guía, Generar el explosionado desde el CAD, Generar el ensamblado desde el CAD, Generar el giro alrededor.
+Sin tecla de fábrica: Autoclave, Añadir cámara desde la vista, Insertar clave de ubicación, Insertar clave de giro, Insertar clave: visible, Insertar clave: oculta, Escalar las claves ×2 en el tiempo, Escalar las claves ×0,5 en el tiempo, Reproducir en bucle, Exportar animación, Cola de render, Mostrar las trayectorias del explosionado, Generar el montaje paso a paso desde la guía, Generar el explosionado desde el CAD, Generar el ensamblado desde el CAD, Generar el giro alrededor.
 
 ## Depurar
 

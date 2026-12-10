@@ -17,6 +17,10 @@ public static class AppDataPaths
     /// <summary>La carpeta de datos es la de <see cref="OverrideVariable"/> y no la de la persona: una ejecución de fondo solo deja informes en <c>fallos\</c> si es así.</summary>
     public static bool Overridden => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(OverrideVariable));
 
+    /// <summary>Paquetes instalados, propios e incluidos que usan el visor y el render fuera de línea.</summary>
+    public static Rodaje.Packages.PackageLocations LibraryLocations(string libraryDirectory) =>
+        Rodaje.Packages.PackageLocations.Under(Path.Combine(Root, "complementos"), [libraryDirectory]);
+
     /// <summary>Escribe a un temporal, lo lleva al disco y lo pone en su lugar: un apagón deja el archivo anterior o el nuevo, nunca uno cortado.</summary>
     public static void WriteAllTextAtomic(string path, string text)
     {

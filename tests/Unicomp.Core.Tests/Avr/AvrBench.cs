@@ -39,7 +39,8 @@ internal static class AvrBench
             UseShellExecute = false,
             CreateNoWindow = true,
         };
-        foreach (string a in new[] { "compile", "--fqbn", fqbn, "--output-dir", Path.Combine(root, "out"), sketch }) psi.ArgumentList.Add(a);
+        psi.Environment["ARDUINO_BUILD_CACHE_PATH"] = Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "avr", "cache");
+        foreach (string a in new[] { "compile", "--jobs", "2", "--fqbn", fqbn, "--build-path", Path.Combine(root, "build"), "--output-dir", Path.Combine(root, "out"), sketch }) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi)!;
         var stderr = p.StandardError.ReadToEndAsync();
         string stdout = p.StandardOutput.ReadToEnd();

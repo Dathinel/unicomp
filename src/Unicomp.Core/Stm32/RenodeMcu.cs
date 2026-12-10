@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using Unicomp.Core.Cosim;
 
@@ -13,12 +14,14 @@ namespace Unicomp.Core.Stm32;
 /// Un STM32 emulado en Renode (F11), en su propio proceso, detrás de <see cref="IMcuEngine"/>. Renode carga el puente de Unicomp
 /// (<c>renode\unicomp_puente.cs</c>) y la placa (<c>blue_pill.repl</c>, <c>nucleo_f401re.repl</c>), y se conecta a este lado por TCP. En paso
 /// cerrado: el mundo deja las entradas con su sello, <see cref="Await"/> manda «corre hasta T» y atiende lo que llega mientras corre (las
-/// fotos de los puertos y los temporizadores, la UART, y las llamadas de I²C, SPI y ADC, que contesta en el acto). Lo eléctrico de los
+/// fotos de los puertos y los temporizadores, la UART, y las llamadas de I²C, SPI, 1-Wire y ADC, que contesta en el acto). Lo eléctrico de los
 /// pines lo decodifica <see cref="Stm32Pins"/>. Con <see cref="RenodeMcuOptions.Debug"/> abre el gdbstub de Renode en <see cref="GdbPort"/>;
 /// cuando gdb para la CPU, el puente lo dice y el mundo queda congelado.
 /// </summary>
 public sealed class RenodeMcu : IMcuEngine
 {
+    internal const int BridgeVersion = 3;
+
     private enum OutKind : byte { Pin, Pwm, Uart, Notice }
 
     private readonly record struct Out(ulong Ns, OutKind Kind, uint Raw, PwmDescriptor Pwm, uint Baud, string? Text);
@@ -34,6 +37,7 @@ public sealed class RenodeMcu : IMcuEngine
     private readonly HashSet<int> _floatingWarned = [];
     private readonly TcpListener _listener;
     private readonly string _work;
+    private readonly byte[] _session = RandomNumberGenerator.GetBytes(32);
     private Process? _process;
     private TcpClient? _client;
     private NetworkStream? _stream;
@@ -77,6 +81,8 @@ public sealed class RenodeMcu : IMcuEngine
                 RedirectStandardError = true,
                 RedirectStandardInput = true,
             };
+            // El secreto se hereda por el entorno del hijo, fuera de argumentos y archivos temporales.
+            psi.Environment["UNICOMP_SESSION"] = Convert.ToHexString(_session);
             foreach (string a in new[] { "--disable-gui", "--plain", "-P", "-1", "-e", "i @arranque.resc" }) psi.ArgumentList.Add(a);
             psi.Environment["TEMP"] = psi.Environment["TMP"] = _work;
             var clock = Stopwatch.StartNew();
@@ -90,7 +96,7 @@ public sealed class RenodeMcu : IMcuEngine
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or SocketException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
-            Fault = new McuFault(McuFaultKind.StartFailed, $"El micro {reference} no pudo arrancar", e.Message);
+            Failed(McuFaultKind.StartFailed, e.Message);
         }
     }
 
@@ -200,25 +206,34 @@ public sealed class RenodeMcu : IMcuEngine
         if (_ready) return true;
         try
         {
-            var accept = _listener.AcceptTcpClientAsync();
-            var deadline = Stopwatch.StartNew();
-            while (!accept.Wait(100))
+            TimeSpan remaining = _options.StartTimeout - (StartupClock?.Elapsed ?? TimeSpan.Zero);
+            if (remaining <= TimeSpan.Zero) return Failed(McuFaultKind.StartFailed, "Renode no se conectó a tiempo");
+            while (!_listener.Pending())
             {
                 if (_process!.HasExited) return Failed(McuFaultKind.StartFailed, $"Renode se cerró al arrancar (código {_process.ExitCode})");
-                if (deadline.Elapsed > _options.StartTimeout) return Failed(McuFaultKind.StartFailed, "Renode no se conectó a tiempo");
+                if (StartupClock!.Elapsed >= _options.StartTimeout) return Failed(McuFaultKind.StartFailed, "Renode no se conectó a tiempo");
+                Thread.Sleep(10);
             }
-            _client = accept.Result;
+            _client = _listener.AcceptTcpClient();
             _client.NoDelay = true;
             _stream = _client.GetStream();
-            var (kind, body) = Read(_stream);
-            if (kind != 'H' || body.Length < 8 || BinaryPrimitives.ReadInt32LittleEndian(body) != 1)
-                return Failed(McuFaultKind.StartFailed, "El puente de Renode no es de esta versión de Unicomp");
+            var head = new byte[5];
+            ReadStartup(head);
+            if (head[0] != 'H' || BinaryPrimitives.ReadInt32LittleEndian(head.AsSpan(1)) != 40)
+                return Failed(McuFaultKind.StartFailed, "El saludo del puente de Renode no es válido");
+            var body = new byte[40];
+            ReadStartup(body);
+            if (BinaryPrimitives.ReadInt32LittleEndian(body) != BridgeVersion
+                || BinaryPrimitives.ReadInt32LittleEndian(body.AsSpan(4)) != (_family == McuFamily.Stm32F1 ? 1 : 4)
+                || !CryptographicOperations.FixedTimeEquals(body.AsSpan(8), _session))
+                return Failed(McuFaultKind.StartFailed, "El puente de Renode no pudo autenticarse");
+            _stream.ReadTimeout = Timeout.Infinite;
             StartupTime = StartupClock?.Elapsed ?? TimeSpan.Zero;
             new Thread(Reader) { IsBackground = true, Name = $"Renode {Reference}" }.Start();
             _ready = true;
             return true;
         }
-        catch (Exception e) when (e is IOException or SocketException or AggregateException or InvalidOperationException)
+        catch (Exception e) when (e is IOException or SocketException or AggregateException or InvalidOperationException or OperationCanceledException)
         {
             return Failed(McuFaultKind.StartFailed, e.Message);
         }
@@ -228,10 +243,40 @@ public sealed class RenodeMcu : IMcuEngine
         }
     }
 
+    // Cada lectura usa lo que resta del mismo plazo, también si un cliente gotea el saludo byte a byte.
+    // La espera síncrona del socket no depende de que quede libre un hilo del ThreadPool para cancelar.
+    private void ReadStartup(Span<byte> buffer)
+    {
+        while (!buffer.IsEmpty)
+        {
+            double ms = (_options.StartTimeout - StartupClock!.Elapsed).TotalMilliseconds;
+            if (ms <= 0) throw new IOException("Renode no completó el saludo a tiempo");
+            _stream!.ReadTimeout = (int)Math.Clamp(Math.Ceiling(ms), 1, int.MaxValue);
+            int n = _stream.Read(buffer);
+            if (n == 0) throw new EndOfStreamException();
+            buffer = buffer[n..];
+        }
+    }
+
     private bool Failed(McuFaultKind kind, string message)
     {
         Fault ??= new McuFault(kind, $"El micro {Reference}: {message}", ErrorTail() is { Length: > 0 } tail ? tail : null);
+        _ready = false;
+        _client?.Dispose();
+        _listener.Stop();
+        StopChild();
         return false;
+    }
+
+    private void StopChild()
+    {
+        try
+        {
+            if (_process is not { HasExited: false } child) return;
+            child.Kill(entireProcessTree: true);
+            child.WaitForExit(5000);
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
     }
 
     private static (byte Kind, byte[] Body) Read(Stream s)
@@ -324,8 +369,14 @@ public sealed class RenodeMcu : IMcuEngine
 
     public bool PostBusPinsWide(ulong t, uint kind, UInt128 mask)
     {
-        // El 1-Wire por software no se atiende en el STM32 (ver «Resultado de F11»): solo los CS de SPI.
         if (kind == CosimRecords.BusSpiCs) _spiCs = mask;
+        else if (kind == CosimRecords.BusOneWire)
+        {
+            Span<byte> b = stackalloc byte[16];
+            BinaryPrimitives.WriteUInt64LittleEndian(b, t);
+            BinaryPrimitives.WriteUInt64LittleEndian(b[8..], (ulong)mask);
+            _inputs.Add(Message('W', b));
+        }
         return true;
     }
 
@@ -462,7 +513,8 @@ public sealed class RenodeMcu : IMcuEngine
             if (pwm is null)
             {
                 // Un pin que deja el temporizador: su PWM se apaga.
-                if (_pwm.Remove(g, out var was) && was.Active) _outs.Add(new Out(t, OutKind.Pwm, 0, was with { Flags = 0, PeriodPs = 0, HighPs = 0 }, 0, null));
+                if (_pwm.Remove(g, out var was) && was.Active)
+                    _outs.Add(new Out(t, OutKind.Pwm, 0, was with { Flags = _pins.State(g).Level ? 2u : 0u, PeriodPs = 0, HighPs = 0 }, 0, null));
                 continue;
             }
             if (_pwm.TryGetValue(g, out var last) && last == pwm.Value) continue;
@@ -476,8 +528,22 @@ public sealed class RenodeMcu : IMcuEngine
         _calls++;
         switch (kind)
         {
-            case CosimRecords.CallI2c:
+            case CosimRecords.CallOneWire:
                 return calls.OnCall(t, kind, a, b).Value;
+            case CosimRecords.CallI2c:
+            {
+                // La llamada lleva su ruta actual: las salidas eléctricas pueden seguir en la cola de la corrida.
+                int sda = -1, scl = -1;
+                for (int g = 0; g < 64; g++)
+                {
+                    var f = _pins.FunctionOf(g);
+                    if (f.Unit != (int)(a & 255)) continue;
+                    if (f.Role == Stm32Pins.Role.I2cSda) sda = g;
+                    if (f.Role == Stm32Pins.Role.I2cScl) scl = g;
+                }
+                uint route = CosimRecords.I2cExplicitPins | (uint)(sda + 1) << 8 | (uint)(scl + 1) << 16;
+                return calls.OnCall(t, kind, a, (b & 255) | route).Value;
+            }
             case CosimRecords.CallSpi:
             {
                 var (sck, mosi, miso) = _pins.SpiPins((int)a);
