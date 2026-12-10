@@ -42,6 +42,23 @@ public sealed class ScenarioTests : IDisposable
     }
 
     [Theory]
+    [MemberData(nameof(Cases))]
+    public async Task Agent_scenario_passes_through_the_gate(string name)
+    {
+        using var host = Host();
+        string pipe = AgentPipe.Prefix + Guid.NewGuid().ToString("N");
+        string token = AgentPipe.NewToken();
+        using var gate = AgentPipe.StartIfEnabled(true, new(pipe, AgentPipe.HashOf(token)),
+            line => host.Dispatcher.ExecuteAsync(line, "puerta"), _ => { }, elevated: false);
+        Assert.NotNull(gate);
+        using var output = new StringWriter();
+        Assert.Equal(0, await AgentPipe.ConnectScenarioAsync(pipe, token, Path.Combine(Scenarios, name), Work, output));
+        using var result = JsonDocument.Parse(output.ToString());
+        Assert.True(result.RootElement.GetProperty("ok").GetBoolean(), output.ToString());
+        Assert.Empty(result.RootElement.GetProperty("differences").EnumerateArray());
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Agent_reports_the_step_and_json_path_when_an_expectation_or_golden_number_changes(bool golden)

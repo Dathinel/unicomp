@@ -1,4 +1,5 @@
 ﻿using Unicomp.Core.Schematic;
+using Unicomp.Core.Report;
 using Unicomp.Core.Serialization;
 
 namespace Unicomp.Core.Agent;
@@ -26,7 +27,13 @@ public static partial class AgentOrders
         string? board = call.TextOrNull("board");
         if (board is not null) _ = BoardKind(board);
         await DiscardAsync(call).ConfigureAwait(true);
-        if (call.DryRun) return;
+        if (call.DryRun)
+        {
+            call.Result.WriteBoolean("wouldCreate", true);
+            call.Result.WriteString("board", board ?? "830");
+            call.Result.WriteBoolean("wouldDiscardChanges", call.Host.HasChanges());
+            return;
+        }
         await call.Host.NewDocumentAsync(board).ConfigureAwait(true);
         dispatcher.OpenedPath = null;
     }
@@ -36,7 +43,13 @@ public static partial class AgentOrders
         string path = call.Host.Policy.Resolve(call.Text("path"), ".unicomp", ".unicompdir");
         NoLinksInside(path);
         await DiscardAsync(call).ConfigureAwait(true);
-        if (call.DryRun) return;
+        if (call.DryRun)
+        {
+            call.Result.WriteBoolean("wouldOpen", true);
+            call.Result.WriteString("path", path);
+            call.Result.WriteBoolean("wouldDiscardChanges", call.Host.HasChanges());
+            return;
+        }
         await call.Host.OpenAsync(path).ConfigureAwait(true);
         dispatcher.OpenedPath = path;
     }
@@ -59,6 +72,12 @@ public static partial class AgentOrders
         }
         await call.Host.SaveAsync(path, path is null ? null : ValidateWrite).ConfigureAwait(true);
         dispatcher.OpenedPath = null;
+    }
+
+    private static async Task ExportReport(AgentCall call, AgentDispatcher dispatcher)
+    {
+        ReportModel model = call.DryRun ? ReportModel.From(call.Session) : await call.Host.ReportAsync(call.Session).ConfigureAwait(true);
+        await call.WriteFileAsync(ReportWriter.ToHtml(model), ".html").ConfigureAwait(true);
     }
 
     private static Task ExportSchematic(AgentCall call, AgentDispatcher dispatcher)

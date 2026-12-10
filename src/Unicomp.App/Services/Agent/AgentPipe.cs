@@ -253,10 +253,44 @@ public sealed partial class AgentPipe : IDisposable
         }
     }
 
-    /// <summary>Cliente de <c>--cli --conectar</c>: saluda y manda cada línea a la app abierta. 0 bien, 2 si algo falló.</summary>
-    public static async Task<int> ConnectAsync(string name, string? token, TextReader lines, TextWriter output, int timeoutMilliseconds = 3000)
+    /// <summary>MCP traduce las herramientas al mismo esquema que recibe la puerta.</summary>
+    public static Task<int> ConnectMcpAsync(string name, string? token, TextReader input, TextWriter output,
+        string serverVersion, int timeoutMilliseconds = 3000) =>
+        RunConnectedAsync(name, token, output, async execute =>
+        {
+            await AgentStdio.RunMcpAsync(execute, input, output, serverVersion).ConfigureAwait(false);
+            return 0;
+        }, timeoutMilliseconds);
+
+    public static Task<int> ConnectScenarioAsync(string name, string? token, string scenario, string folder, TextWriter output) =>
+        RunConnectedAsync(name, token, output, async execute =>
+        {
+            ScenarioResult result = await AgentScenario.RunAsync(execute, scenario, folder).ConfigureAwait(false);
+            await output.WriteLineAsync(result.ToJson()).ConfigureAwait(false);
+            return result.Ok ? 0 : 1;
+        });
+
+    /// <summary>Cliente de --cli --conectar: una conexión autenticada para todo el lote.</summary>
+    public static Task<int> ConnectAsync(string name, string? token, TextReader lines, TextWriter output, int timeoutMilliseconds = 3000)
     {
         ArgumentNullException.ThrowIfNull(lines);
+        return RunConnectedAsync(name, token, output, async execute =>
+        {
+            int exit = 0;
+            while (await AgentStdio.ReadLineAsync(lines).ConfigureAwait(false) is { } line)
+            {
+                if (string.IsNullOrWhiteSpace(line)) continue;
+                string response = await execute(line).ConfigureAwait(false);
+                if (!AgentStdio.Succeeded(response)) exit = 2;
+                await output.WriteLineAsync(response).ConfigureAwait(false);
+            }
+            return exit;
+        }, timeoutMilliseconds);
+    }
+
+    private static async Task<int> RunConnectedAsync(string name, string? token, TextWriter output,
+        Func<Func<string, Task<string>>, Task<int>> run, int timeoutMilliseconds = 3000)
+    {
         ArgumentNullException.ThrowIfNull(output);
         if (string.IsNullOrEmpty(token)) throw new AgentException("unauthorized", $"Falta el token: ponlo en la variable {TokenVariable}.");
         using var client = new NamedPipeClientStream(".", name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
@@ -282,7 +316,6 @@ public sealed partial class AgentPipe : IDisposable
             w.WriteEndObject();
         }
 
-        int exit = 0;
         try
         {
             await writer.WriteLineAsync(Encoding.UTF8.GetString(hello.WrittenSpan)).ConfigureAwait(false);
@@ -293,21 +326,17 @@ public sealed partial class AgentPipe : IDisposable
                 return 2;
             }
 
-            while (await AgentStdio.ReadLineAsync(lines).ConfigureAwait(false) is { } line)
+            async Task<string> ExecuteAsync(string line)
             {
-                if (string.IsNullOrWhiteSpace(line)) continue;
                 await writer.WriteLineAsync(line).ConfigureAwait(false);
-                if (await reader.ReadLineAsync().ConfigureAwait(false) is not { } response) throw new IOException();
-                if (!AgentStdio.Succeeded(response)) exit = 2;
-                await output.WriteLineAsync(response).ConfigureAwait(false);
+                return await reader.ReadLineAsync().ConfigureAwait(false) ?? throw new IOException();
             }
+            return await run(ExecuteAsync).ConfigureAwait(false);
         }
         catch (IOException)
         {
             throw new AgentException("gate_closed", "La puerta para agentes cerró la conexión.");
         }
-
-        return exit;
     }
 
     public void Dispose()

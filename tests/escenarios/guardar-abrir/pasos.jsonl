@@ -15,3 +15,5 @@
 {"v":1,"op":"project.save","args":{"path":"{salida}/montaje.unicompdir"}}
 {"v":1,"op":"project.open","args":{"path":"{salida}/montaje.unicompdir"}}
 {"v":1,"op":"project.fingerprint","args":{},"expect":"$before"}
+{"v":1,"op":"export.report","args":{"path":"{salida}/informe.html"},"dryRun":true,"expect":{"wouldWrite":true,"exists":false}}
+{"v":1,"op":"export.report","args":{"path":"{salida}/informe.html"}}

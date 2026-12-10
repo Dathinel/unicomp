@@ -5,6 +5,7 @@ using System.Text.Json;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
+using Unicomp.Core.Report;
 using Unicomp.Core.Serialization;
 
 namespace Unicomp.Core.Agent;
@@ -31,6 +32,8 @@ public sealed class AgentHost
     public Func<string, Task> OpenAsync { get; init; } = _ => throw new AgentException("invalid_state", "Este anfitrión no abre documentos.");
     /// <summary>El anfitrión ejecuta la comprobación recibida justo antes de escribir y sustituir el destino.</summary>
     public Func<string?, Action<string>?, Task> SaveAsync { get; init; } = (_, _) => throw new AgentException("invalid_state", "Este anfitrión no guarda documentos.");
+
+    public Func<EditorSession, Task<ReportModel>> ReportAsync { get; init; } = session => Task.FromResult(ReportModel.From(session));
 
     /// <summary>Segundos simulados que admite un <c>sim.advance</c>: la puerta lo baja para no congelar la ventana.</summary>
     public double MaxAdvanceSeconds { get; init; } = 60;

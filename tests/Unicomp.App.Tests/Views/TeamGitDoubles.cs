@@ -37,6 +37,7 @@ namespace Unicomp.App.Shell
     {
         public static Action? Preparing { get; set; }
         public static string LibraryDirectory { get { Preparing?.Invoke(); return AppContext.BaseDirectory; } }
+        public static Unicomp.Core.Catalog.LibrarySet LoadLibrary() => throw new InvalidOperationException("La conexión a la puerta no debe cargar la biblioteca.");
     }
 }
 

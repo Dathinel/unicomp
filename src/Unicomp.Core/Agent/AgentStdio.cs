@@ -105,15 +105,21 @@ public static class AgentStdio
     }
 
     /// <summary>Servidor MCP por líneas: <c>initialize</c>, <c>ping</c>, <c>tools/list</c> y <c>tools/call</c>; una herramienta por orden.</summary>
-    public static async Task RunMcpAsync(AgentDispatcher dispatcher, TextReader input, TextWriter output, string serverVersion)
+    public static Task RunMcpAsync(AgentDispatcher dispatcher, TextReader input, TextWriter output, string serverVersion)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
+        return RunMcpAsync(line => dispatcher.ExecuteAsync(line, "mcp"), input, output, serverVersion);
+    }
+
+    public static async Task RunMcpAsync(Func<string, Task<string>> execute, TextReader input, TextWriter output, string serverVersion)
+    {
+        ArgumentNullException.ThrowIfNull(execute);
         ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(output);
         while (await ReadLineAsync(input).ConfigureAwait(true) is { } line)
         {
             if (string.IsNullOrWhiteSpace(line)) continue;
-            if (await McpAsync(dispatcher, line, serverVersion).ConfigureAwait(true) is { } response)
+            if (await McpAsync(execute, line, serverVersion).ConfigureAwait(true) is { } response)
             {
                 await output.WriteLineAsync(response).ConfigureAwait(true);
                 await output.FlushAsync().ConfigureAwait(true);
@@ -147,9 +153,14 @@ public static class AgentStdio
     }
 
     /// <summary>La respuesta a un mensaje JSON-RPC, o null si era una notificación.</summary>
-    public static async Task<string?> McpAsync(AgentDispatcher dispatcher, string line, string serverVersion)
+    public static Task<string?> McpAsync(AgentDispatcher dispatcher, string line, string serverVersion)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
+        return McpAsync(request => dispatcher.ExecuteAsync(request, "mcp"), line, serverVersion);
+    }
+
+    private static async Task<string?> McpAsync(Func<string, Task<string>> execute, string line, string serverVersion)
+    {
         ArgumentNullException.ThrowIfNull(line);
         JsonDocument document;
         try
@@ -220,7 +231,7 @@ public static class AgentStdio
                     if (spec is null) return RpcError(id, -32602, $"Herramienta desconocida: {name.GetString()}");
                     parameters.TryGetProperty("arguments", out JsonElement arguments);
                     if (arguments.ValueKind is not (JsonValueKind.Object or JsonValueKind.Undefined or JsonValueKind.Null)) return RpcError(id, -32602, "«arguments» debe ser un objeto.");
-                    string response = await dispatcher.ExecuteAsync(CallRequest(spec, arguments), "mcp").ConfigureAwait(true);
+                    string response = await execute(CallRequest(spec, arguments)).ConfigureAwait(true);
                     return Rpc(id, w =>
                     {
                         w.WriteStartObject("result");

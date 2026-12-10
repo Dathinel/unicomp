@@ -1,17 +1,11 @@
-using System.Globalization;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
 using Unicomp.App.Views.Canvas;
 using Unicomp.App.Views.Report;
-using Unicomp.Core.Bom;
 using Unicomp.Core.Editor;
 using Unicomp.App.Services.Capture;
 using Unicomp.Core.Geometry;
-using Unicomp.Core.Nets;
 using Unicomp.Core.Report;
-using Unicomp.Core.Schematic;
-using Unicomp.Core.Serialization;
-using Unicomp.Core.Warnings;
 using Windows.Graphics.Imaging;
 
 namespace Unicomp.App.Shell;
@@ -44,45 +38,8 @@ internal sealed partial class MainWindow
     private async Task OpenReportCoreAsync(EditorSession session, bool word, Unicomp.Core.Progress.IOperationReporter progress)
     {
         string? reportFolder = TeamFolder;
-        progress.Phase("informe.vistas");
-        var views = session.Views;
-        var assembly = views.Assembly;
-        var top = CaptureCamera.Top(session.SceneBoxes(), 1280f / 720);
-        var current = Canvas.Assembly.Camera;
-        var perspective = new OrbitCamera { Target = current.Target, Yaw = current.Yaw, Pitch = current.Pitch, Distance = current.Distance, FieldOfView = current.FieldOfView };
-        const int width = 1280, height = 720;
-        byte[] topPng = await CapturePngAsync(top, width, height);
-        byte[] perspectivePng = await CapturePngAsync(perspective, width, height);
-        progress.Phase("informe.esquema");
-        string schematicSvg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog, "none");
-        byte[]? schematicPng = word ? await CaptureReportSchematicAsync() : null;
-        progress.Phase("informe.tablas");
-        var materialsTable = MaterialsTable(BillOfMaterials.Build(views.Circuit, views.Layout, views.Catalog));
-        var connections = ConnectionTable.ForReport(ConnectionTable.Build(views.Circuit, views.Layout, views.Catalog));
-        var measurements = MeasurementTable.ForReport(assembly.Measurements);
-        progress.Phase("informe.osciloscopio");
-        var scopeCaptures = await ScopeCapturesAsync();
+        var model = await BuildReportModelAsync(session, word, progress);
         progress.Phase("informe.abrir");
-        var model = new ReportModel
-        {
-            Title = views.Circuit.Name,
-            Student = assembly.Student.Length > 0 ? assembly.Student : _settings.Current.StudentName ?? "",
-            Subject = assembly.Subject.Length > 0 ? assembly.Subject : _settings.Current.Subject ?? "",
-            Date = assembly.ReportDate.Length > 0 ? assembly.ReportDate : ReportWriter.DateLabel(DateTime.Now),
-            Notes = assembly.Notes,
-            BoardName = (session.Board.Boards.Count == 1 ? "Protoboard " : "Protoboards ") + string.Join(" + ", session.Board.Boards.Select(b => b.Kind == BreadboardKind.Points400 ? "400" : "830")),
-            TopViewPng = topPng,
-            PerspectivePng = perspectivePng,
-            SchematicSvg = schematicSvg,
-            SchematicPng = schematicPng,
-            Materials = materialsTable,
-            Connections = connections,
-            Measurements = measurements,
-            ScopeCaptures = scopeCaptures,
-            Warnings = session.Warnings.Select(w => WarningTexts.Explain(w) is { } e ? $"{e.Title} — {e.What}" : w.Message).ToList(),
-            Comments = ResolvedComments(),
-            GuideLine = session.Guide is { } guide ? $"{guide.Title}: {session.GuideProgress?.Done.Count(d => d) ?? 0} de {guide.Steps.Count} pasos cumplidos" : null,
-        };
         var view = new ReportView();
         if (reportFolder is { } folder)
             view.AuthorshipLoader = new Views.Report.Logic.AuthorshipLoader(() => Unicomp.Core.Collab.ProjectTeam.Authorship(folder));
@@ -90,6 +47,31 @@ internal sealed partial class MainWindow
         view.SaveRequested += () => UiTask.Run(SaveReportAsync(session, view));
         view.SaveWordRequested += () => UiTask.Run(SaveWordReportAsync(view));
         OpenPage("Informe", view);
+    }
+
+    private async Task<ReportModel> BuildReportModelAsync(EditorSession session, bool word, Unicomp.Core.Progress.IOperationReporter progress)
+    {
+        progress.Phase("informe.vistas");
+        var top = CaptureCamera.Top(session.SceneBoxes(), 1280f / 720);
+        var current = Canvas.Assembly.Camera;
+        var perspective = new OrbitCamera { Target = current.Target, Yaw = current.Yaw, Pitch = current.Pitch, Distance = current.Distance, FieldOfView = current.FieldOfView };
+        const int width = 1280, height = 720;
+        byte[] topPng = await CapturePngAsync(top, width, height);
+        byte[] perspectivePng = await CapturePngAsync(perspective, width, height);
+        progress.Phase("informe.esquema");
+        byte[]? schematicPng = word ? await CaptureReportSchematicAsync() : null;
+        progress.Phase("informe.tablas");
+        var model = ReportModel.From(session);
+        progress.Phase("informe.osciloscopio");
+        var scopeCaptures = await ScopeCapturesAsync();
+        if (model.Student.Length == 0) model.Student = _settings.Current.StudentName ?? "";
+        if (model.Subject.Length == 0) model.Subject = _settings.Current.Subject ?? "";
+        model.TopViewPng = topPng;
+        model.PerspectivePng = perspectivePng;
+        model.SchematicPng = schematicPng;
+        model.ScopeCaptures = scopeCaptures;
+        model.Comments = ResolvedComments();
+        return model;
     }
 
     private async Task<byte[]> CapturePngAsync(OrbitCamera camera, int width, int height)
@@ -133,22 +115,6 @@ internal sealed partial class MainWindow
 
     /// <summary>Las capturas del osciloscopio (D2) desde su lienzo; vacío si no hay traza.</summary>
     private Task<IReadOnlyList<byte[]>> ScopeCapturesAsync() => Bench.ScopeCapturesAsync();
-
-    private static ReportTable MaterialsTable(BomList bom)
-    {
-        var rows = new List<IReadOnlyList<string>>();
-        foreach (var line in bom.Lines)
-        {
-            rows.Add([line.Name, line.Quantity.ToString(CultureInfo.InvariantCulture), line.Value, string.Join(" ", line.References)]);
-        }
-
-        foreach (var wire in bom.Wires)
-        {
-            rows.Add([$"Cable {wire.Color}", wire.Count.ToString(CultureInfo.InvariantCulture), $"{wire.LengthMeters * 100:0.0} cm", ""]);
-        }
-
-        return new ReportTable(["Componente", "Cantidad", "Valor", "Referencias"], rows);
-    }
 
     private async Task SaveWordReportAsync(ReportView view)
     {

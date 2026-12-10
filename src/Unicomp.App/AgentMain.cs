@@ -59,7 +59,7 @@ internal static class AgentMain
     private static string Failure(string code, string message) =>
         $"{{\"v\":1,\"ok\":false,\"error\":{{\"code\":\"{code}\",\"message\":{System.Text.Json.JsonSerializer.Serialize(message, AgentTextContext.Default.String)}}}}}";
 
-    private static async Task<int> RunAsync(string[] args, StreamWriter output)
+    internal static async Task<int> RunAsync(string[] args, StreamWriter output)
     {
         if (Has(args, "--token")) throw new AgentException("bad_args", "El token no va como argumento (se vería en la lista de procesos): usa la variable UNICOMP_AGENTE_TOKEN.");
         var folders = new List<string>();
@@ -73,13 +73,30 @@ internal static class AgentMain
         if (Has(args, "--conectar"))
         {
             // La app abierta ya tiene su sesión, sus carpetas y sus permisos: aquí solo se llevan las peticiones.
-            if (Has(args, "--mcp")) throw new AgentException("bad_args", "--conectar va con --cli.");
+            string name = AgentPipe.NameFor(AppDataPaths.Root);
+            string? token = Environment.GetEnvironmentVariable(AgentPipe.TokenVariable);
+            if (Has(args, "--escenario") && !Has(args, "--mcp"))
+            {
+                string scenario = ValueOf(args, "--escenario") ?? throw new AgentException("bad_args", "Falta la carpeta del escenario.");
+                if (folders.Count != 1) throw new AgentException("bad_args", "El escenario requiere una única --carpeta de salida.");
+                foreach (string ignored in new[] { "--proyecto", "--lote", "--simular", "--confirmar" })
+                    if (Has(args, ignored)) throw new AgentException("bad_args", $"{ignored} no vale con --conectar --escenario.");
+                return await AgentPipe.ConnectScenarioAsync(name, token, scenario, folders[0], output).ConfigureAwait(true);
+            }
             // Lo que aquí no tiene efecto se rechaza: quien pide un ensayo no puede acabar editando de verdad.
             foreach (string ignored in new[] { "--carpeta", "--proyecto", "--escenario" })
             {
                 if (Has(args, ignored)) throw new AgentException("bad_args", $"{ignored} no vale con --conectar: la app abierta usa su montaje y las carpetas de Preferencias.");
             }
 
+            if (Has(args, "--mcp"))
+            {
+                foreach (string ignored in new[] { "--lote", "--simular", "--confirmar", "--args" })
+                    if (Has(args, ignored)) throw new AgentException("bad_args", $"{ignored} no vale con --mcp --conectar: las opciones van en cada herramienta.");
+                using var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+                return await AgentPipe.ConnectMcpAsync(name, token, input, output,
+                    typeof(AgentMain).Assembly.GetName().Version?.ToString(3) ?? "0").ConfigureAwait(true);
+            }
             if (Has(args, "--lote") && (Has(args, "--simular") || Has(args, "--confirmar")))
                 throw new AgentException("bad_args", "Con --conectar --lote, «dryRun» y «confirm» van en cada petición del archivo.");
             using TextReader requests = ValueOf(args, "--lote") switch
@@ -88,7 +105,7 @@ internal static class AgentMain
                 { } file => new StreamReader(file, Encoding.UTF8),
                 null => new StringReader(AgentStdio.Request(AgentStdio.OrderOf(args), ValueOf(args, "--args"), Has(args, "--confirmar"), dryRun: Has(args, "--simular"))),
             };
-            return await AgentPipe.ConnectAsync(AgentPipe.NameFor(AppDataPaths.Root), Environment.GetEnvironmentVariable(AgentPipe.TokenVariable), requests, output).ConfigureAwait(true);
+            return await AgentPipe.ConnectAsync(name, token, requests, output).ConfigureAwait(true);
         }
 
         var options = new AgentHeadlessOptions(folders, Has(args, "--confirmar"), Has(args, "--simular"), ValueOf(args, "--proyecto"));

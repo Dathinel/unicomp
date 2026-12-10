@@ -43,7 +43,7 @@ Unicomp.exe --cli --escenario <carpeta>
 - La app abre una tubería con nombre solo para el usuario actual: `unicomp-agente-<16 hex de SHA-256 de la carpeta de datos>`.
 - El agente no escribe un cliente de tuberías. Usa el mismo exe con `--conectar` y el token en la variable `UNICOMP_AGENTE_TOKEN` (nunca como argumento, que se vería en la lista de procesos):
   - `Unicomp.exe --cli --conectar <orden>` (o `--lote`)
-  - MCP por la puerta (`--mcp --conectar`) no entra en la 1.0: `--mcp` trabaja sin ventana.
+  - `Unicomp.exe --mcp --conectar`: MCP reenvía las herramientas a la sesión abierta con el mismo token y las mismas carpetas; sin puerta devuelve `gate_closed`.
 - Lo que hace el agente se ve en la barra de estado y se deshace con Ctrl+Z.
 
 ## 2. Arquitectura
@@ -127,8 +127,8 @@ Una línea JSON por mensaje, UTF-8, máximo 1 MiB, profundidad 32.
   - Terminal: un pin o un hueco.
   - Posición libre: `[x,y,z]` en metros.
   - Valor: número, o texto con unidad por `UnitValue.TryParse` (`"4k7"`).
-- **Tubería.** La primera línea debe ser `{"token":"…"}`; la puerta responde `{"v":1,"ok":true,"schema":"1.0"}`, o `unauthorized` y cierra. La usa `--conectar`: no hace falta escribir un cliente. Con `--conectar` no valen `--carpeta`, `--proyecto` ni `--escenario` (manda la app abierta), `--simular` viaja como `dryRun` y, con `--lote`, `dryRun` y `confirm` van en cada petición.
-- **Códigos de error.** `bad_request`, `unsupported_version`, `unknown_order`, `bad_args`, `not_found` (`detail.kind`: component, definition, pin, hole, wire, board), `invalid_state`, `internal`, `path_not_allowed` (`detail.reason`: outside, reparse, unc, device, extension, denied), `confirmation_required` (`detail.needs`: confirm o host), `confirmation_denied`, `unauthorized`, `gate_closed` (solo `--cli --conectar`), `busy`, `limit`, `log_failed`, `io_error`, `internal`.
+- **Tubería.** La primera línea debe ser `{"token":"…"}`; la puerta responde `{"v":1,"ok":true,"schema":"1.0"}`, o `unauthorized` y cierra. La usa `--conectar`: no hace falta escribir un cliente. Con `--conectar` no valen `--carpeta` ni `--proyecto` (manda la app abierta), salvo `--cli --conectar --escenario <ruta> --carpeta <salida>`: esa carpeta solo sustituye `{salida}`, sin ampliar los permisos de la app. `--simular` viaja como `dryRun` y, con `--lote`, `dryRun` y `confirm` van en cada petición. En `--mcp --conectar`, ambas opciones van en los argumentos de cada herramienta; se rechazan `--lote`, `--simular`, `--confirmar`, `--args` y `--escenario`.
+- **Códigos de error.** `bad_request`, `unsupported_version`, `unknown_order`, `bad_args`, `not_found` (`detail.kind`: component, definition, pin, hole, wire, board), `invalid_state`, `internal`, `path_not_allowed` (`detail.reason`: outside, reparse, unc, device, extension, denied), `confirmation_required` (`detail.needs`: confirm o host), `confirmation_denied`, `unauthorized`, `gate_closed` (`--cli --conectar` y `--mcp --conectar`), `busy`, `limit`, `log_failed`, `io_error`, `internal`.
 
 Esta tabla se compara por prueba con `AgentOrders`: un id que falte en un lado hace fallar `Probar.bat`.
 
@@ -173,10 +173,11 @@ Columna «Confirma»: **1** pide `confirm:true` en la petición (borrado que se 
 | `export.schematic` | `path?` (.svg) | `SvgWriter.Write` | — | 2 si existe |
 | `export.spice` | `path?` (.cir) | `SpiceExporter.Export` | — | 2 si existe |
 | `export.measurements` | `path?` (.csv) | `MeasurementsCsv.Write` | — | 2 si existe |
+| `export.report` | `path?` (.html) | `ReportModel.From` y `ReportWriter.ToHtml`, como el menú de informe | — | 2 si existe |
 
 Notas de comportamiento:
 
-- `export.report` queda pendiente: el núcleo aún no ofrece `ReportModel.From`; no forma parte de la tabla 1.0 implementada.
+- `export.report` usa los datos, esquema, tablas, avisos y guía del montaje. Por la puerta incorpora las capturas y preferencias del menú; sin ventana omite las capturas 3D y del osciloscopio. En `dryRun` arma el modelo sin capturas y no consulta al anfitrión.
 - Las exportaciones de texto sin `path` devuelven `text` y `sha256` y no tocan disco.
 - `component.set` no acepta `firmware`, `fqbn` ni `signal` en la 1.0.
 - `meter.read` mueve las puntas del multímetro de la sesión. Por la puerta, la persona lo ve.
@@ -188,6 +189,7 @@ Notas de comportamiento:
 - La orden, o el `batch`, corre sobre una copia desechable de la sesión (`AssemblyJson.Read(AssemblyJson.Write(...))`).
 - Devuelve el mismo `result` con `"dryRun":true`.
 - Las órdenes de archivo validan ruta y confirmación sin escribir. Las exportaciones con `path` devuelven `wouldWrite`, `exists` y `bytes`; sin `path`, devuelven `text` y `sha256`.
+- `project.new` valida `board` (no recibe ruta) y devuelve `wouldCreate`, `board` y `wouldDiscardChanges`. `project.open` valida la ruta con `AgentPolicy`, incluidos los enlaces internos de `.unicompdir`, y devuelve `wouldOpen`, `path` y `wouldDiscardChanges`; no comprueba el contenido del archivo. Ninguna abre, crea ni guarda un documento durante el ensayo, ni cambia `OpenedPath`. Descartar cambios sigue pidiendo `confirm`, sin diálogo en `dryRun`.
 - `--simular` aplica lo mismo al proceso entero: una copia para toda la secuencia.
 - La sesión real no cambia de versión ni de historial.
 
@@ -274,19 +276,21 @@ Las cadenas de las peticiones sustituyen `{salida}` por la carpeta autorizada de
 2. **Exe sin ventana (Debug o publicado).** `build\escenarios.ps1 [-Filtro texto] [-Paralelo n=2] [-Exe ruta]`.
    - Por escenario lanza `Unicomp.exe --cli --escenario <carpeta> --carpeta <salida> --salida <salida>\resultado.json` con `Start-Process -WindowStyle Hidden` y lee el código de salida.
    - Lista las diferencias con su ruta JSON.
-   - `-Puerta` y la actualización automática de oros quedan pendientes para fases posteriores; no son opciones del corredor F3.
+   - `-Puerta` ejecuta los mismos pasos contra la app de fondo mediante `--cli --conectar`. La actualización automática de oros sigue pendiente.
 
 **Paralelismo y aislamiento.** Todo cuelga de la raíz del worktree del script:
 
-- `UNICOMP_DATOS=dist\escenarios-datos\<nombre>`.
-- Salida en `dist\escenarios\<nombre>`, que es la única carpeta autorizada.
-- `TEMP` y `TMP` en `dist\escenarios\tmp`.
+- `UNICOMP_DATOS=dist\escenarios\<id>\tmp\<nombre>`.
+- Salida en `dist\escenarios\<id>\<nombre>`, que es la única carpeta autorizada.
+- `TEMP` y `TMP` en `dist\escenarios\<id>\tmp`.
 
 El modo sin ventana no crea tubería, mutex ni puerto. La tubería de la puerta lleva el hash de `UNICOMP_DATOS`, así que no choca entre worktrees ni entre escenarios.
 
 - `-Paralelo` vale 2 por defecto, con `DOTNET_PROCESSOR_COUNT=2` cuando Rodaje trabaja a la vez.
 - El corredor en proceso sigue la regla de no correr dos `dotnet test` a la vez; el que se paraleliza es el del exe.
 - Un worktree sin exe propio usa `-Exe`.
+- Cada corrida conserva sus salidas en `dist\escenarios\<id>\`, sin borrar corridas anteriores. Los datos temporales de cada proceso quedan bajo `tmp\<escenario>` de esa corrida.
+- `build\escenarios.ps1 -Puerta -Paralelo 1` lanza una app por escenario con `--fondo`, `UNICOMP_DATOS` temporal y preferencias que autorizan solo su carpeta de salida. Espera la puerta (hasta 60 s), ejecuta los pasos con `--cli --conectar` y cierra la app por `Local\unicomp-cerrar-<hash>` incluso ante un fallo. Si el cierre no termina en 15 s, mata el proceso y falla. El token solo viaja por el entorno. La app no abre la puerta si corre elevada.
 
 Sin `UNICOMP_DATOS`, cargar la biblioteca toma el cerrojo del instalador y limpia restos en `%LOCALAPPDATA%\Unicomp\complementos` (`LibrarySet.Load`). Por eso los escenarios siempre lo fijan.
 
@@ -297,7 +301,7 @@ Sin `UNICOMP_DATOS`, cargar la biblioteca toma el cerrojo del instalador y limpi
 | `led` | Placa 830, fuente, resistencia y LED; `sim.advance`; `meter.read` de V y A con tolerancia; BOM y SPICE contra oro |
 | `estacion` | Las 28 piezas y 17 redes de `StationCircuit` con `component.add` (con `reference`) y `wire.connect`; redes y avisos iguales a los de la prueba existente |
 | `deshacer` | Lote, `edit.undo` hasta el principio, huella vacía, `edit.redo`, huella previa |
-| `guardar-abrir` | `.unicomp` y `.unicompdir`; misma huella tras cada reapertura; `export.report` queda fuera de la 1.0 |
+| `guardar-abrir` | `.unicomp` y `.unicompdir`; misma huella tras cada reapertura; `export.report` en HTML y ensayo sin escritura |
 | `corto` | Aviso de cortocircuito y `fault` en `sim.advance` |
 | `seguridad` | Ruta fuera de carpeta, sobrescribir sin `confirm`, borrar sin `confirm`, `dryRun`, orden desconocida, versión no soportada |
 
@@ -322,7 +326,7 @@ Reparto: el diseño, la seguridad y la revisión son de Claude. Lo mecánico va 
 - Archivos:
   - `src\Unicomp.Core\Agent\` (`AgentOrders`, `AgentDispatcher`, `AgentPolicy`).
   - `EditorSession.SetProbes`.
-  - `ReportModel.From` y `MaterialsTable` en el núcleo, y `MainWindow.Report.cs` que los usa. Este archivo lo toca `codex/uce3`: se hace después de unir esa rama.
+  - `ReportModel.From` y `BillOfMaterials.ForReport` en el núcleo, compartidos con `MainWindow.Report.cs` y `export.report`.
   - `tests\Unicomp.Core.Tests\Agent\`.
 - Terminado cuando `build\probar.ps1 -Filtro Agent` pasa con:
   - una prueba por orden;
@@ -336,7 +340,7 @@ Reparto: el diseño, la seguridad y la revisión son de Claude. Lo mecánico va 
 
 - Archivos: `AgentStdio.cs`, `AgentMain.cs` completo, `Services\Agent\AgentHeadless.cs`, la prueba que compara tabla y documento.
 - Terminado cuando:
-  - Pasan las pruebas de `RunMcp` sobre `StringReader`: `initialize`, `tools/list` con 35 herramientas, `tools/call` correcto y con error, JSON inválido da -32700, método desconocido da -32601.
+  - Pasan las pruebas de `RunMcp` sobre `StringReader`: `initialize`, `tools/list` con una herramienta por orden, `tools/call` correcto y con error, JSON inválido da -32700, método desconocido da -32601.
   - Con el exe, un guion que manda `initialize`, `tools/list` y `tools/call` recibe solo JSON-RPC válido por stdout (amenaza 15).
   - Una ruta fuera de `--carpeta` da `path_not_allowed`.
   - Cada llamada deja su línea en el registro.
@@ -417,7 +421,7 @@ Dos pasadas de agentes distintos del que escribió el código, cada hallazgo con
 
 - **Primera (36 hallazgos confirmados), arreglada en `eec7bb9` y `1d88f16`.** Lo grave: `edit.undo` deshacía el trabajo de la persona; un `NaN` dejaba el montaje sin poder guardarse; la tubería soltaba el nombre entre clientes; `--cli --conectar <orden>` mandaba «--conectar» como orden; `--simular` se ignoraba con `--conectar`.
 - **Segunda (13 confirmados, 1 refutado), arreglada en `8539a3f`.** Lo grave: el giro que la persona tiene a medias se confirmaba dentro de `edit.undo` y se deshacía como si fuera del agente.
-- **Sin arreglar, con motivo** (`docs\pendientes.md`, puntos 37 y 38): `project.save` con `path` escribe por el Guardar de la ventana, sin temporal ni recomprobación; con el disco lleno una orden ya ejecutada queda sin línea de registro; `dryRun` no ensaya `project.new/open`.
+- **Seguimiento de la revisión:** guardar usa escritura atómica con recomprobación de ruta; las mutaciones registran intención antes de ejecutarse. `project.new/open` describe y valida el ensayo sin sustituir el documento (punto 38).
 - **Probado solo a mano o sin probar:** el segundo usuario de Windows (AG-5 de `pruebas-a-mano.md`); la ventana entre comprobar una ruta y escribirla, que solo se cierra operando por handle.
 
 ## Anexo: comparación de las tres propuestas y supuestos comprobados

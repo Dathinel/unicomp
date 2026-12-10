@@ -36,6 +36,7 @@
     <!-- Disposición de la ventana sin WinUI (patrón de Rodaje.App.Tests con SidePanelLayout). -->
     <Compile Include="..\..\src\Unicomp.App\Shell\SidePanelLayout.cs" Link="Shell\SidePanelLayout.cs" />
     <Compile Include="..\..\src\Unicomp.App\Shell\BenchLayout.cs" Link="Shell\BenchLayout.cs" />
+    <Compile Include="..\..\src\Unicomp.App\AgentMain.cs" Link="AgentMain.cs" />
     <!-- Diálogos reales con un doble mínimo de WinUI: comprueba la exclusión sin abrir ventanas. -->
     <Compile Include="..\..\src\Unicomp.App\Shell\DialogGate.cs" Link="Shell\DialogGate.cs" />
     <Compile Include="..\..\src\Unicomp.App\Shell\ProjectMismatchDialog.cs" Link="Shell\ProjectMismatchDialog.cs" />

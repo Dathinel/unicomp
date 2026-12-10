@@ -43,6 +43,7 @@ internal sealed partial class MainWindow
             Busy = () => DialogGate.IsOpen,
             HasChanges = () => document.HasChanges,
             DocumentPath = () => document.Path,
+            ReportAsync = s => BuildReportModelAsync(s, false, Unicomp.Core.Progress.SilentReporter.Instance),
             MaxAdvanceSeconds = 2,
             NewDocumentAsync = board =>
             {

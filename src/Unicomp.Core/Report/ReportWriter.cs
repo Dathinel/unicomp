@@ -1,4 +1,10 @@
 using System.Text;
+using Unicomp.Core.Bom;
+using Unicomp.Core.Editor;
+using Unicomp.Core.Nets;
+using Unicomp.Core.Schematic;
+using Unicomp.Core.Serialization;
+using Unicomp.Core.Warnings;
 
 namespace Unicomp.Core.Report;
 
@@ -29,6 +35,29 @@ public sealed record ReportTable(IReadOnlyList<string> Header, IReadOnlyList<IRe
 /// <summary>Los datos del informe ya recogidos; la vista los enseña y el escritor los vuelca a HTML.</summary>
 public sealed class ReportModel
 {
+    /// <summary>Datos comunes del menú y de export.report; las capturas y preferencias las aporta la ventana.</summary>
+    public static ReportModel From(EditorSession session)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        var views = session.Views;
+        var assembly = views.Assembly;
+        return new ReportModel
+        {
+            Title = views.Circuit.Name,
+            Student = assembly.Student,
+            Subject = assembly.Subject,
+            Date = assembly.ReportDate.Length > 0 ? assembly.ReportDate : ReportWriter.DateLabel(DateTime.Now),
+            Notes = assembly.Notes,
+            BoardName = (session.Board.Boards.Count == 1 ? "Protoboard " : "Protoboards ") + string.Join(" + ", session.Board.Boards.Select(b => b.Kind == BreadboardKind.Points400 ? "400" : "830")),
+            SchematicSvg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog, "none"),
+            Materials = BillOfMaterials.ForReport(BillOfMaterials.Build(views.Circuit, views.Layout, views.Catalog)),
+            Connections = ConnectionTable.ForReport(ConnectionTable.Build(views.Circuit, views.Layout, views.Catalog)),
+            Measurements = MeasurementTable.ForReport(assembly.Measurements),
+            Warnings = session.Warnings.Select(w => WarningTexts.Explain(w) is { } e ? $"{e.Title} — {e.What}" : w.Message).ToList(),
+            GuideLine = session.Guide is { } guide ? $"{guide.Title}: {session.GuideProgress?.Done.Count(d => d) ?? 0} de {guide.Steps.Count} pasos cumplidos" : null,
+        };
+    }
+
     public string Title { get; set; } = "";
     public string Student { get; set; } = "";
     public string Subject { get; set; } = "";

@@ -2,7 +2,21 @@
 
 public class AgentFilesTests
 {
+    [Fact]
+    public void Report_contains_the_document_data_using_the_menu_writer()
+    {
+        using var f = new AgentFixture();
+        f.Send("project.setInfo", """{"name":"Mi <informe>","student":"Daniel","subject":"Circuitos","notes":"Una & otra","date":"2026-12-10"}""");
+        var result = f.Send("export.report").GetProperty("result");
+        string text = result.GetProperty("text").GetString()!;
+        Assert.Contains("Mi &lt;informe&gt;", text, StringComparison.Ordinal);
+        Assert.Contains("Daniel", text, StringComparison.Ordinal);
+        Assert.Contains("Una &amp; otra", text, StringComparison.Ordinal);
+        Assert.Equal(Unicomp.Core.Report.ReportWriter.ToHtml(Unicomp.Core.Report.ReportModel.From(f.Session)), text);
+    }
+
     [Theory]
+    [InlineData("export.report", "html", "<!DOCTYPE html>")]
     [InlineData("export.schematic", "svg", "<svg")]
     [InlineData("export.spice", "cir", ".end")]
     [InlineData("export.measurements", "csv", ";")]
@@ -45,6 +59,7 @@ public class AgentFilesTests
     }
 
     [Theory]
+    [InlineData("export.report", "html")]
     [InlineData("export.schematic", "svg")]
     [InlineData("export.spice", "cir")]
     [InlineData("export.measurements", "csv")]
@@ -78,6 +93,34 @@ public class AgentFilesTests
         Assert.Empty(f.Saved);
         if (order != "project.new") Assert.Equal("path_not_allowed", AgentFixture.Code(f.Send(order, """{"path":"C:\\fuera.unicomp"}""", ",\"dryRun\":true")));
         else Assert.Equal("bad_args", AgentFixture.Code(f.Send(order, """{"board":"999"}""", ",\"dryRun\":true")));
+    }
+
+    [Theory]
+    [InlineData("project.new")]
+    [InlineData("project.open")]
+    public void Document_dryRun_describes_the_action_and_preserves_document_and_disk(string order)
+    {
+        using var f = new AgentFixture { HasChanges = true };
+        f.DocumentPath = Path.Combine(f.Folder, "actual.unicomp");
+        f.Dispatcher.OpenedPath = f.DocumentPath;
+        string before = f.Fingerprint();
+        long revision = f.Session.Revision;
+        string[] files = Directory.GetFileSystemEntries(f.Folder);
+        string args = order == "project.new" ? "{}" : $$"""{"path":"{{f.PathOf("no-existe/montaje.unicompdir")}}"}""";
+        var response = f.Send(order, args, ",\"dryRun\":true,\"confirm\":true");
+        Assert.Equal("ok", AgentFixture.Code(response));
+        var result = response.GetProperty("result");
+        Assert.True(result.GetProperty(order == "project.new" ? "wouldCreate" : "wouldOpen").GetBoolean());
+        Assert.True(result.GetProperty("wouldDiscardChanges").GetBoolean());
+        if (order == "project.new") Assert.Equal("830", result.GetProperty("board").GetString());
+        else Assert.Equal(Path.Combine(f.Folder, "no-existe", "montaje.unicompdir"), result.GetProperty("path").GetString());
+        Assert.Equal(before, f.Fingerprint());
+        Assert.Equal(revision, f.Session.Revision);
+        Assert.Equal(files, Directory.GetFileSystemEntries(f.Folder));
+        Assert.Equal(f.DocumentPath, f.Dispatcher.OpenedPath);
+        Assert.Empty(f.Created);
+        Assert.Empty(f.Opened);
+        Assert.Empty(f.Asked);
     }
 
     [Fact]

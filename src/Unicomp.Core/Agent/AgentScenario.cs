@@ -30,9 +30,15 @@ public sealed record ScenarioResult(string Scenario, int Steps, IReadOnlyList<st
 /// <summary>Ejecuta peticiones y compara sus resultados sin alterar el contrato del despachador.</summary>
 public static class AgentScenario
 {
-    public static async Task<ScenarioResult> RunAsync(AgentDispatcher dispatcher, string scenarioDirectory, string outputDirectory)
+    public static Task<ScenarioResult> RunAsync(AgentDispatcher dispatcher, string scenarioDirectory, string outputDirectory)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
+        return RunAsync(line => dispatcher.ExecuteAsync(line, "scenario"), scenarioDirectory, outputDirectory);
+    }
+
+    public static async Task<ScenarioResult> RunAsync(Func<string, Task<string>> execute, string scenarioDirectory, string outputDirectory)
+    {
+        ArgumentNullException.ThrowIfNull(execute);
         string folder = Path.GetFullPath(scenarioDirectory);
         string output = Path.GetFullPath(outputDirectory);
         var saved = new Dictionary<string, JsonElement>(StringComparer.Ordinal);
@@ -59,7 +65,7 @@ public static class AgentScenario
                     }
                     writer.WriteEndObject();
                 }
-                using var response = JsonDocument.Parse(await dispatcher.ExecuteAsync(Encoding.UTF8.GetString(buffer.WrittenSpan), "scenario").ConfigureAwait(true));
+                using var response = JsonDocument.Parse(await execute(Encoding.UTF8.GetString(buffer.WrittenSpan)).ConfigureAwait(true));
                 JsonElement reply = response.RootElement;
                 bool ok = reply.GetProperty("ok").GetBoolean();
                 if (root.TryGetProperty("expectError", out JsonElement error))

@@ -1,17 +1,44 @@
 ﻿param(
     [string]$Filtro = '',
     [ValidateRange(1, 32)][int]$Paralelo = 2,
-    [string]$Exe
+    [string]$Exe,
+    [switch]$Puerta
 )
 
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
-$outputRoot = Join-Path $root 'dist\escenarios'
+$outputRoot = Join-Path (Join-Path $root 'dist\escenarios') ([Guid]::NewGuid().ToString('N'))
 $running = New-Object System.Collections.ArrayList
+$gates = New-Object System.Collections.ArrayList
 $failed = $false
 $previous = @{}
-foreach ($name in @('UNICOMP_DATOS', 'TEMP', 'TMP', 'DOTNET_PROCESSOR_COUNT')) {
+foreach ($name in @('UNICOMP_DATOS', 'UNICOMP_AGENTE_TOKEN', 'TEMP', 'TMP', 'DOTNET_PROCESSOR_COUNT')) {
     $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
+}
+
+function Hash([string]$Text) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text)))).Replace('-', '').ToLowerInvariant() }
+    finally { $sha.Dispose() }
+}
+
+function Close-Gate($Gate) {
+    try {
+        if (-not $Gate.Process.HasExited) {
+            [void]$Gate.Event.Set()
+            if (-not $Gate.Process.WaitForExit(15000)) {
+                $Gate.Process.Kill()
+                $Gate.Process.WaitForExit()
+                throw 'La app no respondió al evento de cierre en 15 s.'
+            }
+        }
+        if ($Gate.Process.ExitCode -ne 0) { throw "La app terminó con salida $($Gate.Process.ExitCode)." }
+    }
+    finally {
+        $Gate.Event.Dispose()
+        $Gate.Process.Dispose()
+        [void]$gates.Remove($Gate)
+    }
 }
 
 try {
@@ -45,15 +72,40 @@ try {
                     throw "La salida atraviesa un enlace: $current"
                 }
             }
-            if (Test-Path -LiteralPath $output) { Remove-Item -LiteralPath $output -Recurse -Force }
+            if (Test-Path -LiteralPath $output) { throw "La salida ya existe: $output. Usa una carpeta de salida nueva." }
             New-Item -ItemType Directory -Path $output | Out-Null
-            $data = Join-Path $root ('dist\escenarios-datos\' + $scenario.Name)
-            New-Item -ItemType Directory -Force -Path $data | Out-Null
+            $data = Join-Path $temporary $scenario.Name
+            New-Item -ItemType Directory -Path $data | Out-Null
             $env:UNICOMP_DATOS = $data
+            $gate = $null
+            if ($Puerta) {
+                # Datos efímeros por app: no se leen las preferencias de la persona.
+                $env:UNICOMP_AGENTE_TOKEN = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
+                @{
+                    AgentGate = $true
+                    AgentTokenHash = Hash $env:UNICOMP_AGENTE_TOKEN
+                    AgentFolders = @($output)
+                } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $data 'ajustes.json') -Encoding UTF8
+                $hash = (Hash ([IO.Path]::GetFullPath($data).ToUpperInvariant())).Substring(0, 16)
+                $close = New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::AutoReset, "Local\unicomp-cerrar-$hash")
+                try {
+                    $app = Start-Process -FilePath $Exe -ArgumentList '--fondo' -WorkingDirectory $root -WindowStyle Hidden -PassThru
+                }
+                catch { $close.Dispose(); throw }
+                $gate = [pscustomobject]@{ Process = $app; Event = $close }
+                [void]$gates.Add($gate)
+                $ready = [DateTime]::UtcNow.AddSeconds(60)
+                while ([IO.Directory]::GetFiles('\\.\pipe\') -notcontains "\\.\pipe\unicomp-agente-$hash") {
+                    if ($app.HasExited) { throw "La app de $($scenario.Name) terminó antes de abrir la puerta." }
+                    if ([DateTime]::UtcNow -gt $ready) { throw "La puerta de $($scenario.Name) no abrió en 60 s." }
+                    Start-Sleep -Milliseconds 100
+                }
+            }
             $result = Join-Path $output 'resultado.json'
             $arguments = '--cli --escenario "{0}" --carpeta "{1}" --salida "{2}"' -f $scenario.FullName, $output, $result
+            if ($Puerta) { $arguments += ' --conectar' }
             $process = Start-Process -FilePath $Exe -ArgumentList $arguments -WorkingDirectory $root -WindowStyle Hidden -PassThru
-            [void]$running.Add([pscustomobject]@{ Name = $scenario.Name; Process = $process; Result = $result; Started = [DateTime]::UtcNow })
+            [void]$running.Add([pscustomobject]@{ Name = $scenario.Name; Process = $process; Result = $result; Started = [DateTime]::UtcNow; Gate = $gate })
         }
         foreach ($job in @($running.ToArray())) {
             $process = $job.Process
@@ -80,6 +132,7 @@ try {
             }
             $process.Dispose()
             [void]$running.Remove($job)
+            if ($job.Gate) { Close-Gate $job.Gate }
         }
         if ($running.Count -gt 0) { Start-Sleep -Milliseconds 100 }
     }
@@ -92,6 +145,10 @@ finally {
     foreach ($job in $running) {
         if (-not $job.Process.HasExited) { $job.Process.Kill(); $job.Process.WaitForExit() }
         $job.Process.Dispose()
+    }
+    foreach ($gate in @($gates.ToArray())) {
+        try { Close-Gate $gate }
+        catch { $failed = $true; Write-Error -Message $_.Exception.Message -ErrorAction Continue }
     }
     foreach ($name in $previous.Keys) { [Environment]::SetEnvironmentVariable($name, $previous[$name], 'Process') }
 }

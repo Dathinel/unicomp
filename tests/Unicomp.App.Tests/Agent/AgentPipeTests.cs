@@ -49,6 +49,35 @@ public sealed class AgentPipeTests
     }
 
     [Fact]
+    public async Task Mcp_connect_with_a_closed_gate_reports_gate_closed()
+    {
+        using var output = new StringWriter();
+        var failure = await Assert.ThrowsAsync<AgentException>(() => AgentPipe.ConnectMcpAsync(
+            _name, _token, new StringReader(""), output, "1.0", 50));
+        Assert.Equal("gate_closed", failure.Code);
+        Assert.Empty(_executed);
+    }
+
+    [Fact]
+    public async Task Mcp_tools_are_forwarded_to_the_open_app()
+    {
+        using var gate = Start();
+        using var output = new StringWriter();
+        const string input = """
+            {"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
+            {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"unicomp_project_new","arguments":{"board":"400","dryRun":true,"confirm":true}}}
+            """;
+        Assert.Equal(0, await AgentPipe.ConnectMcpAsync(_name, _token, new StringReader(input), output, "1.0"));
+        var request = JsonDocument.Parse(Assert.Single(_executed)).RootElement;
+        Assert.Equal("project.new", request.GetProperty("op").GetString());
+        Assert.True(request.GetProperty("dryRun").GetBoolean());
+        Assert.True(request.GetProperty("confirm").GetBoolean());
+        var replies = output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal(2, replies.Length);
+        Assert.False(JsonDocument.Parse(replies[1]).RootElement.GetProperty("result").GetProperty("isError").GetBoolean());
+    }
+
+    [Fact]
     public async Task The_pipe_owner_and_every_access_rule_are_only_the_current_user()
     {
         Assert.True(OperatingSystem.IsWindows());

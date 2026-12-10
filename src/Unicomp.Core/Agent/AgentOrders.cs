@@ -95,6 +95,7 @@ public static partial class AgentOrders
         new("batch", "Varias órdenes de edición como un solo paso de deshacer; si una falla, no queda ninguna.", OrderTraits.Edits,
             [new("label", ArgKind.Text, true), new("orders", ArgKind.Array, true)], Batch),
         new("bom.get", "Lista de materiales.", OrderTraits.None, [], BomGet),
+        new("export.report", "Informe HTML autocontenido.", OrderTraits.WritesFile, [Path], RunAsync: ExportReport),
         new("export.bom", "Lista de materiales en CSV.", OrderTraits.WritesFile, [Path], RunAsync: (c, _) => c.WriteFileAsync(BillOfMaterials.Csv(Bom(c)), ".csv")),
         new("export.schematic", "Esquema en SVG.", OrderTraits.WritesFile, [Path], RunAsync: ExportSchematic),
         new("export.spice", "Circuito en SPICE.", OrderTraits.WritesFile, [Path], RunAsync: ExportSpice),

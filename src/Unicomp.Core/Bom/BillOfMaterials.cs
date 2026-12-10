@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using Unicomp.Core.Report;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Layout3D;
 using Unicomp.Core.Schematic;
@@ -45,6 +46,23 @@ public static class BillOfMaterials
             .Select(g => new BomLine(catalog.Find(g.Key == Nets.BreadboardKind.Points830 ? "Protoboard_830" : "Protoboard_400")?.Name ?? (g.Key == Nets.BreadboardKind.Points830 ? "Protoboard 830" : "Protoboard 400"), g.Count(), "", []))
             .ToList();
         return new BomList(components, wires) { Boards = boards };
+    }
+
+    public static ReportTable ForReport(BomList bom)
+    {
+        ArgumentNullException.ThrowIfNull(bom);
+        var rows = new List<IReadOnlyList<string>>();
+        foreach (var line in bom.Lines)
+        {
+            rows.Add([line.Name, line.Quantity.ToString(CultureInfo.InvariantCulture), line.Value, string.Join(" ", line.References)]);
+        }
+
+        foreach (var wire in bom.Wires)
+        {
+            rows.Add([$"Cable {wire.Color}", wire.Count.ToString(CultureInfo.InvariantCulture), $"{wire.LengthMeters * 100:0.0} cm", ""]);
+        }
+
+        return new ReportTable(["Componente", "Cantidad", "Valor", "Referencias"], rows);
     }
 
     /// <summary>CSV con punto y coma (lo abre Excel en español sin preguntar); largos en cm.</summary>
