@@ -39,7 +39,7 @@ public sealed class EnclosureIntegrationTests
     {
         var definition = new ComponentDefinition("placa", "Placa", "micros", "U", [], new(ElectricalModel.None), new(SymbolKind.Module))
         {
-            Ports = [new("usb", "usb-micro", "rect", 8, 4, 0, new(.01f, .01f, 0), new(1, 0, 0))],
+            Ports = [new("usb", "jack", "rect", 8, 4, 0, new(.01f, .01f, 0), new(1, 0, 0))],
         };
         var catalog = new ComponentCatalog(3, [definition]);
         var assembly = new Assembly();
@@ -79,7 +79,7 @@ public sealed class EnclosureIntegrationTests
     {
         var definition = new ComponentDefinition("placa", "Placa", "micros", "U", [], new(ElectricalModel.None), new(SymbolKind.Module))
         {
-            Ports = [new("usb", "usb-micro", "rect", 8, 4, 0, new(.01f, .01f, 0), new(1, 0, 0))],
+            Ports = [new("usb", "jack", "rect", 8, 4, 0, new(.01f, .01f, 0), new(1, 0, 0))],
         };
         var assembly = new Assembly();
         assembly.Circuit.Components.Add(new("U1", "placa"));

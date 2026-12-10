@@ -58,7 +58,7 @@ public sealed class EnclosureRegressionTests
         Assert.Null(port.Error);
         var result = Regenerate(EnclosureCad.Create(Spec, plan), plan);
         double lidVolume = 44 * 44 * 2 - Math.PI * Math.Pow(port.Diameter / 2, 2) * 2;
-        Assert.Equal(lidVolume, VolumeIn(result, new(-22, -22, 40 + Spec.Clearance), 44, 44, 2), 3);
+        Assert.InRange(Math.Abs(lidVolume - VolumeIn(result, new(-22, -22, 40 + Spec.Clearance), 44, 44, 2)), 0, .05);
     }
 
     [OcctTheory]

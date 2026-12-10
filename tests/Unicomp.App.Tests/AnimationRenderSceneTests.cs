@@ -46,7 +46,7 @@ public class AnimationRenderSceneTests
         Assert.NotEmpty(references);
         var instance = session.Instances().First(i => references.Contains(i.Reference));
         var glb = Core.Geometry.GlbReader.Read(Path.Combine(library, session.Views.Catalog.Get(instance.DefinitionId).File!));
-        string? ledNode = App.Views.Canvas.Logic.DeviceScene.BoardLedNode(glb);
+        string? ledNode = global::Unicomp.App.Views.Canvas.Logic.DeviceScene.BoardLedNode(glb);
         Assert.NotNull(ledNode);
         var ledMesh = Core.Geometry.TriangleMesh.FromGlb(glb, n => n == ledNode);
         Assert.NotEmpty(ledMesh.Positions);

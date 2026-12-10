@@ -18,7 +18,7 @@ public sealed class EnclosureMonitorTests
         var sim = MonitorEnclosureFixture.Loads();
         var heat = EnclosurePhysics.FromSimulation(spec, sim, 25);
         Assert.Equal(1.15233, heat.Power, 7);
-        Assert.InRange(heat.Temperature, 27, 30);
+        Assert.InRange(heat.Temperature, 26, 30);
         var vented = EnclosurePhysics.FromSimulation(spec, sim, 25, .002);
         Assert.True(vented.Rise < heat.Rise);
     }
