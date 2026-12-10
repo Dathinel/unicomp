@@ -23,12 +23,12 @@ internal sealed unsafe partial class GpuDevice : IDisposable
 
     public string AdapterName { get; }
 
-    public static GpuDevice Create()
+    public static GpuDevice Create(bool debug = false)
     {
-        HRESULT hr = CreateDevice(D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_HARDWARE, out ID3D11Device* device, out ID3D11DeviceContext* context);
+        HRESULT hr = CreateDevice(D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_HARDWARE, debug, out ID3D11Device* device, out ID3D11DeviceContext* context);
         if (hr.FAILED)
         {
-            Check(CreateDevice(D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP, out device, out context), "D3D11CreateDevice");
+            Check(CreateDevice(D3D_DRIVER_TYPE.D3D_DRIVER_TYPE_WARP, debug, out device, out context), "D3D11CreateDevice");
         }
 
         return new GpuDevice(device, context);
@@ -127,13 +127,15 @@ internal sealed unsafe partial class GpuDevice : IDisposable
         Device = null;
     }
 
-    private static HRESULT CreateDevice(D3D_DRIVER_TYPE type, out ID3D11Device* device, out ID3D11DeviceContext* context)
+    private static HRESULT CreateDevice(D3D_DRIVER_TYPE type, bool debug, out ID3D11Device* device, out ID3D11DeviceContext* context)
     {
         D3D_FEATURE_LEVEL* levels = stackalloc D3D_FEATURE_LEVEL[] { D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL.D3D_FEATURE_LEVEL_11_0 };
         ID3D11Device* d = null;
         ID3D11DeviceContext* c = null;
         D3D_FEATURE_LEVEL level;
-        HRESULT hr = D3D11CreateDevice(null, type, HMODULE.NULL, (uint)D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+        uint flags = (uint)D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_BGRA_SUPPORT;
+        if (debug) flags |= (uint)D3D11_CREATE_DEVICE_FLAG.D3D11_CREATE_DEVICE_DEBUG;
+        HRESULT hr = D3D11CreateDevice(null, type, HMODULE.NULL, flags,
             levels, 2, D3D11_SDK_VERSION, &d, &level, &c);
         device = d;
         context = c;

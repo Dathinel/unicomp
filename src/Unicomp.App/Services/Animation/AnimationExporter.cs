@@ -35,6 +35,9 @@ internal sealed record AnimationExportProgress(long Frames, long Total, double F
 
 internal static class AnimationExporter
 {
+    internal static FinalRenderSettings FinalOptions(AnimationExportRequest request) =>
+        (request.FinalRender ?? new()) with { Transparent = request.Format == AnimationExportFormat.Png && request.Transparent };
+
     public static void Preview(Action<Stream> snapshot, AnimationExportRequest request, long ticks,
         Action<int, int, byte[]> progress, CancellationToken cancellationToken)
     {
@@ -42,7 +45,7 @@ internal static class AnimationExporter
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(progress);
         cancellationToken.ThrowIfCancellationRequested();
-        var settings = (request.FinalRender ?? new()) with { Transparent = request.Transparent };
+        var settings = FinalOptions(request);
         settings.Validate();
         var library = LibrarySet.Load(AppDataPaths.LibraryLocations(request.Library));
         var session = new EditorSession(library.Catalog);
@@ -161,7 +164,7 @@ internal static class AnimationExporter
                 if (request.Format != AnimationExportFormat.ProRes && (request.Format != AnimationExportFormat.Png || !request.Transparent)) Composite(pixels);
                 write(n, pixels);
                 Report(pixels);
-            }, cancellationToken, request.FinalRender is { } final ? final with { Transparent = request.Transparent } : null,
+            }, cancellationToken, request.FinalRender is not null ? FinalOptions(request) : null,
             (_, samples, pixels) =>
             {
                 if (progress is null || clock.ElapsedMilliseconds - lastReport < 100) return;

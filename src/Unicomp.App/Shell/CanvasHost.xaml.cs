@@ -158,7 +158,7 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
     public bool PartOpen { get; private set; }
 
     // La malla del visor de cada malla del kernel: se convierte una vez (y el 3D sube a la GPU una vez cada una).
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Core.Cad.Kernel.SolidMesh, Core.Geometry.TriangleMesh> _modeledMeshes = new();
+    private readonly Views.Mechanics.Logic.ModeledMeshCache _modeledMeshes = new();
 
     /// <summary>
     /// Las piezas modeladas para la escena de Mecánica, cada instancia con su resultado (su T y su variante): la malla al día o
@@ -175,9 +175,8 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
                 var (mesh, fresh, result) = part.Shown(def, p);
                 if (mesh is null) continue;
                 // Con su color (Appearance) y los colores de cara que trajo un STEP; la malla guardada del archivo, sin resultado, va con el de la pieza.
-                var tri = _modeledMeshes.GetValue(mesh, m => Views.Mechanics.Logic.PartPanel.ToMesh(m, Views.Mechanics.Logic.PartPanel.Appearance(def),
+                var tri = _modeledMeshes.Get(mesh, def.Surface, m => Views.Mechanics.Logic.PartPanel.ToMesh(m, Views.Mechanics.Logic.PartPanel.Appearance(def),
                     result?.Body is { } body ? Core.Cad.PartRegenerator.FaceColors(def, body) : null));
-                tri.Surface = def.Surface;
                 var status = result?.Features.Any(f => f.Status is Core.Cad.FeatureStatus.Error or Core.Cad.FeatureStatus.Blocked) == true ? Core.Mechanics.CheckStatus.Fail
                     : result?.Blocks == true ? Core.Mechanics.CheckStatus.Warning : Core.Mechanics.CheckStatus.Pass;
                 foreach (var pose in (p.Copies ?? []).Prepend(p.Pose))

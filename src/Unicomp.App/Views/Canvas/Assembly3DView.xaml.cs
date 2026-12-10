@@ -227,6 +227,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             _gpu = StartupWarmup.TakeDevice() ?? GpuDevice.Create();
             _swapChain = new CompositionSwapChain(_gpu, PixelWidth(), PixelHeight(), Viewport.CompositionScaleX, Viewport.CompositionScaleY);
             _renderer = new SceneRenderer(_gpu) { Background = ThemeResources.Vector("CanvasColor") };
+            _renderer.TextureWarning += warning => _services?.Shell.Notify(NotificationSeverity.Warning, "Textura omitida", warning);
             SwapChainPanelNative.SetSwapChain(Viewport, _swapChain.NativeSwapChain);
             Hook(Active);
             _services?.Shell.Hint($"GPU: {_gpu.AdapterName}. Clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.");

@@ -114,30 +114,31 @@ internal sealed partial class MainWindow
                 previewStatus.Text = "Preparando la vista previa…";
                 try
                 {
-                    var saved = UnicompFile.Prepare(session.Views.Assembly, null);
-                    var point = ViewPoint.From(Canvas.Assembly.Camera);
-                    long ticks = session.Animation.Transport.FrameStartTicks;
-                    var options = new AnimationExportRequest { Library = EditorServices.LibraryDirectory, Width = 640, Height = 360,
-                        Mechanics = Canvas.View == CanvasView.Mechanics, Transparent = transparent.IsChecked == true,
-                        FinalRender = FinalOptions(), Trails = trails.IsChecked == true,
-                        Camera = [point.Eye.X, point.Eye.Y, point.Eye.Z, point.Target.X, point.Target.Y, point.Target.Z, point.Fov] };
-                    await Task.Run(() => AnimationExporter.Preview(saved, options, ticks, (done, total, png) => DispatcherQueue.TryEnqueue(() =>
+                    await AnimationPreview.RunAsync(async () =>
                     {
-                        if (!previewVisible) return;
-                        previewStatus.Text = string.Create(CultureInfo.CurrentCulture, $"Render final: {done}/{total} muestras");
-                        UiTask.Run(async () =>
+                        var saved = UnicompFile.Prepare(session.Views.Assembly, null);
+                        var point = ViewPoint.From(Canvas.Assembly.Camera);
+                        long ticks = session.Animation.Transport.FrameStartTicks;
+                        var options = new AnimationExportRequest { Library = EditorServices.LibraryDirectory, Width = 640, Height = 360,
+                            Mechanics = Canvas.View == CanvasView.Mechanics, Transparent = transparent.IsChecked == true,
+                            Format = (AnimationExportFormat)((ComboBoxItem)formats.SelectedItem).Tag,
+                            FinalRender = FinalOptions(), Trails = trails.IsChecked == true,
+                            Camera = [point.Eye.X, point.Eye.Y, point.Eye.Z, point.Target.X, point.Target.Y, point.Target.Z, point.Fov] };
+                        await Task.Run(() => AnimationExporter.Preview(saved, options, ticks, (done, total, png) => DispatcherQueue.TryEnqueue(() =>
                         {
-                            var bitmap = new BitmapImage();
-                            using var stream = new InMemoryRandomAccessStream();
-                            await stream.WriteAsync(png.AsBuffer()); stream.Seek(0);
-                            await bitmap.SetSourceAsync(stream);
-                            if (previewVisible) previewImage.Source = bitmap;
-                        });
-                    }), previewStop.Token));
+                            if (!previewVisible) return;
+                            previewStatus.Text = string.Create(CultureInfo.CurrentCulture, $"Render final: {done}/{total} muestras");
+                            UiTask.Run(async () =>
+                            {
+                                var bitmap = new BitmapImage();
+                                using var stream = new InMemoryRandomAccessStream();
+                                await stream.WriteAsync(png.AsBuffer()); stream.Seek(0);
+                                await bitmap.SetSourceAsync(stream);
+                                if (previewVisible) previewImage.Source = bitmap;
+                            });
+                        }), previewStop.Token));
+                    }, message => { if (previewVisible) previewStatus.Text = message; }, previewStop.Token);
                 }
-                catch (OperationCanceledException) when (previewStop.IsCancellationRequested) { }
-                catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException)
-                { if (previewVisible) previewStatus.Text = "No se pudo preparar la vista previa: " + ex.Message; }
                 finally { if (previewVisible) previewButton.IsEnabled = true; }
             }
             previewButton.Click += (_, _) => { previewTask = PreviewAsync(); UiTask.Run(previewTask); };
@@ -156,7 +157,7 @@ internal sealed partial class MainWindow
             {
                 previewVisible = false;
                 await previewStop.CancelAsync();
-                if (previewTask is not null) await previewTask;
+                await AnimationPreview.FinishAsync(previewTask);
             }
             if (result is null or ContentDialogResult.None || !ReferenceEquals(Session, session)) return;
             var formatChosen = (AnimationExportFormat)((ComboBoxItem)formats.SelectedItem).Tag;

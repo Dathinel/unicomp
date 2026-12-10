@@ -5,7 +5,7 @@ using Unicomp.Core.Agent;
 namespace Unicomp.App.Tests.Agent;
 
 [CollectionDefinition("Agent environment", DisableParallelization = true)]
-public sealed class AgentEnvironmentCollection;
+public sealed class AgentEnvironment;
 
 [Collection("Agent environment")]
 public sealed class AgentMainTests

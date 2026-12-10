@@ -8,6 +8,8 @@ internal static class MaterialTexture
 {
     public static async Task<(byte[] Pixels, int Width, int Height)> DecodeAsync(byte[] png)
     {
+        if (png.Length > 8 << 20 || png.Length < 8 || !png.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
+            throw new InvalidDataException("Las texturas deben ser PNG de hasta 8 MB.");
         using var stream = new InMemoryRandomAccessStream();
         await stream.WriteAsync(png.AsBuffer()).AsTask().ConfigureAwait(false);
         stream.Seek(0);

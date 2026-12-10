@@ -122,6 +122,10 @@ Al cerrar Unicomp la cola se pausa y conserva las copias. Al abrirlo, entra en l
 
 ## Render final (A4)
 
+Render final conserva su estudio HDRI propio: no ejecuta sombras ni enlaza luces o materiales PBR de F12; usa el color de vértice y vuelve a enlazar sus recursos t1–t3 y s0/s1 después de F12 (integrar sus materiales, hallazgo 9, queda pendiente de decisión).
+
+El fondo transparente de Render final solo se aplica a PNG; los demás formatos incluyen el fondo del estudio HDRI.
+
 Activa **Render final (sombras, oclusión, HDRI y AgX)** en Exportar. Elige 16, 32 o 64 muestras: más muestras suavizan bordes y sombras. Las muestras se promedian antes de aplicar el tono; el resultado es repetible y no depende de la velocidad de reproducción.
 
 La iluminación combina una luz de estudio con sombras suaves, oclusión de contactos y un HDRI de estudio generado por Unicomp, sin descargar contenido. **Intensidad del HDRI** cambia su contribución y **Rotación del HDRI** mueve sus reflejos. **Exposición** se expresa en pasos: +1 duplica la luz antes de AgX. El tono reduce la saturación de las luces intensas.

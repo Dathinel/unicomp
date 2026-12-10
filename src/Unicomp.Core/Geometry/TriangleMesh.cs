@@ -35,7 +35,7 @@ public sealed class TriangleMesh
         var b = new Builder(model, includeNode);
         foreach (int root in model.RootNodes) b.AddNode(root, Matrix4x4.Identity);
         return new TriangleMesh(b.Positions, b.Normals, b.Colors, b.Indices)
-        { Surface = model.Materials.Count == 1 ? model.Materials[0].Surface : null, TextureCoordinates = b.Uvs };
+        { TextureCoordinates = b.Uvs };
     }
 
     /// <summary>Una sola malla con todas las piezas, cada una desplazada por su <c>Offset</c> (en metros).</summary>

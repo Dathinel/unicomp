@@ -24,7 +24,7 @@ internal sealed unsafe partial class SceneRenderer
 
     private void BindLighting()
     {
-        if (_drawingIds || _shadowPass) return;
+        if (_final is not null || _drawingIds || _shadowPass) return;
         ID3D11ShaderResourceView** views = stackalloc ID3D11ShaderResourceView*[2] { _shadowMap, _environment };
         _gpu.Context->PSSetShaderResources(4, 2, views);
         ID3D11SamplerState* sampler = _shadowSampler;
@@ -49,6 +49,7 @@ internal sealed unsafe partial class SceneRenderer
     /// <summary>Mapa de sombra de la luz principal. Las otras luces aportan relleno.</summary>
     public void PrepareShadows(OrbitCamera camera, Action draw)
     {
+        if (_final is not null) return;
         _shadowReady = false;
         UpdateEnvironment();
         if (Lighting is not { Shadows: true, Lights.Count: > 0 } lighting) return;

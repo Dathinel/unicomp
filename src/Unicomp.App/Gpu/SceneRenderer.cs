@@ -20,6 +20,7 @@ internal sealed unsafe partial class GpuMesh : IDisposable
     public ID3D11ShaderResourceView* NormalTexture;
     public ID3D11ShaderResourceView* MetallicRoughnessTexture;
     public ID3D11ShaderResourceView* EmissionTexture;
+    public List<string> TextureWarnings { get; } = [];
 
     public void Dispose()
     {
@@ -112,6 +113,8 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     // Captura de la pasada para contrastar el mismo montaje con un renderizador externo, sin leer búferes GPU.
     internal Action<GpuMesh, Matrix4x4, Vector4>? ObserveDraw { get; set; }
 
+    public event Action<string>? TextureWarning;
+
     public SceneRenderer(GpuDevice gpu)
     {
         _gpu = gpu;
@@ -148,11 +151,11 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         {
             if (mesh.Surface is { } surface)
             {
-                surface.Validate();
-                result.ColorTexture = UploadTexture(surface.ColorTexture);
-                result.NormalTexture = UploadTexture(surface.NormalTexture);
-                result.MetallicRoughnessTexture = UploadTexture(surface.MetallicRoughnessTexture);
-                result.EmissionTexture = UploadTexture(surface.EmissionTexture);
+                (surface with { ColorTexture = null, NormalTexture = null, MetallicRoughnessTexture = null, EmissionTexture = null }).Validate();
+                result.ColorTexture = UploadTexture(surface.ColorTexture, result);
+                result.NormalTexture = UploadTexture(surface.NormalTexture, result);
+                result.MetallicRoughnessTexture = UploadTexture(surface.MetallicRoughnessTexture, result);
+                result.EmissionTexture = UploadTexture(surface.EmissionTexture, result);
             }
             fixed (Vertex* v = vertices)
             fixed (uint* i = indices)
@@ -310,7 +313,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     {
         ID3D11DeviceContext* context = _gpu.Context;
         context->OMSetRenderTargets(1, &target, depth);
-        context->ClearRenderTargetView(target, (float*)&background);
+        if (target != null) context->ClearRenderTargetView(target, (float*)&background);
         context->ClearDepthStencilView(depth, (uint)D3D11_CLEAR_FLAG.D3D11_CLEAR_DEPTH, 1f, 0);
         var viewport = new D3D11_VIEWPORT { Width = width, Height = height, MaxDepth = 1f };
         context->RSSetViewports(1, &viewport);
@@ -340,11 +343,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         }
 
         ID3D11DeviceContext* context = _gpu.Context;
-        if (_final is not null)
-        {
-            if (!_finalShadowPass) ObserveDraw?.Invoke(mesh, world, tint);
-            BindFinalMesh();
-        }
+        if (_final is not null && !_finalShadowPass) ObserveDraw?.Invoke(mesh, world, tint);
         var frame = new Frame
         {
             World = world,
@@ -357,15 +356,19 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             Eye = new(_eye, 0),
             TextureFlags = new(mesh.ColorTexture != null ? 1 : 0, mesh.NormalTexture != null ? 1 : 0, mesh.MetallicRoughnessTexture != null ? 1 : 0, mesh.EmissionTexture != null ? 1 : 0),
         };
-        if (!_drawingIds)
+        if (_final is null && !_drawingIds)
         {
             context->OMSetBlendState(mesh.Surface is not null ? _blend : null, null, 0xFFFFFFFF);
             ID3D11ShaderResourceView** textures = stackalloc ID3D11ShaderResourceView*[4] { mesh.ColorTexture, mesh.NormalTexture, mesh.MetallicRoughnessTexture, mesh.EmissionTexture };
             context->PSSetShaderResources(0, 4, textures);
             ID3D11SamplerState* sampler = _sampler; context->PSSetSamplers(0, 1, &sampler);
         }
-        FillLighting(ref frame);
-        BindLighting();
+        if (_final is null)
+        {
+            FillLighting(ref frame);
+            BindLighting();
+        }
+        else BindFinalMesh();
         context->UpdateSubresource((ID3D11Resource*)_constants, 0, null, &frame, 0, 0);
         uint stride = (uint)sizeof(Vertex);
         uint offset = 0;
@@ -375,10 +378,20 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         context->DrawIndexed(mesh.IndexCount, 0, 0);
     }
 
-    private ID3D11ShaderResourceView* UploadTexture(byte[]? png)
+    private ID3D11ShaderResourceView* UploadTexture(byte[]? png, GpuMesh mesh)
     {
         if (png is null) return null;
-        var (pixels, width, height) = Services.Thumbnails.MaterialTexture.DecodeAsync(png).GetAwaiter().GetResult();
+        (byte[] pixels, int width, int height) decoded;
+        try { decoded = Services.Thumbnails.MaterialTexture.DecodeAsync(png).GetAwaiter().GetResult(); }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or COMException or ArgumentException)
+        {
+            string warning = "No se pudo cargar una textura de «" + mesh.Surface!.Name + "»; se dibuja sin ella: " + ex.Message;
+            mesh.TextureWarnings.Add(warning);
+            System.Diagnostics.Trace.TraceWarning(warning);
+            TextureWarning?.Invoke(warning);
+            return null;
+        }
+        var (pixels, width, height) = decoded;
         ID3D11Texture2D* texture = null;
         try
         {

@@ -18,10 +18,10 @@ namespace Unicomp.App.Tests;
 
 public class FinalRenderMeasurementTests
 {
-    [Fact]
+    [FinalRenderMeasurementFact]
     public void Station_4k_64_samples_records_real_gpu_time_and_progressive_previews()
     {
-        string root = NoLooseColorsTest.RepositoryRoot(), folder = Path.Combine(root, "docs", "evidencias-a4");
+        string root = NoLooseColorsTest.RepositoryRoot(), folder = Path.Combine(root, "TestResults", "evidencias-a4");
         Directory.CreateDirectory(folder);
         string library = AnimationRenderLibrary.Directory;
         var session = new EditorSession(AnimationRenderLibrary.Load());
