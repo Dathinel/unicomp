@@ -91,6 +91,10 @@ public static class CatalogJson
             || c.ModelSha256 is { } hash && (hash.Length != 64 || hash.Any(ch => !char.IsAsciiHexDigit(ch))))
             throw new JsonException($"Dimensiones, nombres o tipo no válidos en {c.Id}.");
         var e = c.Electrical;
+        if (e.Changeover is { } changeover && (e.Model != ElectricalModel.Switch
+            || new[] { changeover.Common, changeover.First, changeover.Second }.Any(string.IsNullOrWhiteSpace)
+            || new[] { changeover.Common, changeover.First, changeover.Second }.Select(name => c.Pins.FirstOrDefault(p => p is not null && p.Matches(name))?.Name).Distinct(StringComparer.Ordinal).Count() != 3))
+            throw new JsonException($"Contactos de conmutador no válidos en {c.Id}.");
         if (!double.IsFinite(e.Value) || !double.IsFinite(e.MaxCurrent) || !double.IsFinite(e.MaxVoltage)
             || e.Params?.Any(p => string.IsNullOrWhiteSpace(p.Key) || !double.IsFinite(p.Value)) == true)
             throw new JsonException($"Parámetros eléctricos no válidos en {c.Id}.");
@@ -105,7 +109,7 @@ public static class CatalogJson
         string[] required = e.Model switch
         {
             ElectricalModel.Bjt => ["B", "C", "E"], ElectricalModel.Mosfet => ["G", "D", "S"],
-            ElectricalModel.Switch when (c.Source?.Component ?? c.Id) == "Interruptor_SPDT_SS12D00" => ["1", "2", "3"],
+            ElectricalModel.Switch when e.Changeover is { } contacts => [contacts.Common, contacts.First, contacts.Second],
             ElectricalModel.Relay when c.Pins.Any(p => p is { Role: PinRole.Ground }) => ["IN", "COM", "NO"],
             _ => [],
         };

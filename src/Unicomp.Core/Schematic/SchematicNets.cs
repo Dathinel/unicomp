@@ -47,6 +47,7 @@ public sealed class SchematicNets
     private readonly Dictionary<int, string> _names = [];
     private readonly Dictionary<string, HashSet<string>> _used = [];
     private readonly IReadOnlyList<PinRef> _reveal;
+    private readonly PinIdentity _identity;
     private static readonly HashSet<string> None = [];
 
     public Circuit.Circuit Circuit { get; }
@@ -58,8 +59,12 @@ public sealed class SchematicNets
     {
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(catalog);
-        _reveal = [.. reveal ?? []];
-        (Circuit, Catalog, Nets) = (circuit, catalog, circuit.Nets());
+        _identity = new PinIdentity(circuit, catalog);
+        _reveal = [.. (reveal ?? []).Select(_identity.Of)];
+        var normalized = circuit.Copy();
+        for (int i = 0; i < normalized.Wires.Count; i++)
+            normalized.Wires[i] = normalized.Wires[i] with { A = _identity.Of(normalized.Wires[i].A), B = _identity.Of(normalized.Wires[i].B) };
+        (Circuit, Catalog, Nets) = (circuit, catalog, normalized.Nets());
         // La masa es una sola: la referencia del simulador (su nodo 0). Otra red con un pin de masa o llamado GND (una segunda fuente sin unir, el nudo que conmuta un MOSFET) no lo es y se dibuja con sus cables.
         var nodes = Sync.CircuitAnalysis.Nodes(circuit, catalog);
         int Node(Net net) => nodes.TryNode(net.Pins[0], out var n) ? n : -net.Id;
@@ -124,7 +129,7 @@ public sealed class SchematicNets
     private ComponentDefinition Definition(string reference) => Catalog.Get(Circuit.Component(reference).DefinitionId);
 
     /// <summary>Red del pin; 0 si no tiene cable.</summary>
-    public int NetOf(PinRef pin) => _net.GetValueOrDefault(pin);
+    public int NetOf(PinRef pin) => _net.GetValueOrDefault(_identity.Of(pin));
 
     public string NameOf(int net) => _names.GetValueOrDefault(net, "");
 
@@ -168,6 +173,7 @@ public sealed class SchematicNets
     public (Point2 At, Point2 Out) Pin(PinRef pin, Schematic schematic)
     {
         ArgumentNullException.ThrowIfNull(schematic);
+        pin = _identity.Of(pin);
         var def = Definition(pin.Component);
         if (def.Pins.All(p => p.Name != pin.Pin)) throw new KeyNotFoundException($"{pin} no existe.");
         for (var unit = SymbolShapes.Units(def) - 1; unit >= 0; unit--)

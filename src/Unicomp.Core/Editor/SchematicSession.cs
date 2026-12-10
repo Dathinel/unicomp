@@ -462,7 +462,7 @@ public sealed class SchematicSession(EditorSession editor)
         }
         editor.ViewsChanged();
         var def = Views.Catalog.Get(Views.Circuit.Component(reference).DefinitionId);
-        return $"{reference} = {SymbolShapes.ValueText(def, value)}{(def.Id == before ? "" : $" (ahora {def.Name})")}.";
+        return editor.Notice ?? $"{reference} = {SymbolShapes.ValueText(def, value)}{(def.Id == before ? "" : $" (ahora {def.Name})")}.";
     }
 
     private bool Apply(string? reference, Action<string> edit)

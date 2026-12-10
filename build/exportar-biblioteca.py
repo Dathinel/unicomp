@@ -268,7 +268,7 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico, propios,
                "bonds": el.get("bonds"), "package": el.get("package", "Other"), "bytes": 0,
                "aliases": el.get("aliases")}
     # behavior, params (numeros del modelo de esa pieza), sensor (magnitud que se cambia simulando), mcu (tarjeta de la placa) y camera (lente y sensor de una webcam) solo salen si la pieza los trae.
-    for campo in ("behavior", "params", "sensor", "mcu", "camera"):
+    for campo in ("behavior", "params", "sensor", "mcu", "camera", "changeover"):
         if el.get(campo) is not None: entrada["electrical"][campo] = el[campo]
     mecanico = mecanica_de(categoria, el, nombre_col, propios, tablas)
     if mecanico: entrada["mechanical"] = mecanico

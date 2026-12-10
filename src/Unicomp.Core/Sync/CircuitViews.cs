@@ -328,10 +328,19 @@ public sealed partial class CircuitViews(ComponentCatalog catalog, Assembly asse
 
     private void Swap(string reference, string definitionId)
     {
+        var before = Catalog.Get(Circuit.Component(reference).DefinitionId);
+        var after = Catalog.Get(definitionId);
         var old = Layout.PlacementOf(reference) is { } p ? Layout3D.AutoPlace3D.PinHoles(Layout.NewBoard(), p, Circuit, Catalog).ToList() : [];
         Replace(reference, c => c with { DefinitionId = definitionId, Value = null });
         // La posición depende del modelo (asiento, largo de pata): se vuelve a clavar en el mismo hueco y los cables siguen a las patas.
         if (Layout.PlacementOf(reference) is { Anchor: { } anchor } placed) Plug(reference, anchor, placed.RotationDegrees, old);
+        if (before.Id == after.Id) return;
+        bool limits = before.Electrical.MaxVoltage != after.Electrical.MaxVoltage || before.Electrical.MaxCurrent != after.Electrical.MaxCurrent
+            || before.Pins.Any(pin => after.Pin(pin.Name) is var next && (pin.MaxVoltage != next.MaxVoltage || pin.MaxCurrent != next.MaxCurrent));
+        bool polarity = before.Electrical.Polarized != after.Electrical.Polarized || before.Electrical.Pnp != after.Electrical.Pnp
+            || before.Pins.Any(pin => pin.Role != after.Pin(pin.Name).Role);
+        if (limits || polarity)
+            Notice = string.Join(" ", new[] { Notice, $"{reference}: al cambiar a {after.Name} cambian {(limits && polarity ? "los límites eléctricos y la polaridad de los pines" : limits ? "los límites eléctricos" : "la polaridad de los pines")}; revisa el montaje." }.OfType<string>());
     }
 
     /// <summary>Separación de patas en huecos (B9); null o la de la huella vuelven al catálogo. Con <paramref name="anchor"/> la pieza se clava ahí a la vez (arrastre de la pata de anclaje). Los cables que llegaban a la columna de la pata la siguen con la regla de la tira compartida, y lo que se suelta se dice en <see cref="Notice"/> como al mover la pieza; <see cref="ReplaceDefinition"/> la conserva.</summary>
@@ -350,9 +359,14 @@ public sealed partial class CircuitViews(ComponentCatalog catalog, Assembly asse
         Notice = null;
         if (references.Count == 0) return true;
         var candidate = new CircuitViews(Catalog, Restore(AssemblyJson.Write(Assembly)));
+        var notices = new List<string>();
         foreach (var r in references)
+        {
             if (!candidate.SetValue(r, value)) { Notice = candidate.Notice; return false; }
+            if (candidate.Notice is { } notice) notices.Add(notice);
+        }
         Edit($"valor de {references.Count} piezas", false, () => Assembly = candidate.Assembly);
+        Notice = notices.Count > 0 ? string.Join(" ", notices) : null;
         return true;
     }
 
