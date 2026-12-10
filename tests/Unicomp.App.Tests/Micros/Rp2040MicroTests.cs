@@ -112,6 +112,49 @@ public sealed class Rp2040MicroTests(ITestOutputHelper output)
         }
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("dist/biblioteca/catalogo.json")]
+    [InlineData("dist/paquetes/biblioteca/unicomp-micros/catalogo.json")]
+    public void MicroPython_en_la_Pico_W_ejecuta_main_y_enciende_el_LED_del_montaje(string? catalogPath)
+    {
+        var store = new FirmwareStore(Temp("firmware"), FirmwareStore.DevelopmentFolder());
+        if (!store.IsInstalled(FirmwareCatalog.RpiPicoW)) return;
+        var catalog = catalogPath is null ? s_catalog.Value
+            : CatalogJson.ReadFile(Path.Combine(Theme.NoLooseColorsTest.RepositoryRoot(), catalogPath));
+        string folder = Temp("pico-w", Guid.NewGuid().ToString("N"));
+        string flash = store.BuildFlashImage(FirmwareCatalog.RpiPicoW, folder);
+        var circuit = new Circuit();
+        circuit.Components.Add(new ComponentInstance("U1", "Placa_Pico_W"));
+        using var host = new ModuleMcuHost(() => null);
+        host.Load("U1", flash, Path.Combine(folder, "micros"));
+        using var live = new LiveSimulation(catalog) { Micros = host };
+        live.Set(circuit);
+        live.Advance(0.3);
+        using var link = new SimulationReplLink(live, "U1");
+        var repl = new RawRepl(link);
+        repl.Enter();
+        new ReplFiles(repl).Put("/main.py", """
+            from machine import Pin
+            import network
+            Pin('LED', Pin.OUT).on()
+            w = network.WLAN(network.STA_IF)
+            w.active(True)
+            print('scan', w.scan())
+            """);
+        repl.Leave();
+        repl.SoftReset();
+        double start = live.Snapshot!.Time;
+        while (!live.Serial("U1").Contains("scan []", StringComparison.Ordinal) && live.Snapshot!.Time - start < 10)
+            live.Advance(0.02);
+        output.WriteLine(live.Serial("U1"));
+        output.WriteLine($"WL_GPIO0: {host.Rp2040("U1")!.Chip.Cyw43!.Gpio(0)}; LED declarado: {catalog.Get("Placa_Pico_W").Electrical.Mcu!.BuiltinLed}");
+        Assert.Null(host.Rp2040("U1")!.Fault);
+        Assert.Contains("scan []", live.Serial("U1"), StringComparison.Ordinal);
+        Assert.True(host.Rp2040("U1")!.Chip.Cyw43!.Gpio(0));
+        Assert.Contains("U1", live.Snapshot!.BoardLeds);
+    }
+
     public const string Sketch = """
         // Cuenta las vueltas y enciende el LED de GP15 (y GP16) en las pares.
         int vueltas = 0;

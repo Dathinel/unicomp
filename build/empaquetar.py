@@ -26,8 +26,14 @@ def pack(library, output, version):
     if findings:
         raise ValueError('Revisión de biblioteca fallida: ' + str(findings))
     catalog = json.loads((library / 'catalogo.json').read_text(encoding='utf-8'))
+    electrical = json.loads((BUILD / 'electrico.json').read_text(encoding='utf-8'))
     groups = {category: [] for category in CATEGORIES}
     for component in catalog['components']:
+        expected = electrical.get(component['id'], {}).get('mcu')
+        actual = component.get('electrical', {}).get('mcu') or {}
+        if expected is not None and any(actual.get(field, default) != expected.get(field, default)
+                                        for field, default in (('builtinLed', None), ('builtinLedActiveLow', False))):
+            raise ValueError(f"{component['id']}: LED de placa desactualizado; vuelve a exportar la biblioteca con build/exportar-biblioteca.py")
         groups[component['category'].split('/')[0]].append(component)
     output.mkdir(parents=True, exist_ok=True)
     license_bytes = (BUILD / 'licencias' / 'LICENCIA-biblioteca.md').read_bytes()

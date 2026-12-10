@@ -7,6 +7,35 @@ import zipfile
 
 
 class Paquetes(unittest.TestCase):
+    def test_rechaza_un_LED_de_placa_desactualizado_antes_de_empaquetar(self):
+        spec = importlib.util.spec_from_file_location('empaquetar', Path(__file__).with_name('empaquetar.py'))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with tempfile.TemporaryDirectory() as tmp:
+            library = Path(tmp) / 'biblioteca'
+            library.mkdir()
+            catalog = {'version': 3, 'components': [{
+                'id': 'Placa_Pico_W', 'category': 'micros',
+                'electrical': {'mcu': {'engine': {'kind': 'rp2040'}}},
+            }]}
+            path = library / 'catalogo.json'
+            path.write_text(json.dumps(catalog), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'Placa_Pico_W.*LED.*exportar'):
+                mod.pack(library, Path(tmp) / 'salida', '1.0.0')
+            self.assertFalse((Path(tmp) / 'salida').exists())
+            card = catalog['components'][0]['electrical']['mcu']
+            card['builtinLed'] = 'WL_GPIO0'
+            card['builtinLedActiveLow'] = True
+            path.write_text(json.dumps(catalog), encoding='utf-8')
+            with self.assertRaisesRegex(ValueError, 'Placa_Pico_W.*LED.*exportar'):
+                mod.pack(library, Path(tmp) / 'salida', '1.0.0')
+            card['builtinLedActiveLow'] = False
+            path.write_text(json.dumps(catalog), encoding='utf-8')
+            mod.pack(library, Path(tmp) / 'salida', '1.0.0')
+            with zipfile.ZipFile(Path(tmp) / 'salida/unicomp-micros.paquete') as archive:
+                packed = json.loads(archive.read('catalogo.json'))
+                self.assertEqual(packed['components'][0]['electrical']['mcu']['builtinLed'], 'WL_GPIO0')
+
     def test_h9_evidencia_real_coincide_con_entrada_definitiva(self):
         root = Path(__file__).resolve().parent.parent
         catalog = json.loads((root / 'dist/biblioteca/catalogo.json').read_text(encoding='utf-8'))
