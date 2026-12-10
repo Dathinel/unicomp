@@ -12,6 +12,12 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Ronda A3: render y vídeo (23-nov, `codex/uca3`, pendiente de revisión)
+
+- **Exportar…** en el panel de animación: PNG con alfa, MP4 H.264/HEVC de Windows, GIF y proyecto editable de Rodaje con clips por plano, títulos y marcadores. Los codificadores se comprueban antes de ofrecerlos. ProRes 4444 con alfa y AV1 usan un FFmpeg LGPL compatible de Rodaje si está disponible, sin descargas ni binarios adicionales en la distribución.
+- **Cola de render…:** copia del montaje por trabajo, avance y miniatura, pausar y reanudar; procesa también los trabajos añadidos mientras renderiza. PNG conserva los cuadros válidos y repara los dañados. Los vídeos cancelados limpian sus temporales y conservan el archivo anterior.
+- **Trayectorias** opcionales del explosionado en Mecánica y en la exportación; reproducción fuera de línea de cámaras, piezas, cables y estados de la toma. Incluye LED de placas, pantallas, partes móviles, bandas de resistencias, patas dobladas, referencias, avisos y puntos de corriente.
+- Pruebas y límites de la comprobación consolidados en «Resultado de A3» de `docs/diseno-equipo-animacion-plataformas.md`; guía en `docs/guia/animacion.md`. Sin suite completa ni autoprueba en este encargo.
 ### F9: décima revisión del emulador AVR (23-nov, `codex/ucf9j`)
 
 - TWI conserva los sellos del maestro: el esclavo no ejecuta su interrupción antes de la petición. En la Mega, configurar Timer1 ya no desconecta el PWM de Timer0 en D13; al dormir, el PWM detenido queda estático y vuelve al despertar.

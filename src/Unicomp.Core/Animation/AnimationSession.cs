@@ -596,7 +596,13 @@ public sealed class AnimationSession
     }
 
     /// <summary>El tick en que se evalúa lo que se ve: entre cuadros mientras reproduce y el cuadro exacto parado.</summary>
-    public long EvaluatedTicks => Transport.Playing ? Transport.Ticks : Transport.FrameStartTicks;
+    public long EvaluatedTicks => OfflineTicks ?? (Transport.Playing ? Transport.Ticks : Transport.FrameStartTicks);
+
+    /// <summary>Instante exacto en una sesión aislada de exportación; null usa el cabezal de la interfaz.</summary>
+    public long? OfflineTicks { get; set; }
+
+    /// <summary>Dibuja las trayectorias del explosionado en la vista y en el render.</summary>
+    public bool ShowTrails { get; set; }
 
     /// <summary>Lo que la animación manda sobre ese objeto en el cabezal; null si el panel está cerrado o no tiene claves.</summary>
     public TargetPose? PoseOf(string target)

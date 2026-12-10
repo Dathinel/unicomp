@@ -291,11 +291,13 @@ public sealed class PartSession(EditorSession owner)
     private static string Key(PartDefinition part, MechPart? instance) => part.Id + "|" + instance?.Id;
 
     /// <summary>Regenera la pieza abierta (o la dada, para esa instancia) en este hilo, con su malla (las pruebas y la autoprueba).</summary>
-    public PartResult Regenerate(PartDefinition? part = null, MechPart? instance = null)
+    public PartResult Regenerate(PartDefinition? part = null, MechPart? instance = null, CancellationToken cancellationToken = default)
     {
         var d = part ?? Definition ?? throw new InvalidOperationException("No hay pieza abierta.");
         var inst = instance ?? Instance(d);
-        var r = Service.Regenerate(d, Context(d, null, inst));
+        cancellationToken.ThrowIfCancellationRequested();
+        var r = Service.Regenerate(d, Context(d, null, inst), cancellationToken);
+        cancellationToken.ThrowIfCancellationRequested();
         return Remember(Key(d, inst), r, r.Body is { } body ? Service.Mesh(d.Id, body) : null);
     }
 

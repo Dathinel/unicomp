@@ -991,6 +991,127 @@ No entró (pendiente honesto):
 - Al restaurar, una malla importada con el mismo nombre en las dos versiones se queda con la de ahora (anotado en el código).
 - **Repaso con ratón**: nada de esto se ha visto con la app visible (E1-1 a E2-8 de `pruebas-a-mano.md`).
 
+### 10.10 Resultado de A3 (23-nov; acreditación del 9-dic, `codex/uca3`)
+
+Implementación y correcciones ya registradas en la rama; `main` está unido en `9e998e6`. Esta acreditación deja sus cambios sin commit para revisión y confirmación de Claude. Worktree actual: `C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca3`. El submódulo permanece en `564236a`, sin cambios de fuentes.
+
+- **Render fuera de línea:** `AnimationRenderPlan` recorre el rango semiabierto en ticks exactos, con tasas racionales y cortes por marcadores de cámara. Un dispositivo D3D11 propio renderiza a textura, con tres texturas de lectura; no crea ventanas ni usa el SwapChainPanel. La cola usa un hilo de prioridad baja, una instantánea `.unicomp` por trabajo y avisos de avance cada 100 ms (cuadros, fps, restante y miniatura). No modifica el montaje que se edita ni vuelve a simular la toma.
+- **Salidas:** PNG RGBA con alfa directa, escrito con el codificador PNG ya existente de Unicomp; MP4 H.264/HEVC con Media Foundation y transformaciones de hardware habilitadas; GIF propio de 15 fps y lado máximo 640. Los formatos de Windows se sondean escribiendo y cerrando un cuadro 1080p; si faltan, la interfaz muestra el motivo y permite PNG/GIF.
+- **Cola y reanudación:** instantáneas y estados guardados atómicamente, exclusión por carpeta y trabajos incorporados durante la ejecución. Pausar o cerrar conserva el trabajo. PNG usa un registro SHA-256 de las opciones, la instantánea, la biblioteca y cada cuadro: salta los válidos y rehace los dañados. Los vídeos incompletos reinician; se escribe a un temporal y solo se sustituye el destino al terminar. Los fallos de un trabajo quedan visibles y se sigue con los demás.
+- **Rodaje:** `ProjectReference` a `Rodaje.Core` del submódulo, en lugar de duplicar los tipos enlazados de tiempo (la entrega inicial usaba `91096d7`). Un clip MP4 a 50 Mbps por plano, rutas relativas `video/plano_NN.mp4`, marcadores y títulos editables de los pasos en la pista superior. Abrir el resultado usa la asociación `.rodaje` de Windows y, si falta, abre la carpeta. No se ejecutó Rodaje con interfaz.
+- **Más formatos con Rodaje:** referencia a `Rodaje.Media`; reutiliza `FfmpegLocator` mediante `FfmpegExecutable`, su validación de licencia/versión/DLL, las sondas de codificador, el catálogo y `FfmpegPipeSink`. ProRes 4444 con alfa y AV1 solo se habilitan cuando funciona la instalación compatible. No se incluyen ni descargan binarios de FFmpeg. No fue necesario cambiar `Rodaje.Core` ni otro fuente del submódulo.
+- **Interfaz y escena:** Exportar, Cola de render y Trayectorias en el panel y la paleta. Las trayectorias de Mecánica y del archivo salen de las claves actuales del explosionado. La escena incluye cámaras, visibilidad, cables crecientes, poses físicas grabadas, LED y LED de placas, calor, partes móviles de servo/motor, pantallas, bandas propias, patas dobladas, referencias, avisos y corriente evaluada por tiempo de animación.
+
+Esta sección reúne los cuatro informes anteriores de A3 y distingue sus evidencias históricas de la acreditación actual. No se ejecutan la suite completa, la autoprueba ni pruebas con ventanas. A4 conserva la calidad final (sombras, acumulación, profundidad de campo y desenfoque); los canales de material y corte de sección que el lienzo aún no pinta tampoco se añaden en A3.
+
+Corrección de la revisión de A3 sobre `879672c` (23-nov):
+
+| Hallazgo | Corrección | Prueba de regresión |
+|---|---|---|
+| 1 · Alto · Datos dañados bloquean la cola | `InvalidDataException`, `JsonException` y `KernelException` quedan como fallo del trabajo; se continúa y no se reintenta automáticamente un fallo de datos | Trabajo dañado seguido de uno válido y nueva reanudación |
+| 2 · Alto · Publicación separada del estado | Área temporal exclusiva y diario durable con rutas y SHA-256; intención antes de mover, confirmación después, retirada del diario después de persistir `Completed` | Salida ya publicada y Rodaje antes del primer movimiento, entre medios y proyecto, después del proyecto y después de confirmar; no se invoca el exportador al recuperar |
+| 3 · Medio · Recursos D3D11 parciales | Limpieza al fallar el constructor, al subir un asset y al crear parcialmente sus búferes | Fallo inyectado en la tercera subida de un asset y en la segunda trayectoria; los punteros de los búferes anteriores quedan nulos |
+| 4 · Medio · Compresión en la interfaz | `UnicompFile.Prepare` captura el estado y `EnqueueAsync` comprime y persiste fuera del hilo llamador | Escritor bloqueado en otro hilo; la operación devuelve control y solo termina después de persistir |
+| 5 · Medio · Pausa y cierre bloqueantes | `CancelAsync`, cierre sin `Join`, liberación diferida del bloqueo de cola y token hasta la regeneración CAD | Callback de cancelación bloqueado, render que no coopera y cancelación de la espera del análisis |
+| 6 · Medio · Colisión de temporales | Área de vídeo reservada con creación exclusiva; PNG usa nombres aleatorios y `CreateNew`; los bloqueos no borran archivos preexistentes | Archivo ajeno `.tmp` y cancelación real MP4/GIF con un resultado en el antiguo nombre temporal |
+| 7 · Medio · Avisos variables según el análisis | Espera cancelable del análisis y copia fija de sus iconos estáticos; se añaden los avisos de cada cuadro grabado | Análisis retenido mediante una barrera, ausencia de consultas al análisis vivo e imágenes diferentes con/sin aviso grabado, repetibles en el mismo cuadro |
+| 8 · Medio · Historial e instantáneas sin retirada | Botón para retirar trabajos terminales y sus instantáneas; limpieza de instantáneas huérfanas al abrir | 1.000 trabajos completados, retirada, reapertura y admisión del siguiente trabajo |
+
+Los fallidos con un diario de publicación pendiente se conservan para poder reconciliarlo al reanudar o descartarlo explícitamente. Retirar el historial no borra los resultados exportados. El cierre devuelve el control sin esperar una llamada nativa no cancelable; el bloqueo de la cola se mantiene hasta que terminan el trabajador, los callbacks y la persistencia en curso.
+
+Validación final de la corrección: build con analizadores y `-warnaserror`, **0 advertencias y 0 errores**; **71 pruebas filtradas aprobadas** (44 App y 27 Core), sin fallos ni omisiones. Registros históricos detallados más abajo.
+
+Corrección posterior de los cuatro hallazgos medios de `codex-ucreva3b`, sobre `4c40906`. Cierra también los originales 2, 5 y 8 que aquella revisión dejaba parciales.
+
+| Hallazgo pendiente | Resultado de esta ronda |
+|---|---|
+| PNG incompleto aceptado por un diario vacío | La recuperación vuelve a validar la identidad, el registro y los cuadros mediante el exportador; solo rehace los perdidos o dañados. |
+| Vídeos huérfanos antes de preparar el diario | Un recibo de propiedad se guarda antes de crear la carpeta y codificar. El arranque limpia los temporales acreditados que no tienen publicación pendiente. |
+| Pausa/cierre bloqueados por el cerrojo de E/S | Cancelación y cierre usan un cerrojo separado; la interfaz lee una copia del último estado persistido. El cierre conserva la propiedad hasta terminar toda operación en curso. |
+| Fallido con diario irrecuperable ocupa un puesto para siempre | «Descartar» por trabajo borra instantánea, diario y temporales propios; `Discarding` se persiste antes de borrar y el arranque termina una retirada interrumpida. Los metadatos inválidos pueden descartarse sin borrar carpetas no acreditadas. |
+
+El ciclo durable es pendiente → en curso → publicando → hecho, con una salida explícita de descarte. Se conservan los estados existentes de cola: `Rendering` se guarda antes de exportar, el recibo precede a la carpeta temporal, el diario de publicación precede a los movimientos y `Completed` precede a la eliminación del diario. «Publicando» sigue representado por ese diario, evitando dos autoridades para la misma fase. El único valor nuevo de cola es `Discarding`, añadido al final para mantener compatibilidad. Se preservan los resultados publicados y los archivos ajenos; sin un registro válido de propiedad no se borran carpetas solo por su prefijo.
+
+Validación final de esta ronda: **90 pruebas filtradas aprobadas** (63 App, incluidas 19 nuevas, y 27 Core), **0 fallidas y 0 omitidas**; build completo de la solución con analizadores y `-warnaserror`, **0 advertencias y 0 errores**. Cada hallazgo tuvo una regresión vista fallar antes de la corrección. Los fallos intermedios y la carrera de finalización corregida se recogen más abajo.
+
+Corrección de los tres hallazgos medios de `codex-ucreva3c`, sobre `c57c9b1`:
+
+| Hallazgo medio | Resultado de esta corrección | Regresión vista fallar antes |
+|---|---|---|
+| Recuperación de arranque bloquea la interfaz | Apertura asíncrona compartida; constructor privado y toda su recuperación en el pool. El cierre no espera la E/S. | Apertura con persistencia retenida: devuelve el control mientras el trabajador sigue bloqueado. |
+| Unidad ausente hace perder la propiedad del temporal | Solo se retira el recibo tras borrar o comprobar la ausencia del temporal con el destino accesible; ante errores queda pendiente. | Destino ocultado y restaurado: conserva el recibo y limpia en la siguiente apertura. |
+| Error transitorio de limpieza deja el trabajo fallido | `CleanupPending` durable, independiente del estado; reintento al abrir y antes de renderizar. Los trabajos recuperables, terminados y en retirada conservan su estado correspondiente. | Archivo bloqueado, liberación y reanudación en la misma sesión o tras reabrir, conservando la instantánea. |
+
+Se reintenta también la limpieza de publicaciones confirmadas sin recodificar el resultado y la retirada interrumpida sin borrar archivos ajenos. El booleano opcional mantiene la compatibilidad de la cola y la interfaz muestra «pendiente de limpiar».
+
+Validación de esta corrección: **101 pruebas filtradas aprobadas** (74 App, incluidas 11 nuevas de limpieza, y 27 Core), **0 fallidas y 0 omitidas**. Build completo con analizadores y `-warnaserror`: **0 advertencias y 0 errores**. Los tres hallazgos tuvieron una regresión vista fallar antes.
+
+#### Evidencia histórica consolidada (23-nov)
+
+Las cifras de cada ronda se solapan: no se suman como pruebas distintas ni acreditan la rama tras unir `main`. Los registros siguientes son referencias históricas de las entregas anteriores; no se regeneraron en esta acreditación.
+
+| Ronda | Resultado final (superadas / fallidas / omitidas) | Build | Registros y resultados históricos |
+|---|---|---|---|
+| Entrega inicial | 47 / 0 / 0 (27 Core, 20 App) | 0 advertencias, 0 errores; 3 min 16,96 s | `dist/a3-final.log`; `dist/a3-resultados/`; `dist/a3-filtradas.log`, `a3-detalles.log`, `a3-paleta-rojo.log` |
+| Ocho hallazgos sobre `879672c` | 71 / 0 / 0 (27 Core, 44 App) | 0 advertencias, 0 errores; 5 min 59,73 s | `dist/a3-revision-build.log`, `a3-revision-app.log`, `a3-revision-core.log`; `dist/a3-revision/revision-{app,core}.trx` |
+| Ciclo de vida sobre `4c40906` | 90 / 0 / 0 (27 Core, 63 App) | 0 advertencias, 0 errores; 3 min 04,88 s | `dist/a3-lifecycle-build.log`, `a3-lifecycle-app.log`, `a3-lifecycle-core.log`; `dist/a3-lifecycle/lifecycle-{app,core}.trx` |
+| Limpieza sobre `c57c9b1` | 101 / 0 / 0 (27 Core, 74 App) | 0 advertencias, 0 errores | `dist/a3-cleanup-build-final.log`, `a3-cleanup-app.log`, `a3-cleanup-core.log`; `dist/a3-cleanup/cleanup-{app,core}.trx` |
+
+La entrega inicial exportó una muestra de estación generada desde la guía: 2 s, 60 cuadros a 1920 × 1080 y 30 fps, PNG/MP4/`.rodaje`, primer y último PNG distintos y montaje original intacto. `ffprobe` comprobó los cuadros del MP4 y otra muestra independiente de 30 cuadros. El GIF se decodificó con 15 cuadros y un segundo de retardos. El proyecto se leyó con `ProjectSerializer`, sin errores de `ModelValidator`, y se contrastó con el esquema v13; no se abrió el editor. H.264 y HEVC codificaron con las transformaciones de hardware habilitadas; no se midió qué fabricante de hardware se seleccionó. ProRes/AV1 solo se probaron como configuración, alfa, rechazo de ruta ausente y limpieza de estados de disco: faltaban las DLL LGPL compatibles de FFmpeg.
+
+Regresiones iniciales vistas fallar: acciones `anim.render` ausentes; trabajo añadido durante la ejecución no procesado; títulos sin `TextStyle` rechazados por Rodaje; LED de placa sin cambio en imagen; rótulo residual de una pieza oculta; falso positivo de paleta con `leg.Colors.FirstOrDefault` (se cambió el acceso, sin relajar la prueba). Evidencias: `dist/a3-resultados/a3-rojo.trx`, `a3-escena-rojo.trx`, `a3-detalles.trx`.
+
+La revisión de ocho hallazgos comenzó con 10 fallidas, 0 superadas y 0 omitidas (`dist/a3-revision-red.log`, `dist/a3-revision/revision-red.trx`). Se añadieron dos regresiones de diario vacío/carpeta ajena (`journal-red.trx`) y la de avisos grabados (`warnings-red.trx`): con y sin aviso la imagen era idéntica. Se corrigieron antes los supuestos de las pruebas sobre el servo y `TaskCanceledException`. Las comprobaciones estructurales de recursos, encolado, avisos y retirada se complementaron con subida GPU parcial, instantánea bloqueada, análisis retenido y 1.000 trabajos retirados. Solo la comprobación intermedia de los dos diarios desactivó analizadores; los builds finales los mantuvieron activos.
+
+El ciclo de vida comenzó con 13 fallidas (`dist/a3-lifecycle-red.log`, `dist/a3-lifecycle/lifecycle-red.trx`), luego 13 superadas (`lifecycle-green.trx`). La ampliación dejó 18 superadas y una fallida por recibo inválido que impedía descartar (`lifecycle-boundaries.trx`): se permitió retirar metadatos sin borrar carpetas no acreditadas. El filtro ampliado dejó 58 superadas y 5 fallidas por señalar la finalización antes de liberar el cerrojo de E/S (`dist/a3-lifecycle-completion-race.log`, `dist/a3-lifecycle/lifecycle-completion-race.trx`); se corrigió el orden sin cambiar expectativas. Las 19 nuevas pruebas incluyen cuatro formatos con temporal anterior al diario, cuatro combinaciones de pausa/cierre con E/S retenida, PNG ausente/dañado conservando cuadros intactos y notas, y las fronteras del descarte. Estos fueron defectos reales corregidos, no fallos atribuidos a carga.
+
+La limpieza comenzó con 4 fallidas (`dist/a3-cleanup-red.log`, `dist/a3-cleanup/cleanup-red.trx`); después pasaron 8 (`a3-cleanup-green.log`, `cleanup-green.trx`) y se amplió a 11 nuevas. Usa bloqueos reales de archivos de Windows y una barrera de persistencia; el destino ausente se simula renombrando y restaurando una carpeta. Incluye publicación confirmada sin recodificar, retirada interrumpida, metadatos huérfanos bloqueados, ausencia comprobable del temporal, idempotencia y confirmación aunque no pueda borrarse el diario.
+
+Compatibilidad y límites comunes: `CleanupPending` es opcional y vale `false` por defecto; no cambian los valores numéricos anteriores del enum. `Discarding` se añade al final. Un diario pendiente conserva los medios preparados; un recibo inválido no autoriza borrar carpetas ajenas. La recuperación representa interrupciones mediante estados de disco y barreras de E/S, sin acreditar atomicidad física ante un corte eléctrico. El cierre no puede interrumpir una llamada nativa que no coopere, pero devuelve el control y retiene la propiedad de la cola hasta terminar el trabajador y sus callbacks. Las pruebas históricas no publicaron Native AOT ni abrieron ventanas.
+
+Los comandos históricos usaban el SDK directo, restauración desde la caché local y filtros App `AnimationRender|FullyQualifiedName~NoLooseColorsTest` y Core `AnimationRender|FullyQualifiedName~AnimationRodaje|FullyQualifiedName~AnimationSessionTests`, con `--no-build --no-restore`, `-m:2`, `-nr:false`, TRX por proyecto y analizadores activos en los builds finales. Las rutas antiguas de D: y los parámetros retirados `-SinRestaurar`/`-Dotnet` del primer informe no son instrucciones vigentes. `build/probar.ps1` no se modifica en esta acreditación.
+
+El código acreditado se reparte entre `Unicomp.Core/Animation` (sesión, plan, Rodaje y trayectorias), `Unicomp.App/Services/Animation` (exportación, formatos, PNG/GIF/MP4, escena, publicación y cola), `Gpu/SceneRenderer`, el panel de animación y sus acciones. La revisión también propagó cancelación por `Cad/Part/PartSession` y compartió la conversión de avisos en `Editor/EditorSession`. Sus regresiones están en `tests/Unicomp.App.Tests/AnimationRender*` y `tests/Unicomp.Core.Tests/Animation`; la guía está en `docs/guia/animacion.md`.
+
+#### Acreditación del 9-dic: bloqueo del entorno
+
+Base comprobada: `codex/uca3`, HEAD `9e998e66e9ab19fd9aa1f4d4e8ae8a7bfca8fba2`, árbol inicialmente limpio. Se conservan la rama y el submódulo; no se hacen operaciones de integración de Git.
+
+Entorno utilizado para la compilación:
+
+```powershell
+$env:UNICOMP_ENTORNO = 'C:\Programas de uso libre\Unicomp\.entorno'
+$env:DOTNET_PROCESSOR_COUNT = '2'
+$env:MSBUILDDISABLENODEREUSE = '1'
+$env:TEMP = Join-Path $PWD 'dist/acreditacion-a3/tmp'
+$env:TMP = $env:TEMP
+build\dotnet-local.cmd build Unicomp.slnx -c Debug --nologo -warnaserror -m:2 -nodeReuse:false -p:UseSharedCompilation=false
+```
+
+**Resultado del build:** código 0, **0 advertencias y 0 errores**, tiempo informado por MSBuild **00:07:48.74**. Se dejó terminar la compilación iniciada antes de detectar el bloqueo; no quedan compilaciones propias en marcha. Registro: `dist/acreditacion-a3/build.log`. `git diff --check` termina sin incidencias.
+
+**Bloqueo:** no existe `dist/biblioteca/catalogo.json` en este worktree. `AnimationRenderStationTests` lo lee directamente y `build/app.ps1 -SoloPublicar` llama primero a `build/empaquetar.ps1`, cuyo empaquetador también lo exige. El exportador de biblioteca necesita Blender y un origen externo indicado mediante `UNICOMP_MODELADO` o `--origen`; esos modelos no están dentro del ámbito autorizado. No se sustituyó la biblioteca real por los datos reducidos de pruebas ni se copiaron archivos de otro worktree.
+
+Por la instrucción de parar ante un bloqueo, no se lanzan los filtros ni la publicación. **Animation y Render: sin ejecución, sin cifras de superadas/fallidas/omitidas acreditables. Native AOT: sin ejecutar; no se acredita ausencia de IL2xxx/IL3xxx.** Las órdenes pendientes son:
+
+```powershell
+powershell -File build\probar.ps1 -Filtro Animation
+powershell -File build\probar.ps1 -Filtro Render
+$env:UNICOMP_MSBUILD_NODOS = '2'
+$env:UseSharedCompilation = 'false'
+powershell -File build\app.ps1 -SoloPublicar
+```
+
+El ejecutable de referencia `C:\Programas de uso libre\Unicomp\dist\Unicomp\Unicomp.exe` mide **44.518.912 bytes (42,4565 MiB)**. No existe todavía `dist/Unicomp/Unicomp.exe` en este worktree: no se puede calcular su diferencia de tamaño. Evidencia local de ausencia y tamaño de referencia: `dist/acreditacion-a3/entorno.json`; compilación: `dist/acreditacion-a3/build.log`. No se presenta la rama como lista para unir mientras falten pruebas y publicación.
+
+#### Pendientes de acreditación manual
+
+- **ProRes 4444 y AV1 reales:** falta acreditar una instalación LGPL compatible de FFmpeg y codificar/decodificar ambos formatos; las pruebas de configuración y limpieza no prueban esos codificadores.
+- **1080p30 durante 30 s:** falta exportar los 900 cuadros y comprobar resolución, tasa, duración y número de cuadros con `ffprobe`. La muestra histórica de 60 cuadros no acredita ese presupuesto ni la guía completa de 118,5 s.
+- **Abrir el `.rodaje` en Rodaje:** falta revisar medios relativos, cortes, marcadores y títulos editables en el editor y probar la asociación de Windows. La lectura con serializador y esquema no acredita el recorrido visual; este encargo prohíbe abrir programas con interfaz.
+- **Recorrido de Unicomp:** PNG/MP4/GIF, pausa/reanudación, cancelación y trayectorias quedan enumerados en `docs/pruebas-a-mano.md` para Claude. La autoprueba y la medición de arranque quedan fuera de este encargo por instrucción expresa.
+- **Límites de animación:** los cables no siguen piezas desplazadas; material, opacidad y corte de sección no se pintan todavía. Sombras, acumulación y desenfoque corresponden a A4.
+
 ## 11. Preguntas para Daniel
 
 Todo lo demás se decide con la opción recomendada de cada apartado (modelo de Blender, PNG y Media Foundation con «Editar en Rodaje», Render final por acumulación, panel común con chinchetas, carpeta y Git, sala entre pares con iroh y sin CRDT, alias sin correo, motor con API en C ya y apps nativas después). Queda una que depende de dinero y de hardware, no de un criterio:

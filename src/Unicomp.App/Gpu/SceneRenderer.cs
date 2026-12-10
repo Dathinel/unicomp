@@ -118,15 +118,19 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             return result;
         }
 
-        fixed (Vertex* v = vertices)
-        fixed (uint* i = indices)
+        try
         {
-            result.Vertices = CreateBuffer(D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER, (uint)(vertices.Length * sizeof(Vertex)), v, dynamic: false);
-            result.Indices = CreateBuffer(D3D11_BIND_FLAG.D3D11_BIND_INDEX_BUFFER, (uint)(indices.Length * sizeof(uint)), i, dynamic: false);
-        }
+            fixed (Vertex* v = vertices)
+            fixed (uint* i = indices)
+            {
+                result.Vertices = CreateBuffer(D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER, (uint)(vertices.Length * sizeof(Vertex)), v, dynamic: false);
+                result.Indices = CreateBuffer(D3D11_BIND_FLAG.D3D11_BIND_INDEX_BUFFER, (uint)(indices.Length * sizeof(uint)), i, dynamic: false);
+            }
 
-        result.IndexCount = (uint)indices.Length;
-        return result;
+            result.IndexCount = (uint)indices.Length;
+            return result;
+        }
+        catch { result.Dispose(); throw; }
     }
 
     /// <summary>Limpia el destino y fija cámara y pipeline de mallas; después van los <see cref="Draw"/> y al final <see cref="End"/>.</summary>

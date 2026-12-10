@@ -162,6 +162,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     /// <summary>La ventana suelta lo que tiene hilo propio (pitidos C3, simulación, autoguardado) y el renderizador; la llama <c>Closed</c>.</summary>
     public void Dispose()
     {
+        _renderQueue?.Dispose();
         _autosaveTimer?.Stop();
         _liveReadoutTimer.Stop();
         DisposeCameraAudio();

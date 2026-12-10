@@ -84,6 +84,9 @@
                             <MenuFlyout x:Name="CamerasMenu" Opening="OnCamerasOpening" />
                         </Button.Flyout>
                     </Button>
+                    <Button Content="Exportar…" Tag="anim.render" Click="OnActionClick" AutomationProperties.Name="Exportar animación" />
+                    <Button Content="Cola de render…" Tag="anim.renderQueue" Click="OnActionClick" AutomationProperties.Name="Cola de render" />
+                    <ToggleButton x:Name="TrailsButton" Content="Trayectorias" Tag="anim.trails" Click="OnActionClick" AutomationProperties.Name="Líneas de trayectoria del explosionado" />
                     <Button Content="Generar ▾" AutomationProperties.Name="Generar animación" ToolTipService.ToolTip="Animaciones generadas: el montaje desde la guía, el explosionado o el ensamblado del CAD y el giro alrededor, como claves normales que se retocan después">
                         <Button.Flyout>
                             <MenuFlyout>

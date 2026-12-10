@@ -1016,9 +1016,13 @@ public sealed partial class EditorSession
     }
 
     /// <summary>Un icono por componente con aviso, 6 mm sobre su caja; varios avisos de la misma pieza van en un solo texto con la severidad mayor.</summary>
-    public IEnumerable<WarningIcon> WarningIcons()
+    public IEnumerable<WarningIcon> WarningIcons() => WarningIcons(AllWarnings);
+
+    /// <summary>Iconos de una lista concreta, como los avisos guardados en una toma.</summary>
+    public IEnumerable<WarningIcon> WarningIcons(IEnumerable<CircuitWarning> warnings)
     {
-        foreach (var group in AllWarnings.GroupBy(w => w.ComponentId))
+        ArgumentNullException.ThrowIfNull(warnings);
+        foreach (var group in warnings.GroupBy(w => w.ComponentId))
         {
             if (Views.Layout.PlacementOf(group.Key) is not { } p) continue;
             float top = _catalog.Find(Views.Circuit.Component(group.Key).DefinitionId)?.Bounds?.Max.Y ?? 0.01f;
