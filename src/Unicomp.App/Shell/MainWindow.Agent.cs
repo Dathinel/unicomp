@@ -109,13 +109,6 @@ internal sealed partial class MainWindow
         return done.Task;
     }
 
-    internal async Task CloseInBackgroundAsync()
-    {
-        if (_document is { } document) await document.WriteAutosaveAsync();
-        _allowClose = true;
-        Close();
-    }
-
     /// <summary>Sobrescribir un archivo o descartar cambios: lo decide la persona, y sin respuesta es que no.</summary>
     private async Task<bool> AskAgentAsync(string what, IReadOnlyList<string> affects)
     {

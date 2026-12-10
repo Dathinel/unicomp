@@ -45,7 +45,7 @@ public sealed class DocumentSessionTests
     }
 
     [Fact]
-    public async Task Atomic_save_failure_preserves_the_previous_file_and_removes_the_temporary()
+    public async Task Atomic_save_failure_preserves_the_previous_file_and_the_complete_temporary()
     {
         using var dir = new TempDirectory();
         var doc = Create(dir);
@@ -59,7 +59,11 @@ public sealed class DocumentSessionTests
         }
         Assert.Equal(previous, File.ReadAllBytes(path));
         Assert.True(doc.HasChanges);
-        Assert.Empty(Directory.GetFiles(System.IO.Path.GetDirectoryName(path)!, "*.tmp"));
+        string temporary = Assert.Single(Directory.GetFiles(System.IO.Path.GetDirectoryName(path)!, "*.tmp"));
+        using var saved = File.OpenRead(temporary);
+        var restored = new EditorSession(doc.Editor.Views.Catalog);
+        restored.Load(saved);
+        Assert.Single(restored.Views.Assembly.Circuit.Components);
     }
 
     [Theory]

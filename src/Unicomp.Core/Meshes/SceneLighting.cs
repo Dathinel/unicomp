@@ -35,7 +35,7 @@ public sealed record SceneLighting
 
     public void Validate()
     {
-        if (Lights is null || Lights.Count > 4 || !float.IsFinite(Ambient) || Ambient < 0 || Ambient > 10
+        if (Lights is null || Lights.Contains(null!) || Lights.Count > 4 || !float.IsFinite(Ambient) || Ambient < 0 || Ambient > 10
             || Hdri is { Length: > 8_388_608 } || Camera is not null && (Camera.Length != 7 || Camera.Any(v => !float.IsFinite(v))))
             throw new InvalidDataException("Escena inválida: hasta cuatro luces y HDRI de hasta 8 MB.");
         foreach (var light in Lights) light.Validate();

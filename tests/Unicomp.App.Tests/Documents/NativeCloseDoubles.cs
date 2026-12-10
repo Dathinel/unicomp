@@ -16,9 +16,16 @@ namespace Unicomp.App.Shell
     internal sealed partial class MainWindow(DocumentSession document, bool unsaved = false, bool allowClose = false)
     {
         private readonly DocumentSession? _document = document;
-        private readonly bool _allowClose = allowClose;
+        private bool _allowClose = allowClose;
+        private bool _confirmingClose;
+        private bool _closed;
+        private TimeSpan CloseWait { get; set; } = TimeSpan.FromSeconds(5);
+        public void SetCloseWait(TimeSpan maximum) => CloseWait = maximum;
+        public bool Closed => _closed;
+        private void Close() => _closed = true;
         private bool HasChanges => _document?.HasChanges == true;
-        private static TeamDouble Team => new(false);
+        private TeamDouble Team { get; } = new();
+        public Task QueueTeamWork(Func<Task> work) => Team.Queue.Enqueue(work);
         private CanvasDouble Canvas { get; } = new(new CodeDouble(unsaved));
         public int Confirmations { get; private set; }
 
@@ -37,6 +44,23 @@ namespace Unicomp.App.Shell
 
         private sealed record CodeDouble(bool HasUnsaved);
         private sealed record CanvasDouble(CodeDouble Code);
-        private sealed record TeamDouble(bool Busy);
+        private sealed class TeamDouble
+        {
+            public SerialWork Queue { get; } = new();
+            public bool Busy => Queue.Busy;
+            public Task<bool> DrainAsync(TimeSpan max) => Queue.DrainAsync(max);
+        }
+    }
+}
+
+namespace Unicomp.App
+{
+    internal static class App
+    {
+        internal static string? WriteError(string text)
+        {
+            File.AppendAllText(Path.Combine(Services.AppDataPaths.Root, "cierre.log"), text + Environment.NewLine);
+            return null;
+        }
     }
 }

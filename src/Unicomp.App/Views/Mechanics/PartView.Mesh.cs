@@ -256,14 +256,6 @@ internal sealed partial class PartView : IDisposable
         });
     }
 
-    public void Dispose()
-    {
-        _cyclesStop?.Cancel();
-        _cyclesStop?.Dispose();
-        _cyclesStop = null;
-        _previewTimer?.Stop();
-    }
-
     private async Task RenderCycles(string executable, string output)
     {
         if (_cyclesStop is not null || Part.Definition is not { } part) return;
@@ -289,23 +281,32 @@ internal sealed partial class PartView : IDisposable
 
     private async Task EditInBlender(string executable)
     {
-        if (Part.Definition?.Detail is not { } detail || _services is null) return;
+        if (_blenderStop is not null || Part.Definition?.Detail is not { } detail || _services is null) return;
         string partId = Part.Definition.Id;
-        string folder = Path.Combine(Shell.EditorServices.LibraryLocations.Own, ".blender-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(folder);
+        using var stop = BeginBlenderEdit(partId);
+        string folder = Path.Combine(Path.GetTempPath(), "unicomp-blender-" + Guid.NewGuid().ToString("N"));
         try
         {
+            Directory.CreateDirectory(folder);
             string input = Path.Combine(folder, "detalle.glb");
-            await File.WriteAllBytesAsync(input, GlbWriter.Write(detail.Evaluate().Triangulate(), Part.Definition.Surface));
-            byte[]? edited = await BlenderBridge.EditAsync(BlenderBridge.Find(executable) ?? throw new IOException("Blender no está instalado."), input, CancellationToken.None);
-            if (edited is null || Part.Definition?.Id != partId) return;
+            await File.WriteAllBytesAsync(input, GlbWriter.Write(detail.Evaluate().Triangulate(), Part.Definition.Surface), stop.Token);
+            byte[]? edited = await BlenderBridge.EditAsync(BlenderBridge.Find(executable) ?? throw new IOException("Blender no está instalado."), input, stop.Token);
+            stop.Token.ThrowIfCancellationRequested();
+            if (edited is null) return;
+            if (Part.Definition?.Id != partId) { Status.Text = "El detalle devuelto por Blender se descartó porque cambió la pieza."; return; }
             var triangles = TriangleMesh.FromGlb(GlbReader.Read(edited));
             float[] positions = triangles.Positions.SelectMany(p => new[] { p.X * 1000, -p.Z * 1000, p.Y * 1000 }).ToArray();
             var next = MeshDetail.FromMesh(EditMesh.FromTriangles(positions, triangles.Indices.ToArray()));
             _services.Session.Views.EditCad("detalle devuelto por Blender", () => { Part.Definition!.Detail = next; Part.Definition.Surface = triangles.Surface; });
             PushScene(Part.Definition); FillMesh();
         }
+        catch (OperationCanceledException) { Status.Text = "Edición en Blender cancelada al cerrar o cambiar la pieza."; }
         catch (Exception ex) when (ex is IOException or InvalidDataException or System.ComponentModel.Win32Exception) { Status.Text = ex.Message; }
-        finally { Directory.Delete(folder, true); }
+        finally
+        {
+            _blenderStop = null;
+            _blenderPartId = null;
+            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+        }
     }
 }

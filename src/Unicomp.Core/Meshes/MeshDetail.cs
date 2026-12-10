@@ -20,7 +20,8 @@ public sealed class MeshDetail
 
     public EditMesh BaseMesh()
     {
-        if (Positions is null || Faces is null || Modifiers is null || Positions.Length % 3 != 0 || Modifiers.Count > 64)
+        if (Positions is null || Faces is null || Modifiers is null || Faces.Contains(null!) || Modifiers.Contains(null!)
+            || Positions.Length % 3 != 0 || Modifiers.Count > 64)
             throw new InvalidDataException("Datos de malla incompletos o pila demasiado larga.");
         return new(Enumerable.Range(0, Positions.Length / 3).Select(i => new Vector3(Positions[i * 3], Positions[i * 3 + 1], Positions[i * 3 + 2])), Faces, SmoothNormals);
     }
@@ -28,7 +29,7 @@ public sealed class MeshDetail
     public EditMesh Evaluate()
     {
         var pipeline = new MeshPipeline(BaseMesh());
-        pipeline.Modifiers.AddRange(Modifiers.Select(m => new MeshModifier(m.Kind, m.Amount, m.Count, m.Enabled) { Operand = m.Operand?.BaseMesh() }));
+        pipeline.Modifiers.AddRange(Modifiers.Select(m => new MeshModifier(m.Kind, m.Amount, m.Count, m.Enabled) { Operand = m.Operand?.Evaluate() }));
         return pipeline.Evaluate();
     }
 

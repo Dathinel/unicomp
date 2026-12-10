@@ -21,11 +21,17 @@ public static class BlenderBridge
             var start = new ProcessStartInfo(executable) { UseShellExecute = false, WorkingDirectory = folder };
             foreach (string arg in new[] { "--factory-startup", "--python", script, "--", Path.GetFullPath(glb), output }) start.ArgumentList.Add(arg);
             using var process = Process.Start(start) ?? throw new IOException("No se pudo abrir Blender.");
+            using var registration = cancellationToken.Register(() =>
+            {
+                try { if (!process.HasExited) process.Kill(entireProcessTree: true); }
+                catch (InvalidOperationException) { }
+            });
             try { await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false); }
             finally
             {
                 if (!process.HasExited) { process.Kill(entireProcessTree: true); await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false); }
             }
+            cancellationToken.ThrowIfCancellationRequested();
             if (process.ExitCode != 0) throw new IOException("Blender terminó con un error.");
             return File.Exists(output) ? GlbRoundTrip.RestoreExtras(original, await File.ReadAllBytesAsync(output, cancellationToken).ConfigureAwait(false)) : null;
         }

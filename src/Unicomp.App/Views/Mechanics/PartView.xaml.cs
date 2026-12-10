@@ -63,6 +63,7 @@ internal sealed partial class PartView : UserControl, IEditorView
     /// <summary>Rehace el panel con la pieza abierta; si su árbol cambió, la regenera en segundo plano.</summary>
     public void Refresh()
     {
+        CancelBlenderIfPartChanged(_services?.Session.Part.Definition?.Id);
         if (_services is null || Part.Definition is not { } part)
         {
             Breadcrumb.Text = "Montaje › Mecánica";

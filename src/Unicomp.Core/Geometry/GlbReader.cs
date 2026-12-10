@@ -16,7 +16,7 @@ public static class GlbReader
     internal static byte[] ReadBytes(string path)
     {
         using var stream = File.OpenRead(path);
-        if (stream.Length > 64 << 20) throw new InvalidDataException("El GLB supera 64 MB.");
+        if (stream.Length > Array.MaxLength) throw new InvalidDataException("El GLB es demasiado grande para leerlo en memoria.");
         var bytes = new byte[(int)stream.Length];
         stream.ReadExactly(bytes);
         return bytes;
@@ -35,7 +35,6 @@ public static class GlbReader
     private static GlbModel Parse(ReadOnlyMemory<byte> glb)
     {
         var data = glb.Span;
-        if (data.Length > 64 << 20) throw new InvalidDataException("El GLB supera 64 MB.");
         if (data.Length < 20 || BinaryPrimitives.ReadUInt32LittleEndian(data) != MagicGltf)
             throw new InvalidDataException("No es un archivo GLB.");
         if (BinaryPrimitives.ReadUInt32LittleEndian(data[4..]) != 2)
@@ -83,7 +82,8 @@ public static class GlbReader
                     ? throw new InvalidDataException($"Una primitiva apunta al material {mi} de {materialCount}.")
                     : p.Material ?? -1)).ToArray())).ToArray();
 
-        var materials = (json.Materials ?? []).Select(m => new GlbMaterial(m.Name ?? "",
+        var usedMaterials = meshes.SelectMany(m => m.Primitives).Select(p => p.Material).ToHashSet();
+        var materials = (json.Materials ?? []).Select((m, materialIndex) => new GlbMaterial(m.Name ?? "",
             m.PbrMetallicRoughness?.BaseColorFactor ?? [1f, 1f, 1f, 1f],
             m.PbrMetallicRoughness?.MetallicFactor ?? 1f,
             m.PbrMetallicRoughness?.RoughnessFactor ?? 1f,
@@ -94,14 +94,15 @@ public static class GlbReader
             {
                 Name = m.Name ?? "Material", BaseColor = m.PbrMetallicRoughness?.BaseColorFactor ?? [1, 1, 1, 1],
                 Metallic = m.PbrMetallicRoughness?.MetallicFactor ?? 1, Roughness = m.PbrMetallicRoughness?.RoughnessFactor ?? 1,
-                Emission = m.EmissiveFactor ?? [0, 0, 0], ColorTexture = Image(m.PbrMetallicRoughness?.BaseColorTexture),
-                NormalTexture = Image(m.NormalTexture), MetallicRoughnessTexture = Image(m.PbrMetallicRoughness?.MetallicRoughnessTexture), EmissionTexture = Image(m.EmissiveTexture),
+                Emission = m.EmissiveFactor ?? [0, 0, 0], ColorTexture = Image(m.PbrMetallicRoughness?.BaseColorTexture, materialIndex),
+                NormalTexture = Image(m.NormalTexture, materialIndex), MetallicRoughnessTexture = Image(m.PbrMetallicRoughness?.MetallicRoughnessTexture, materialIndex), EmissionTexture = Image(m.EmissiveTexture, materialIndex),
             },
         }).ToArray();
 
-        byte[]? Image(GltfTextureInfo? info)
+        byte[]? Image(GltfTextureInfo? info, int materialIndex)
         {
-            if (info is null || json.Textures is null || json.Images is null) return null;
+            if (info is null || !usedMaterials.Contains(materialIndex)) return null;
+            if (json.Textures is null || json.Images is null) throw new InvalidDataException("Textura fuera del GLB.");
             if (info.Index < 0 || info.Index >= json.Textures.Count) throw new InvalidDataException("Textura fuera del GLB.");
             int image = json.Textures[info.Index].Source;
             if (image < 0 || image >= json.Images.Count) throw new InvalidDataException("Imagen fuera del GLB.");
@@ -109,9 +110,15 @@ public static class GlbReader
             if (source.MimeType != "image/png" || source.BufferView is not { } index) return null;
             if (json.BufferViews is null || index < 0 || index >= json.BufferViews.Count) throw new InvalidDataException("Vista de imagen inválida.");
             var view = json.BufferViews[index];
-            if (view.Buffer != 0 || view.ByteOffset < 0 || view.ByteLength < 0 || view.ByteLength > 8 << 20 || view.ByteOffset > bin.Length - view.ByteLength)
+            if (view.Buffer != 0 || view.ByteLength > 8 << 20) return null;
+            if (view.ByteOffset < 0 || view.ByteLength < 0 || view.ByteOffset > bin.Length - view.ByteLength)
                 throw new InvalidDataException("Imagen fuera del buffer GLB.");
-            return bin.Slice(view.ByteOffset, view.ByteLength).ToArray();
+            var png = bin.Span.Slice(view.ByteOffset, view.ByteLength);
+            if (png.Length < 24 || !png[..8].SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })
+                || !png.Slice(12, 4).SequenceEqual("IHDR"u8)
+                || BinaryPrimitives.ReadUInt32BigEndian(png[16..]) is 0 or > 4096
+                || BinaryPrimitives.ReadUInt32BigEndian(png[20..]) is 0 or > 4096) return null;
+            return png.ToArray();
         }
 
         var nodes = (json.Nodes ?? []).Select(n =>

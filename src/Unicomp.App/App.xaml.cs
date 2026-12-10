@@ -81,7 +81,7 @@ public partial class App : Application
             closeEvent = new EventWaitHandle(false, EventResetMode.AutoReset, AgentPipe.CloseEventNameFor(AppDataPaths.Root));
             closeWait = ThreadPool.RegisterWaitForSingleObject(closeEvent,
                 (_, _) => window.DispatcherQueue.TryEnqueue(() => UiTask.Run(window.CloseInBackgroundAsync())),
-                null, Timeout.Infinite, executeOnlyOnce: true);
+                null, Timeout.Infinite, executeOnlyOnce: false);
         }
         Program.Metrics.Milestone("ventana_activada");
         if (settingsWarning is not null)

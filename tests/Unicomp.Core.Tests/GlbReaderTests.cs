@@ -8,6 +8,66 @@ public class GlbReaderTests
 {
     private static GlbModel Load(string name) => GlbReader.Read(Path.Combine(AppContext.BaseDirectory, "Datos", name));
 
+    [Theory]
+    [InlineData(8_388_609, 0, 1, "image/png")]
+    [InlineData(67_108_865, 0, 1, "image/png")]
+    [InlineData(100, 1, 1, "image/png")]
+    [InlineData(100, 0, 4097, "image/png")]
+    [InlineData(100, 0, 1, "image/jpeg")]
+    public void Unsupported_texture_keeps_the_mesh(int bytes, int buffer, int width, string mime)
+    {
+        byte[] glb = TexturedTriangle(bytes, buffer, width, mime);
+        string path = Path.Combine(Path.GetTempPath(), "ucdatos-" + Guid.NewGuid().ToString("N") + ".glb");
+        try
+        {
+            File.WriteAllBytes(path, glb);
+            var model = GlbReader.Read(path);
+            Assert.Equal(3, Assert.Single(Assert.Single(model.Meshes).Primitives).Positions.Length);
+            Assert.Null(Assert.Single(model.Materials).Surface!.ColorTexture);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void Unused_material_does_not_read_its_invalid_texture()
+    {
+        var model = GlbReader.Read(TexturedTriangle(100, 0, 1, "image/png", used: false, texture: 99));
+        Assert.Single(model.Meshes);
+        Assert.Null(Assert.Single(model.Materials).Surface!.ColorTexture);
+    }
+
+    [Fact]
+    public void Used_texture_index_out_of_range_is_still_rejected()
+    {
+        Assert.Throws<InvalidDataException>(() => GlbReader.Read(TexturedTriangle(100, 0, 1, "image/png", texture: 99)));
+    }
+
+    [Fact]
+    public void Supported_png_is_preserved()
+    {
+        var model = GlbReader.Read(TexturedTriangle(100, 0, 1, "image/png"));
+        Assert.Equal(100, Assert.Single(model.Materials).Surface!.ColorTexture!.Length);
+    }
+
+    private static byte[] TexturedTriangle(int bytes, int buffer, int width, string mime, bool used = true, int texture = 0)
+    {
+        byte[] bin = new byte[36 + bytes];
+        byte[] png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==");
+        png.CopyTo(bin, 36);
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32BigEndian(bin.AsSpan(52), (uint)width);
+        string material = used ? ",\"material\":0" : "";
+        string json = $$"""
+            {"nodes":[{"mesh":0}],"scenes":[{"nodes":[0]}],
+             "meshes":[{"primitives":[{"attributes":{"POSITION":0}{{material}}}]}],
+             "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"}],
+             "buffers":[{"byteLength":{{bin.Length}}},{"uri":"texturas.bin","byteLength":{{bytes}}}],
+             "bufferViews":[{"buffer":0,"byteLength":36},{"buffer":{{buffer}},"byteOffset":36,"byteLength":{{bytes}}}],
+             "images":[{"bufferView":1,"mimeType":"{{mime}}"}],"textures":[{"source":0}],
+             "materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":{{texture}} } } } ] }
+            """;
+        return GlbBytes(System.Text.Encoding.UTF8.GetBytes(json), bin);
+    }
+
     [Fact]
     public void Fc51_pins_arrive_as_nodes_with_extras()
     {

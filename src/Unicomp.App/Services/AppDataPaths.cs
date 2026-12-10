@@ -36,8 +36,10 @@ public static class AppDataPaths
         path = Path.GetFullPath(path);
         validateWrite?.Invoke(path);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        CleanOldTemporaries(path);
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         bool created = false;
+        bool promoting = false;
         try
         {
             validateWrite?.Invoke(path);
@@ -49,12 +51,34 @@ public static class AppDataPaths
             }
 
             validateWrite?.Invoke(path);
-            if (File.Exists(path)) File.Replace(temp, path, null);
-            else File.Move(temp, path);
+            promoting = true;
+            try { File.Move(temp, path, overwrite: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new IOException($"No se pudo sustituir «{path}». La copia nueva se conserva en «{temp}».", ex);
+            }
         }
         finally
         {
-            if (created) File.Delete(temp);
+            if (created && !promoting) File.Delete(temp);
+        }
+    }
+
+    private static void CleanOldTemporaries(string path)
+    {
+        string prefix = Path.GetFileName(path) + ".";
+        var cutoff = DateTime.UtcNow.AddDays(-1);
+        foreach (string file in Directory.EnumerateFiles(Path.GetDirectoryName(path)!, prefix + "*.tmp"))
+        {
+            string name = Path.GetFileName(file);
+            if (name.Length != prefix.Length + 32 + 4 || !name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+                || !Guid.TryParseExact(name.AsSpan(prefix.Length, 32), "N", out _)) continue;
+            try
+            {
+                if ((File.GetAttributes(file) & FileAttributes.ReparsePoint) == 0 && File.GetLastWriteTimeUtc(file) < cutoff)
+                    File.Delete(file);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 

@@ -331,6 +331,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
             Canvas.Code.Refresh();
             Canvas.Code.RefreshCommentPins();
         }
+        Canvas.Part.CancelBlenderIfPartChanged(session.Part.Definition?.Id);
         if (Canvas.PartOpen) Canvas.Part.Refresh();
         // Ctrl+Z, la pieza editada en otro contexto o abrir otro archivo: el plano se recompone con el montaje de ahora (D-001).
         if (Canvas.DrawingOpen) Canvas.Drawing.RefreshIfChanged();

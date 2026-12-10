@@ -204,6 +204,7 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
     /// <summary>Montaje, Esquema, Dividido o Mecánica: en Esquema el 3D deja de pintar; al mostrar el esquema se encuadra; en Mecánica el 3D pinta Mechanics o, con <paramref name="sketch"/>, se abre el boceto.</summary>
     public void Show(CanvasView view, bool sketch = false, bool part = false, bool drawing = false)
     {
+        Part.CancelBlenderIfPartChanged(_services?.Session.Part.Definition?.Id);
         View = view;
         bool code = view == CanvasView.Code;
         Code.Visibility = code ? Visibility.Visible : Visibility.Collapsed;

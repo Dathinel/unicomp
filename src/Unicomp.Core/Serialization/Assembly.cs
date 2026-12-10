@@ -102,11 +102,18 @@ public static class AssemblyJson
             if (!Rodaje.Packages.Identifiers.IsValid(requirement.Package) || !Rodaje.Packages.PackageVersion.TryParse(requirement.Min, out _))
                 throw new JsonException("Requisito de biblioteca no válido.");
         if (a.Animation?.Problem() is { } animationProblem) throw new JsonException("montaje.json: " + animationProblem);
-        a.Lighting?.Validate();
-        foreach (var part in a.Mechanics!.PartDefinitions)
+        try
         {
-            if (part.Detail is { } detail) _ = detail.BaseMesh();
-            part.Surface?.Validate();
+            a.Lighting?.Validate();
+            foreach (var part in a.Mechanics!.PartDefinitions)
+            {
+                if (part.Detail is { } detail) _ = detail.Evaluate();
+                part.Surface?.Validate();
+            }
+        }
+        catch (InvalidDataException ex)
+        {
+            throw new JsonException("montaje.json: " + ex.Message, ex);
         }
         // v4 o anterior, o un Uid repetido a mano: Uid deterministas de la referencia (E0).
         a.Circuit!.EnsureUids();
