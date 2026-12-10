@@ -86,7 +86,7 @@ public class NgspiceBehaviorTests
         Compare(c, 16);
     }
 
-    [Theory]
+    [NgspiceTheory]
     [InlineData(0)]      // suelo: la unión baja sujeta el nodo de ganancia contra la etapa de entrada (21 mV)
     [InlineData(0.0158)] // la oscuridad de la estación (31 mV)
     [InlineData(0.05)]

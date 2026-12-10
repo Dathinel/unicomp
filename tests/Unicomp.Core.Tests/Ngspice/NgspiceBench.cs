@@ -268,7 +268,7 @@ internal static class NgspiceBench
         Directory.CreateDirectory(dir);
         string file = Path.Combine(dir, $"val-{Guid.NewGuid():N}.cir");
         File.WriteAllText(file, deck, new UTF8Encoding(false));
-        var psi = new ProcessStartInfo(ExePath!, $"-b {QuotePath(file)}")
+        var psi = new ProcessStartInfo(ExePath ?? throw new InvalidOperationException(Missing), $"-b {QuotePath(file)}")
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,

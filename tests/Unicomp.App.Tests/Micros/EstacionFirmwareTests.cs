@@ -153,7 +153,7 @@ public sealed class EstacionFirmwareTests(ITestOutputHelper output)
     }
 
     [QemuStationModulesTheory]
-    [InlineData("modulo", false)] [InlineData("modulo-scl", true)]
+    [InlineData("modulo-pre-scl", false)] [InlineData("modulo", true)]
     public void F1_4_el_escaneo_encuentra_0x38_y_0x77_y_las_medidas_siguen_al_estimulo(string moduleName, bool stretch)
     {
         string module = StationModule(moduleName);
@@ -335,7 +335,7 @@ public sealed class EstacionFirmwareTests(ITestOutputHelper output)
 
     /// <summary>F1.4, tercera parte: el módulo AHT20+BMP280 sin sus resistencias de pull-up, con el firmware real.</summary>
     [QemuStationModulesTheory]
-    [InlineData("modulo", false)] [InlineData("modulo-scl", true)]
+    [InlineData("modulo-pre-scl", false)] [InlineData("modulo", true)]
     public void Sin_pull_ups_el_firmware_real_no_encuentra_los_sensores_y_el_bus_dice_la_causa(string moduleName, bool stretch)
     {
         var bare = QemuBench.Catalog with
