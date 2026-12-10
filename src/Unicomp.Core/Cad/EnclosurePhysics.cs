@@ -15,10 +15,12 @@ public static class EnclosurePhysics
         if (!simulation.Converged) throw new InvalidOperationException("La simulación no converge: no se puede estimar el calor.");
         var size = spec.Interior.Max - spec.Interior.Min;
         Positive(size.X); Positive(size.Y); Positive(size.Z);
+        Positive(spec.Wall);
         var powers = simulation.Elements.Where(e => spec.Components.Contains(e.Name, StringComparer.Ordinal)).Select(e => e.Power).ToArray();
         if (powers.Any(p => !double.IsFinite(p))) throw new InvalidOperationException("Falta una potencia finita en la simulación.");
         double power = powers.Sum(p => Math.Max(0, p));
-        double area = 2 * ((double)size.X * size.Y + (double)size.X * size.Z + (double)size.Y * size.Z);
+        double x = size.X + 2 * spec.Wall / 1000, y = size.Y + 2 * spec.Wall / 1000, z = size.Z + 2 * spec.Wall / 1000;
+        double area = 2 * (x * y + x * z + y * z);
         double rise = ventArea > 0 ? VentedRise(power, ventArea, size.Y, ambient) : ClosedRise(power, area);
         return new(power, rise, ambient + rise);
     }

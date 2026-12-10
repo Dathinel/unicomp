@@ -21,18 +21,9 @@ public static class EnclosureCad
         string solid = Add(part, new Feature("", FeatureKinds.Extrude).With("sketch", profile).With("distance", N(depth)), "Exterior");
         Add(part, new Feature("", FeatureKinds.Shell).With("thickness", N(spec.Wall))
             .WithRefs("faces", new TopoRef { Feature = solid, Role = "cap-end" }), "Vaciado de la caja");
-        foreach (var operation in plan.Operations) Append(part, operation, spec);
         string lid = Profile(part, new(x, y, z + depth + spec.Clearance), new(0, 0, 1), w, h, 0, null, corner: true);
         Add(part, new Feature("", FeatureKinds.Extrude).With("sketch", lid).With("distance", N(spec.Wall)).With("op", "newBody"), "Tapa");
-        for (int i = 0; i < part.Features.Count; i++)
-        {
-            var f = part.Features[i];
-            if (f.Kind != FeatureKinds.Point || f.Origin is null) continue;
-            var source = plan.Operations.First(o => o.Origin == f.Origin);
-            part.Features[i] = f.With("originOffsetX", N(double.Parse(f.Param("x")!, CultureInfo.InvariantCulture) - source.Position.X))
-                .With("originOffsetY", N(double.Parse(f.Param("y")!, CultureInfo.InvariantCulture) - source.Position.Y))
-                .With("originOffsetZ", N(double.Parse(f.Param("z")!, CultureInfo.InvariantCulture) - source.Position.Z));
-        }
+        foreach (var operation in plan.Operations) Append(part, operation, spec);
         return part;
     }
 
@@ -47,10 +38,26 @@ public static class EnclosureCad
             var op = plan?.Operations.FirstOrDefault(o => o.Origin == origin);
             string? error = op?.Error ?? (op is null ? $"El origen {origin} desapareció o falta validar la electrónica." : null);
             f = f.With("originError", error ?? "");
-            if (op is not null && f.Kind == FeatureKinds.Point && f.Param("originOffsetX") is not null)
-                f = f.With("x", N(op.Position.X + double.Parse(f.Param("originOffsetX")!, CultureInfo.InvariantCulture)))
-                    .With("y", N(op.Position.Y + double.Parse(f.Param("originOffsetY")!, CultureInfo.InvariantCulture)))
-                    .With("z", N(op.Position.Z + double.Parse(f.Param("originOffsetZ")!, CultureInfo.InvariantCulture)));
+            if (op is not null && part.Enclosure is { } spec && f.Kind == FeatureKinds.Extrude)
+            {
+                bool bore = op.Kind == "mount" && f.Param("op") == "cut";
+                var (at, direction, diameter, distance) = Geometry(op, spec, bore);
+                f = f.With("distance", N(distance));
+                if (copy.Find(f.Param("sketch")) is { Sketch: { } sketch } profile
+                    && copy.Find(profile.Ref("plane")?.Feature) is { } plane)
+                {
+                    var frame = Frame3d.Stable(at, direction) with { Origin = at };
+                    Point3d[] points = [at, frame.At(1, 0), frame.At(0, 1)];
+                    var refs = plane.RefList("points");
+                    for (int p = 0; p < Math.Min(refs.Count, points.Length); p++)
+                        if (copy.Find(refs[p].Feature) is { } point)
+                            copy.Features[copy.IndexOf(point.Id)] = point.With("x", N(points[p].X))
+                                .With("y", N(points[p].Y)).With("z", N(points[p].Z));
+                    var updated = ProfileSketch(sketch.Id, op.Width, op.Height, diameter);
+                    updated.Name = sketch.Name;
+                    copy.Features[copy.IndexOf(profile.Id)] = profile with { Sketch = updated };
+                }
+            }
             copy.Features[i] = f;
         }
         return copy;
@@ -59,12 +66,10 @@ public static class EnclosureCad
     private static void Append(PartDefinition part, EnclosureOperation op, EnclosureSpec spec)
     {
         bool mount = op.Kind == "mount";
-        var direction = mount ? new Point3d(0, 0, 1) : Unit(op.Direction);
-        var at = mount ? op.Position with { Z = spec.Interior.Min.Y * 1000.0 - .05 } : Plus(op.Position, Times(direction, spec.Wall + .1));
-        double diameter = mount ? op.Width : op.Diameter;
+        var (at, direction, diameter, distance) = Geometry(op, spec);
         string profile = Profile(part, at, direction, op.Width, op.Height, diameter, op.Origin);
         var feature = new Feature("", FeatureKinds.Extrude) { Origin = op.Origin };
-        feature = feature.With("sketch", profile).With("distance", N(mount ? Math.Max(3, op.Height) : 2 * spec.Wall + .2));
+        feature = feature.With("sketch", profile).With("distance", N(distance));
         if (!mount) feature = feature.With("op", "cut").With("reverse", "true");
         if (op.Error is { } error) feature = feature.With("originError", error);
         Add(part, feature, (mount ? "Torre " : "Abertura ") + op.Origin);
@@ -72,8 +77,20 @@ public static class EnclosureCad
         {
             string bore = Profile(part, at, direction, 0, 0, op.Diameter, op.Origin);
             Add(part, (new Feature("", FeatureKinds.Extrude) { Origin = op.Origin }).With("sketch", bore)
-                .With("distance", N(Math.Max(3, op.Height) + .2)).With("op", "cut"), "Taladro " + op.Origin);
+                .With("distance", N(Geometry(op, spec, bore: true).Distance)).With("op", "cut"), "Taladro " + op.Origin);
         }
+    }
+
+    private static (Point3d At, Point3d Direction, double Diameter, double Distance) Geometry(
+        EnclosureOperation op, EnclosureSpec spec, bool bore = false)
+    {
+        bool mount = op.Kind == "mount";
+        var direction = mount ? new Point3d(0, 0, 1) : Unit(op.Direction);
+        double clearance = !mount && direction.Z > 1 - 1e-9 ? spec.Clearance : 0;
+        var at = mount ? op.Position with { Z = spec.Interior.Min.Y * 1000.0 - .05 }
+            : Plus(op.Position, Times(direction, spec.Wall + clearance + .1));
+        return (at, direction, mount && !bore ? op.Width : op.Diameter,
+            mount ? Math.Max(3, op.Height) + (bore ? .2 : 0) : 2 * spec.Wall + clearance + .2);
     }
 
     private static string Profile(PartDefinition part, Point3d at, Point3d normal, double width, double height,
@@ -85,7 +102,13 @@ public static class EnclosureCad
         string a = Point(at), b = Point(frame.At(1, 0)), c = Point(frame.At(0, 1));
         string plane = Add(part, (new Feature("", FeatureKinds.Plane) { Origin = origin }).With("mode", "threePoints")
             .WithRefs("points", TopoRef.OfFeature(a, "point"), TopoRef.OfFeature(b, "point"), TopoRef.OfFeature(c, "point")), "Plano de la caja");
-        var sketch = new Sketch { Id = "S" + part.Features.Count.ToString(CultureInfo.InvariantCulture), Name = "Perfil de la caja" };
+        var sketch = ProfileSketch("S" + part.Features.Count.ToString(CultureInfo.InvariantCulture), width, height, diameter, corner);
+        return Add(part, new Feature("", FeatureKinds.Sketch) { Origin = origin, Sketch = sketch, Refs = new Dictionary<string, IReadOnlyList<TopoRef>> { ["plane"] = [TopoRef.OfFeature(plane, "plane")] } }, "Perfil de la caja");
+    }
+
+    private static Sketch ProfileSketch(string sketchId, double width, double height, double diameter, bool corner = false)
+    {
+        var sketch = new Sketch { Id = sketchId, Name = "Perfil de la caja" };
         string Pt(double px, double py, string owner)
         {
             string id = sketch.NewId("P");
@@ -109,7 +132,7 @@ public static class EnclosureCad
                 sketch.Entities.Add(new(id, SketchEntityKind.Line) { A = pId, B = qId });
             }
         }
-        return Add(part, new Feature("", FeatureKinds.Sketch) { Origin = origin, Sketch = sketch, Refs = new Dictionary<string, IReadOnlyList<TopoRef>> { ["plane"] = [TopoRef.OfFeature(plane, "plane")] } }, "Perfil de la caja");
+        return sketch;
     }
 
     private static string Add(PartDefinition part, Feature feature, string name)

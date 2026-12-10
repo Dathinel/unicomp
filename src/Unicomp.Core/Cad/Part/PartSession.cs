@@ -50,7 +50,14 @@ public sealed class PartSession(EditorSession owner)
         ArgumentNullException.ThrowIfNull(part);
         var m = model ?? Mechanics;
         var context = PartContext.For(m, instance ?? Instances(part, m).FirstOrDefault());
-        return part.Enclosure is { } spec ? context with { EnclosurePlan = EnclosurePlanner.Plan(spec, Views.Circuit, Views.Layout, Views.Catalog) } : context;
+        try
+        {
+            return part.Enclosure is { } spec ? context with { EnclosurePlan = EnclosurePlanner.Plan(spec, Views.Circuit, Views.Layout, Views.Catalog) } : context;
+        }
+        catch (ArgumentException)
+        {
+            return context;
+        }
     }
 
     /// <summary>Abre una pieza en el contexto Pieza (null vuelve a Ensamblaje).</summary>

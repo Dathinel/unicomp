@@ -11,6 +11,8 @@ namespace Unicomp.Core.Cad;
 /// <summary>Interior en el marco del montaje (metros, Y vertical); derivadas en CAD (mm, Z vertical).</summary>
 public sealed record EnclosureSpec(Aabb Interior, IReadOnlyList<string> Components)
 {
+    private readonly IReadOnlyList<string> _components = Components ?? [];
+    public IReadOnlyList<string> Components { get => _components; init => _components = value ?? []; }
     public double Wall { get; init; } = 2;
     public double Clearance { get; init; } = .3;
     public bool Metal { get; init; }
@@ -38,6 +40,7 @@ public static class EnclosurePlanner
         Validate(spec);
         var operations = new List<EnclosureOperation>();
         var warnings = new List<string>();
+        var keepouts = new List<(string Origin, Aabb Box)>();
         var seed = new StringBuilder();
         seed.Append(CultureInfo.InvariantCulture, $"{spec.Interior.Min}|{spec.Interior.Max}|{spec.Wall:R}|{spec.Clearance:R}|{spec.Metal}|{spec.Ip}");
         foreach (var component in circuit.Components.OrderBy(c => c.Reference, StringComparer.Ordinal))
@@ -58,7 +61,7 @@ public static class EnclosurePlanner
             {
                 var position = At(port.Position);
                 var direction = Dir(port.Direction);
-                var hit = Wall(spec.Interior, position, direction);
+                var hit = Wall(spec, position, direction);
                 double width = Math.Max(port.W, port.PlugClearance is { Count: 2 } p ? p[0] : 0) + 2 * spec.Clearance;
                 double height = Math.Max(port.H, port.PlugClearance is { Count: 2 } q ? q[1] : 0) + 2 * spec.Clearance;
                 operations.Add(new(component.Reference + "/" + port.Name, port.Kind == "air" ? "vent" : "port",
@@ -78,13 +81,17 @@ public static class EnclosurePlanner
             {
                 var box = zone.Box.Placed(placement.Position.ToNumerics(), placement.RotationDegrees);
                 if (spec.Metal && zone.Kind == "rf") warnings.Add($"La caja de metal bloquea la radio de {component.Reference}: {zone.Note}");
-                foreach (var mount in operations.Where(o => o.Kind == "mount" && Inside(box, World(o.Position))).ToArray())
-                {
-                    int index = operations.IndexOf(mount);
-                    operations[index] = mount with { Error = $"La fijación invade la zona reservada {component.Reference}/{zone.Name}." };
-                }
+                keepouts.Add((component.Reference + "/" + zone.Name, box));
                 seed.Append(CultureInfo.InvariantCulture, $"|{zone.Name}|{zone.Kind}|{box.Min}|{box.Max}");
             }
+        }
+        for (int i = 0; i < operations.Count; i++)
+        {
+            var mount = operations[i];
+            if (mount.Kind != "mount") continue;
+            foreach (var zone in keepouts)
+                if (Inside(zone.Box, World(mount.Position)))
+                    operations[i] = mount with { Error = $"La fijación invade la zona reservada {zone.Origin}." };
         }
         foreach (var wire in layout.Wires.OrderBy(w => w.Id, StringComparer.Ordinal))
         {
@@ -125,8 +132,9 @@ public static class EnclosurePlanner
         return inferred;
     }
 
-    private static (Vector3 Position, double Distance)? Wall(Aabb box, Vector3 position, Vector3 direction)
+    private static (Vector3 Position, double Distance)? Wall(EnclosureSpec spec, Vector3 position, Vector3 direction)
     {
+        var box = spec.Interior;
         float[] p = [position.X, position.Y, position.Z], d = [direction.X, direction.Y, direction.Z];
         float[] lo = [box.Min.X, box.Min.Y, box.Min.Z], hi = [box.Max.X, box.Max.Y, box.Max.Z];
         double length = direction.Length;
@@ -134,7 +142,7 @@ public static class EnclosurePlanner
         int axis = Array.IndexOf(d, d.MaxBy(Math.Abs));
         if (Math.Abs(d[axis]) / length < Math.Sqrt(.5)) return null;
         double t = ((d[axis] > 0 ? hi[axis] : lo[axis]) - p[axis]) / d[axis];
-        if (t < 0 || t * length >= .015) return null;
+        if (t * Math.Abs(d[axis]) < -spec.Wall / 1000 || t * length >= .015) return null;
         var at = position + direction * (float)t;
         return Inside(box, at, 1e-6f) ? (at, t * length) : null;
     }
@@ -158,6 +166,8 @@ public static class EnclosurePlanner
 
     private static void Validate(EnclosureSpec spec)
     {
+        if (spec.Components.Any(c => c is null))
+            throw new ArgumentException("La lista de componentes de la caja contiene una referencia nula.", nameof(spec));
         var b = spec.Interior;
         foreach (float v in new[] { b.Min.X, b.Min.Y, b.Min.Z, b.Max.X, b.Max.Y, b.Max.Z })
             if (!float.IsFinite(v)) throw new ArgumentException("La caja necesita coordenadas finitas.", nameof(spec));

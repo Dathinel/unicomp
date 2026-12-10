@@ -69,7 +69,8 @@ public sealed class EnclosureIntegrationTests
         var spec = new EnclosureSpec(new(new(0, 0, 0), new(.1f, .04f, .06f)), ["U1", "V1"]);
         var heat = EnclosurePhysics.FromSimulation(spec, sim, 25);
         Assert.Equal(1, heat.Power, 7);
-        Assert.Equal(25 + 1 / (5 * .028), heat.Temperature, 4);
+        double exteriorArea = 2 * (.104 * .044 + .104 * .064 + .044 * .064);
+        Assert.Equal(25 + 1 / (5 * exteriorArea), heat.Temperature, 4);
         Assert.Throws<ArgumentOutOfRangeException>(() => EnclosurePhysics.FromSimulation(spec, sim, double.NaN));
     }
 

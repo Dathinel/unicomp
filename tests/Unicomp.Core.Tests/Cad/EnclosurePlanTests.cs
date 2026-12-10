@@ -39,7 +39,7 @@ public sealed class EnclosurePlanTests
         Assert.True(EnclosurePlanner.Plan(spec, circuit, layout, catalog, plan).Blocks);
     }
 
-    private static (Circuit.Circuit Circuit, Layout3D.Layout3D Layout, ComponentCatalog Catalog) Station()
+    internal static (Circuit.Circuit Circuit, Layout3D.Layout3D Layout, ComponentCatalog Catalog) Station()
     {
         var c = new Circuit.Circuit { Components = [new("U1", "NodeMCU")] };
         var l = new Layout3D.Layout3D { Placements = [new("U1", Vector3.Zero)] };
