@@ -58,8 +58,8 @@ internal static class Program
         }
 
         Chaos = Services.Chaos.ChaosOptions.Parse(args, out string? chaosError);
-        // El caos no deja rastro fuera de su carpeta: sin UNICOMP_DATOS escribiría en los datos de la persona.
-        if (chaosError is not null || Chaos is not null && !Services.AppDataPaths.Overridden)
+        // El caos y --fondo requieren su carpeta para no escribir en los datos de la persona.
+        if (chaosError is not null || (Chaos is not null || args.Contains("--fondo", StringComparer.OrdinalIgnoreCase)) && !Services.AppDataPaths.Overridden)
         {
             return 1;
         }

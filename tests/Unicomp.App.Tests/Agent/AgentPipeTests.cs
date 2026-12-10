@@ -345,6 +345,16 @@ public sealed class AgentPipeTests
     }
 
     [Fact]
+    public void The_close_event_name_is_stable_and_scoped_to_the_data_folder()
+    {
+        string name = AgentPipe.CloseEventNameFor(@"C:\a");
+        Assert.StartsWith(@"Local\unicomp-cerrar-", name, StringComparison.Ordinal);
+        Assert.Equal(name, AgentPipe.CloseEventNameFor(@"c:\A"));
+        Assert.NotEqual(name, AgentPipe.CloseEventNameFor(@"C:\b"));
+        Assert.Equal(AgentPipe.NameFor(@"C:\a")[AgentPipe.Prefix.Length..], name[@"Local\unicomp-cerrar-".Length..]);
+    }
+
+    [Fact]
     public void The_token_is_256_bits_and_only_its_hash_is_kept()
     {
         Assert.Equal(64, _token.Length);

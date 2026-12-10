@@ -2,6 +2,8 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
+using Unicomp.App.Services;
+using Unicomp.App.Services.Agent;
 using Unicomp.App.Services.Crashes;
 using Unicomp.App.Services.Settings;
 using Unicomp.App.Shell;
@@ -56,8 +58,12 @@ public partial class App : Application
         timer.Interval = TimeSpan.FromSeconds(2);
         timer.Tick += UiTimers.Guarded(() => SaveSettings());
         timer.Start();
+        EventWaitHandle? closeEvent = null;
+        RegisteredWaitHandle? closeWait = null;
         window.Closed += (_, _) =>
         {
+            closeWait?.Unregister(null);
+            closeEvent?.Dispose();
             timer.Stop();
             if (!background) WindowPlacement.Save(window, Settings.Current);
             SaveSettings(force: true);
@@ -69,6 +75,13 @@ public partial class App : Application
         else
         {
             window.Activate();
+        }
+        if (commandLine.Contains("--fondo", StringComparer.OrdinalIgnoreCase))
+        {
+            closeEvent = new EventWaitHandle(false, EventResetMode.AutoReset, AgentPipe.CloseEventNameFor(AppDataPaths.Root));
+            closeWait = ThreadPool.RegisterWaitForSingleObject(closeEvent,
+                (_, _) => window.DispatcherQueue.TryEnqueue(() => UiTask.Run(window.CloseInBackgroundAsync())),
+                null, Timeout.Infinite, executeOnlyOnce: true);
         }
         Program.Metrics.Milestone("ventana_activada");
         if (settingsWarning is not null)

@@ -86,7 +86,7 @@ public class AgentStdioTests
         Assert.Single(f.Session.Views.Circuit.Components);
         Assert.False(Mcp(f, remove.Replace("EXTRA", ",\"confirm\":true", StringComparison.Ordinal)).GetProperty("result").GetProperty("isError").GetBoolean());
         Assert.Empty(f.Session.Views.Circuit.Components);
-        Assert.Equal(["mcp", "mcp", "mcp", "mcp"], f.LogLines().Select(l => JsonDocument.Parse(l).RootElement.GetProperty("origin").GetString()));
+        Assert.Equal(["mcp", "mcp", "mcp", "mcp", "mcp", "mcp"], f.LogLines().Select(l => JsonDocument.Parse(l).RootElement.GetProperty("origin").GetString()));
     }
 
     [Theory]

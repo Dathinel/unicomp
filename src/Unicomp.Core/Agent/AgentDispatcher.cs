@@ -198,7 +198,17 @@ public sealed class AgentDispatcher(AgentHost host, ComponentCatalog catalog)
             bool mutates = (spec.Flags & (OrderTraits.Edits | OrderTraits.WritesFile | OrderTraits.DiscardsDocument)) != 0 && !dryRun;
             if (mutates && Host.Busy()) throw new AgentException("busy", "La persona está en mitad de una acción: reintenta en un momento.");
             if ((spec.Flags & OrderTraits.Deletes) != 0 && !confirm) throw ConfirmFirst(order);
-            if (mutates) Host.Log?.EnsureWritable();
+            if (mutates)
+            {
+                try
+                {
+                    Host.Log?.Append(origin, order, args, dryRun, "start", 0);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException or InvalidOperationException)
+                {
+                    throw new AgentException("log_failed", "No se puede escribir el registro de llamadas: la orden no se ejecuta.");
+                }
+            }
 
             using (var w = new Utf8JsonWriter(buffer))
             {
@@ -309,7 +319,7 @@ public sealed class AgentDispatcher(AgentHost host, ComponentCatalog catalog)
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ObjectDisposedException or InvalidOperationException)
         {
-            // La orden que cambia algo ya comprobó el registro antes de ejecutar; aquí solo queda una consulta sin rastro.
+            // Si cambió algo, queda la intención; una consulta puede quedar sin rastro.
         }
 
         document?.Dispose();

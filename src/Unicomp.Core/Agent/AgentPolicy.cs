@@ -129,8 +129,8 @@ public sealed class AgentPolicy(IEnumerable<string> folders, IEnumerable<string>
     }
 }
 
-/// <summary>Registro de llamadas: una línea JSON por llamada en <c>registro-AAAAMMDD.jsonl</c>, también las rechazadas. Guarda 30 días.</summary>
-public sealed class AgentLog(string directory, TimeProvider? time = null)
+/// <summary>Registro en <c>registro-AAAAMMDD.jsonl</c>: intención y resultado de los cambios, resultado de las consultas y rechazos. Guarda 30 días.</summary>
+public sealed class AgentLog(string directory, TimeProvider? time = null, Func<string, Stream>? open = null)
 {
     private const int LongText = 200;
     private readonly TimeProvider _time = time ?? TimeProvider.System;
@@ -141,34 +141,17 @@ public sealed class AgentLog(string directory, TimeProvider? time = null)
 
     private string FileOf(DateTimeOffset now) => Path.Combine(Directory, $"registro-{now:yyyyMMdd}.jsonl");
 
-    /// <summary>Comprueba que hoy se puede escribir, antes de ejecutar una orden que cambia algo: sin rastro no se actúa.</summary>
-    public void EnsureWritable()
-    {
-        try
-        {
-            lock (_gate)
-            {
-                System.IO.Directory.CreateDirectory(Directory);
-                using var probe = OpenForAppend();
-                Prune();
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            throw new AgentException("log_failed", "No se puede escribir el registro de llamadas: la orden no se ejecuta.");
-        }
-    }
-
     private const int MaxArgsBytes = 16 * 1024;
 
     // La app con la puerta y un --cli pueden escribir el mismo día: un escritor a la vez, con una espera corta, para no pisarse la línea.
-    private FileStream OpenForAppend()
+    private Stream OpenForAppend()
     {
         for (int attempt = 0; ; attempt++)
         {
             try
             {
-                return new FileStream(FileOf(_time.GetLocalNow()), FileMode.Append, FileAccess.Write, FileShare.Read);
+                return open is not null ? open(FileOf(_time.GetLocalNow()))
+                    : new FileStream(FileOf(_time.GetLocalNow()), FileMode.Append, FileAccess.Write, FileShare.Read);
             }
             catch (IOException) when (attempt < 50)
             {
@@ -222,6 +205,7 @@ public sealed class AgentLog(string directory, TimeProvider? time = null)
             using var stream = OpenForAppend();
             stream.Write(buffer.WrittenSpan);
             stream.WriteByte((byte)'\n');
+            Prune();
         }
     }
 
@@ -270,7 +254,8 @@ public sealed class AgentLog(string directory, TimeProvider? time = null)
         string limit = $"registro-{_time.GetLocalNow().AddDays(-30):yyyyMMdd}.jsonl";
         foreach (string file in System.IO.Directory.EnumerateFiles(Directory, "registro-????????.jsonl"))
         {
-            if (string.CompareOrdinal(Path.GetFileName(file), limit) < 0) File.Delete(file);
+            // Un registro viejo bloqueado no debe tumbar la orden: se borra en otro arranque.
+            if (string.CompareOrdinal(Path.GetFileName(file), limit) < 0) try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 }

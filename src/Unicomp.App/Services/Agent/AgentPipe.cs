@@ -51,6 +51,8 @@ public sealed partial class AgentPipe : IDisposable
     public static string NameFor(string dataRoot) =>
         Prefix + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(dataRoot).ToUpperInvariant())))[..16];
 
+    public static string CloseEventNameFor(string dataRoot) => @"Local\unicomp-cerrar-" + NameFor(dataRoot)[Prefix.Length..];
+
     public static string NewToken() => Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(32));
 
     public static string HashOf(string token) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(token ?? "")));

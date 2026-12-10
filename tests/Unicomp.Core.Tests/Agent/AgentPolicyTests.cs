@@ -192,7 +192,6 @@ public sealed class AgentPolicyTests : IDisposable
         File.WriteAllText(Path.Combine(directory, "registro-20261120.jsonl"), "reciente\n");
         File.WriteAllText(Path.Combine(directory, "otra-cosa.txt"), "ajeno");
         var log = new AgentLog(directory, time);
-        log.EnsureWritable();
         log.Append("puerta", "hello", System.Text.Json.JsonDocument.Parse("""{"token":"secreto-123"}""").RootElement, false, "ok", 1);
         Assert.Equal(["otra-cosa.txt", "registro-20261120.jsonl", "registro-20261209.jsonl"], Directory.EnumerateFiles(directory).Select(Path.GetFileName).Order());
         Assert.DoesNotContain("secreto-123", File.ReadAllText(Path.Combine(directory, "registro-20261209.jsonl")), StringComparison.Ordinal);

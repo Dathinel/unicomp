@@ -22,11 +22,11 @@ internal sealed class AgentFixture : IDisposable
     public List<string?> Saved { get; } = [];
     public List<string> Asked { get; } = [];
 
-    public AgentFixture(bool alwaysDryRun = false, double maxAdvanceSeconds = 60)
+    public AgentFixture(bool alwaysDryRun = false, double maxAdvanceSeconds = 60, Func<string, Stream>? openLog = null)
     {
         var catalog = StudentTestSupport.ExportedCatalog();
         Session = new EditorSession(catalog);
-        Log = new AgentLog(Path.Combine(Outside, "registro"));
+        Log = new AgentLog(Path.Combine(Outside, "registro"), open: openLog);
         Dispatcher = new AgentDispatcher(new AgentHost
         {
             Session = () => Session,
@@ -315,7 +315,7 @@ public class AgentDispatcherTests
     }
 
     [Fact]
-    public void Every_call_leaves_one_log_line_also_the_refused_ones()
+    public void Changes_log_start_and_result_and_refused_calls_log_the_result()
     {
         using var f = new AgentFixture();
         f.Send("component.add", Led);
@@ -324,14 +324,51 @@ public class AgentDispatcherTests
         f.Send("project.setInfo", """{"notes":"corta\nlínea"}""");
         f.Send("component.add", $$"""{"definition":"Resistencia_330","hole":"e20","reference":"{{new string('n', 300)}}\nlínea"}""");
         string[] lines = f.LogLines();
-        Assert.Equal(5, lines.Length);
+        Assert.Equal(8, lines.Length);
         var parsed = lines.Select(l => JsonDocument.Parse(l).RootElement).ToArray();
-        Assert.Equal(["ok", "unknown_order", "bad_request", "ok", "bad_args"], parsed.Select(p => p.GetProperty("code").GetString()));
-        Assert.Equal("corta\nlínea", parsed[3].GetProperty("args").GetProperty("notes").GetString());
+        Assert.Equal(["start", "ok", "unknown_order", "bad_request", "start", "ok", "start", "bad_args"], parsed.Select(p => p.GetProperty("code").GetString()));
+        Assert.Equal("corta\nlínea", parsed[5].GetProperty("args").GetProperty("notes").GetString());
         Assert.Equal("component.add", parsed[0].GetProperty("op").GetString());
         Assert.Equal("prueba", parsed[0].GetProperty("origin").GetString());
         // Un texto largo queda como longitud y huella, y sus saltos de línea no parten la línea del registro.
-        Assert.Equal(306, parsed[4].GetProperty("args").GetProperty("reference").GetProperty("len").GetInt32());
+        Assert.Equal(306, parsed[7].GetProperty("args").GetProperty("reference").GetProperty("len").GetInt32());
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Disk_full_preserves_the_document_or_the_start_record(int failingAppend)
+    {
+        int opened = 0;
+        using var f = new AgentFixture(openLog: path => ++opened == failingAppend
+            ? new FullDiskStream() : new FileStream(path, FileMode.Append, FileAccess.Write));
+        string before = f.Fingerprint();
+        long revision = f.Session.Revision;
+        string code = AgentFixture.Code(f.Send("component.add", Led));
+        if (failingAppend == 1)
+        {
+            Assert.Equal("log_failed", code);
+            Assert.Equal(before, f.Fingerprint());
+            Assert.Equal(revision, f.Session.Revision);
+        }
+        else
+        {
+            Assert.Equal("ok", code);
+            Assert.Single(f.Session.Views.Circuit.Components);
+            Assert.NotEqual(before, f.Fingerprint());
+            Assert.True(f.Session.Revision > revision);
+            using var line = JsonDocument.Parse(Assert.Single(f.LogLines()));
+            Assert.Equal("start", line.RootElement.GetProperty("code").GetString());
+            Assert.Equal(0, line.RootElement.GetProperty("ms").GetInt64());
+        }
+    }
+
+    private sealed class FullDiskStream : MemoryStream
+    {
+        public override void Write(byte[] buffer, int offset, int count) => throw Full();
+        public override void Write(ReadOnlySpan<byte> buffer) => throw Full();
+        public override void WriteByte(byte value) => throw Full();
+        private static IOException Full() => new("Disco lleno", unchecked((int)0x80070070));
     }
 
     [Fact]

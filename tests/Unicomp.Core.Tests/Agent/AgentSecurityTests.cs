@@ -214,7 +214,9 @@ public class AgentSecurityTests
         using var f = new AgentFixture { OpenFails = new InvalidDataException("archivo roto") };
         var response = f.Send("project.open", $$"""{"path":"{{f.PathOf("roto.unicomp")}}"}""");
         Assert.Equal("internal", AgentFixture.Code(response));
-        Assert.Contains("\"code\":\"internal\"", Assert.Single(f.LogLines()), StringComparison.Ordinal);
+        Assert.Equal(2, f.LogLines().Length);
+        Assert.Contains("\"code\":\"start\"", f.LogLines()[0], StringComparison.Ordinal);
+        Assert.Contains("\"code\":\"internal\"", f.LogLines()[1], StringComparison.Ordinal);
         Assert.Equal("ok", AgentFixture.Code(f.Send("project.info")));
     }
 
@@ -224,7 +226,8 @@ public class AgentSecurityTests
         using var f = new AgentFixture();
         var response = f.Raw("""{"v":1,"op":"component.add","args":{"definition":"\ud800","definition":"Resistencia_330","free":[0.2,0,0]}}""");
         if (AgentFixture.Code(response) == "ok") Assert.Single(f.Session.Views.Circuit.Components);
-        string line = Assert.Single(f.LogLines());
+        Assert.Equal(2, f.LogLines().Length);
+        string line = f.LogLines()[1];
         Assert.Contains("\"op\":\"component.add\"", line, StringComparison.Ordinal);
         Assert.Contains("ilegible", line, StringComparison.Ordinal);
     }
