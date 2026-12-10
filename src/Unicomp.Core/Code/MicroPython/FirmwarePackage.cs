@@ -6,7 +6,7 @@ namespace Unicomp.Core.Code.MicroPython;
 /// <summary>
 /// Un paquete de firmware de MicroPython para una placa (diseno-micros-fisica.md §3.4, ronda F7): el <c>.bin</c> oficial de
 /// micropython.org (licencia MIT), que se graba en 0x1000 de la flash. El SHA-256 es el que calculó Unicomp al bajarlo (micropython.org
-/// no publica ninguno): se comprueba al instalar y cada vez que se usa.
+/// no publica ninguno): se comprueba al instalar y cuando cambian el tamaño o la fecha del archivo.
 /// </summary>
 public sealed record FirmwarePackage(string Id, string Board, string Version, Uri Url, string FileName, string Sha256, long Size, string License, int FlashOffset, int FlashMiB)
 {
@@ -54,6 +54,9 @@ public static class FirmwareCatalog
 /// </summary>
 public sealed class FirmwareStore(string folder, string? extraFolder = null, Func<HttpClient>? http = null)
 {
+    private readonly Dictionary<string, (long Size, DateTime Modified, string Hash)> _fingerprints = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly System.Threading.Lock FlashGate = new();
+
     public string Folder { get; } = folder;
 
     public static string DefaultFolder() =>
@@ -77,7 +80,19 @@ public sealed class FirmwareStore(string folder, string? extraFolder = null, Fun
         {
             if (dir is null) continue;
             string path = Path.Combine(dir, package.FileName);
-            if (File.Exists(path) && new FileInfo(path).Length == package.Size && Matches(path, package)) return path;
+            var info = new FileInfo(path);
+            lock (_fingerprints)
+            {
+                if (!info.Exists) { _fingerprints.Remove(path); continue; }
+                if (info.Length != package.Size) { _fingerprints.Remove(path); continue; }
+                if (!_fingerprints.TryGetValue(path, out var cached) || cached.Size != info.Length || cached.Modified != info.LastWriteTimeUtc)
+                {
+                    using var stream = File.OpenRead(path);
+                    cached = (info.Length, info.LastWriteTimeUtc, Convert.ToHexString(SHA256.HashData(stream)));
+                    _fingerprints[path] = cached;
+                }
+                if (string.Equals(cached.Hash, package.Sha256, StringComparison.OrdinalIgnoreCase)) return path;
+            }
         }
 
         return null;
@@ -156,22 +171,35 @@ public sealed class FirmwareStore(string folder, string? extraFolder = null, Fun
     /// </summary>
     public string BuildFlashImage(FirmwarePackage package, string destinationFolder)
     {
-        string source = Find(package) ?? throw new FileNotFoundException($"{package.Title} no está instalado.");
-        Directory.CreateDirectory(destinationFolder);
-        string target = Path.Combine(destinationFolder, $"{package.Id}-{package.Version}-{package.FlashMiB}mb.bin");
-        if (File.Exists(target) && new FileInfo(target).Length == package.FlashMiB * 1024L * 1024 && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(source)) return target;
-        byte[] firmware = File.ReadAllBytes(source);
-        byte[] flash;
-        // Un UF2 (la Pico) lleva sus direcciones: se desempaqueta en la flash; un .bin va tal cual en su desplazamiento.
-        if (Rp2040.Rp2040Image.IsUf2(firmware)) flash = Rp2040.Rp2040Image.FlashOf(firmware, package.FlashMiB * 1024 * 1024);
-        else
+        lock (FlashGate)
         {
-            flash = new byte[package.FlashMiB * 1024 * 1024];
-            Array.Fill(flash, (byte)0xFF);
-            if (package.FlashOffset + firmware.Length > flash.Length) throw new InvalidDataException("El firmware no cabe en la flash.");
-            firmware.CopyTo(flash, package.FlashOffset);
+            string source = Find(package) ?? throw new FileNotFoundException($"{package.Title} no está instalado.");
+            Directory.CreateDirectory(destinationFolder);
+            string target = Path.Combine(destinationFolder, $"{package.Id}-{package.Version}-{package.FlashMiB}mb.bin");
+            if (File.Exists(target) && new FileInfo(target).Length == package.FlashMiB * 1024L * 1024 && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(source)) return target;
+            byte[] firmware = File.ReadAllBytes(source);
+            byte[] flash;
+            // Un UF2 (la Pico) lleva sus direcciones: se desempaqueta en la flash; un .bin va tal cual en su desplazamiento.
+            if (Rp2040.Rp2040Image.IsUf2(firmware)) flash = Rp2040.Rp2040Image.FlashOf(firmware, package.FlashMiB * 1024 * 1024);
+            else
+            {
+                flash = new byte[package.FlashMiB * 1024 * 1024];
+                Array.Fill(flash, (byte)0xFF);
+                if (package.FlashOffset + firmware.Length > flash.Length) throw new InvalidDataException("El firmware no cabe en la flash.");
+                firmware.CopyTo(flash, package.FlashOffset);
+            }
+            string part = target + "." + Guid.NewGuid().ToString("N") + ".part";
+            try
+            {
+                File.WriteAllBytes(part, flash);
+                if (File.Exists(target)) File.Replace(part, target, null);
+                else File.Move(part, target);
+            }
+            finally
+            {
+                File.Delete(part);
+            }
+            return target;
         }
-        File.WriteAllBytes(target, flash);
-        return target;
     }
 }

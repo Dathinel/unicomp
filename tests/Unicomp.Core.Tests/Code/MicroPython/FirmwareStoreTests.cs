@@ -7,7 +7,7 @@ namespace Unicomp.Core.Tests.Code.MicroPython;
 
 public sealed class FirmwareStoreTests : IDisposable
 {
-    private readonly string _root = Path.Combine(Path.GetTempPath(), "unicomp-fw-" + Guid.NewGuid().ToString("N")[..8]);
+    private readonly string _root = Path.Combine(AppContext.BaseDirectory, "unicomp-fw-" + Guid.NewGuid().ToString("N")[..8]);
     private static readonly byte[] Data = [.. Enumerable.Range(0, 300_000).Select(i => (byte)(i * 31 + 7))];
 
     private static FirmwarePackage Package(byte[] data) =>
@@ -110,6 +110,62 @@ public sealed class FirmwareStoreTests : IDisposable
         Assert.All(flash.Take(0x1000), b => Assert.Equal(0xFF, b));
         Assert.Equal(Data, flash.Skip(0x1000).Take(Data.Length));
         Assert.All(flash.Skip(0x1000 + Data.Length), b => Assert.Equal(0xFF, b));
+    }
+
+    [Fact]
+    public void FindUsesCachedFingerprintUntilSizeOrTimestampChanges()
+    {
+        var package = Package(Data);
+        Directory.CreateDirectory(_root);
+        string path = Path.Combine(_root, package.FileName);
+        File.WriteAllBytes(path, Data);
+        var store = new FirmwareStore(_root);
+        Assert.Equal(path, store.Find(package));
+        using (var blocked = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Equal(path, store.Find(package));
+        Assert.Null(store.Find(package with { Sha256 = new string('0', 64) }));
+
+        DateTime stamp = File.GetLastWriteTimeUtc(path);
+        var tampered = (byte[])Data.Clone();
+        tampered[5]++;
+        File.WriteAllBytes(path, tampered);
+        File.SetLastWriteTimeUtc(path, stamp.AddSeconds(2));
+        Assert.Null(store.Find(package));
+        File.WriteAllBytes(path, Data);
+        File.SetLastWriteTimeUtc(path, stamp.AddSeconds(4));
+        Assert.Equal(path, store.Find(package));
+        File.WriteAllBytes(path, [1]);
+        File.SetLastWriteTimeUtc(path, stamp.AddSeconds(4));
+        Assert.Null(store.Find(package));
+    }
+
+    [Fact]
+    public async Task ConcurrentFlashBuildsPublishCompleteImageWhileOldImageIsRead()
+    {
+        var package = Package(Data);
+        Directory.CreateDirectory(_root);
+        File.WriteAllBytes(Path.Combine(_root, package.FileName), Data);
+        string destination = Path.Combine(_root, "img");
+        Directory.CreateDirectory(destination);
+        string target = Path.Combine(destination, $"{package.Id}-{package.Version}-{package.FlashMiB}mb.bin");
+        File.WriteAllBytes(target, new byte[1024 * 1024]);
+        File.SetLastWriteTimeUtc(target, DateTime.UtcNow.AddDays(-1));
+        using var oldImage = new FileStream(target, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        using var start = new Barrier(2);
+        Task<string> Build() => Task.Run(() =>
+        {
+            Assert.True(start.SignalAndWait(TimeSpan.FromSeconds(10)));
+            return new FirmwareStore(_root).BuildFlashImage(package, destination);
+        });
+        string[] images = await Task.WhenAll(Build(), Build());
+        Assert.All(images, image => Assert.Equal(target, image));
+        byte[] flash = await File.ReadAllBytesAsync(target);
+        Assert.Equal(1024 * 1024, flash.Length);
+        Assert.All(flash.Take(package.FlashOffset), b => Assert.Equal(0xFF, b));
+        Assert.Equal(Data, flash.Skip(package.FlashOffset).Take(Data.Length));
+        Assert.All(flash.Skip(package.FlashOffset + Data.Length), b => Assert.Equal(0xFF, b));
+        Assert.Equal(0, oldImage.ReadByte());
+        Assert.Single(Directory.GetFiles(destination));
     }
 
     [Fact]
