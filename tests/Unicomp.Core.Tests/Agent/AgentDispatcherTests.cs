@@ -42,7 +42,7 @@ internal sealed class AgentFixture : IDisposable
             DocumentPath = () => DocumentPath,
             NewDocumentAsync = board => { Created.Add(board); return Task.CompletedTask; },
             OpenAsync = path => { Opened.Add(path); return OpenFails is { } failure ? throw failure : Task.CompletedTask; },
-            SaveAsync = path => { Saved.Add(path); return Task.CompletedTask; },
+            SaveAsync = (path, validateWrite) => { validateWrite?.Invoke(path!); Saved.Add(path); return Task.CompletedTask; },
             AlwaysDryRun = alwaysDryRun,
             MaxAdvanceSeconds = maxAdvanceSeconds,
         }, catalog);

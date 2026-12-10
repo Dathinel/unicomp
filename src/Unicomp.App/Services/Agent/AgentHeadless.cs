@@ -46,10 +46,11 @@ public sealed partial class AgentHeadless : IDisposable
             {
                 if (!await _document.OpenAsync(path).ConfigureAwait(true)) throw new AgentException("invalid_state", "No se abrió: el documento cambió entre tanto.");
             },
-            SaveAsync = async path =>
+            SaveAsync = async (path, validateWrite) =>
             {
                 string target = path ?? _document.Path ?? throw new AgentException("invalid_state", "El montaje no tiene archivo: guarda con «path».");
-                var outcome = await _document.SaveAsync(target, _session.Views, () => Task.FromResult<byte[]?>(null)).ConfigureAwait(true);
+                var outcome = await _document.SaveAsync(target, _session.Views, () => Task.FromResult<byte[]?>(null),
+                    validateWrite: validateWrite).ConfigureAwait(true);
                 if (outcome != SaveOutcome.Saved) throw new AgentException("invalid_state", "No se guardó: la carpeta la tiene abierta otra instancia.");
             },
             AlwaysDryRun = options.DryRun,

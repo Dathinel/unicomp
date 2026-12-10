@@ -29,19 +29,33 @@ public static class AppDataPaths
     }
 
     /// <summary>Lo mismo con lo que <paramref name="write"/> escriba en el flujo (los zips del autoguardado).</summary>
-    public static void WriteAtomic(string path, Action<Stream> write)
+    public static void WriteAtomic(string path, Action<Stream> write, Action<string>? validateWrite = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentNullException.ThrowIfNull(write);
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        string temp = path + ".tmp";
-        using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+        path = Path.GetFullPath(path);
+        validateWrite?.Invoke(path);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        bool created = false;
+        try
         {
-            write(stream);
-            stream.Flush(flushToDisk: true);
-        }
+            validateWrite?.Invoke(path);
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            {
+                created = true;
+                write(stream);
+                stream.Flush(flushToDisk: true);
+            }
 
-        File.Move(temp, path, overwrite: true);
+            validateWrite?.Invoke(path);
+            if (File.Exists(path)) File.Replace(temp, path, null);
+            else File.Move(temp, path);
+        }
+        finally
+        {
+            if (created) File.Delete(temp);
+        }
     }
 
     /// <summary>Aparta un archivo que no se pudo leer (con el sufijo dado) para no pisarlo al guardar; devuelve dónde quedó.</summary>

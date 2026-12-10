@@ -52,7 +52,12 @@ public static partial class AgentOrders
         if (target is not null && (same ? string.Equals(current, dispatcher.OpenedPath, StringComparison.OrdinalIgnoreCase) : File.Exists(target) || Directory.Exists(target)))
             await call.AuthorizeAsync("sobrescribir", [target]).ConfigureAwait(true);
         if (call.DryRun) return;
-        await call.Host.SaveAsync(path).ConfigureAwait(true);
+        void ValidateWrite(string full)
+        {
+            call.Host.Policy.Resolve(full, ".unicomp", ".unicompdir");
+            NoLinksInside(full);
+        }
+        await call.Host.SaveAsync(path, path is null ? null : ValidateWrite).ConfigureAwait(true);
         dispatcher.OpenedPath = null;
     }
 

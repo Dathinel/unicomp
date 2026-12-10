@@ -29,7 +29,8 @@ public sealed class AgentHost
     public Func<string?> DocumentPath { get; init; } = () => null;
     public Func<string?, Task> NewDocumentAsync { get; init; } = _ => throw new AgentException("invalid_state", "Este anfitrión no crea documentos.");
     public Func<string, Task> OpenAsync { get; init; } = _ => throw new AgentException("invalid_state", "Este anfitrión no abre documentos.");
-    public Func<string?, Task> SaveAsync { get; init; } = _ => throw new AgentException("invalid_state", "Este anfitrión no guarda documentos.");
+    /// <summary>El anfitrión ejecuta la comprobación recibida justo antes de escribir y sustituir el destino.</summary>
+    public Func<string?, Action<string>?, Task> SaveAsync { get; init; } = (_, _) => throw new AgentException("invalid_state", "Este anfitrión no guarda documentos.");
 
     /// <summary>Segundos simulados que admite un <c>sim.advance</c>: la puerta lo baja para no congelar la ventana.</summary>
     public double MaxAdvanceSeconds { get; init; } = 60;

@@ -67,7 +67,7 @@ public static partial class UnicompFolder
     }
 
     /// <summary>Convierte un <c>.unicomp</c> en carpeta.</summary>
-    public static void FromZip(Stream zip, string folder) => Write(folder, UnicompFile.ReadAll(zip));
+    public static void FromZip(Stream zip, string folder, Action<string>? validateWrite = null) => Write(folder, UnicompFile.ReadAll(zip), validateWrite);
 
     /// <summary>Convierte la carpeta en un <c>.unicomp</c>.</summary>
     public static void ToZip(string folder, Stream zip) => UnicompFile.WriteZip(zip, Read(folder));
@@ -84,14 +84,16 @@ public static partial class UnicompFolder
     /// Escribe las entradas del zip como archivos: solo reescribe los que cambian (por el reemplazo atómico de cada uno), borra
     /// los que la versión anterior dejó y ya no están y no toca lo que no es del proyecto (<c>.git</c>, archivos ocultos).
     /// </summary>
-    public static void Write(string folder, IReadOnlyList<KeyValuePair<string, byte[]>> entries)
+    public static void Write(string folder, IReadOnlyList<KeyValuePair<string, byte[]>> entries, Action<string>? validateWrite = null)
     {
         ArgumentNullException.ThrowIfNull(entries);
         var files = Split(entries);
         var root = Path.GetFullPath(folder);
+        validateWrite?.Invoke(root);
         // Dos guardados a la vez (otra instancia): el segundo espera al primero; sin esto, la carpeta quedaba con circuito.json de uno y montaje3d.json del otro.
         Collab.AtomicFile.Exclusive(Path.Combine(root, SaveGate), () =>
         {
+            validateWrite?.Invoke(root);
             WriteLocked(root, files);
             return 0;
         });

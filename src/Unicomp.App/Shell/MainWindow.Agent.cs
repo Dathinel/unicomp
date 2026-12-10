@@ -55,11 +55,18 @@ internal sealed partial class MainWindow
                 if (!await document.OpenAsync(path)) throw new AgentException("invalid_state", "No se abrió: el documento cambió entre tanto.");
                 Refresh($"Abierto {Path.GetFileName(path)} (agente).");
             },
-            SaveAsync = async path =>
+            SaveAsync = async (path, validateWrite) =>
             {
                 string target = path ?? document.Path ?? throw new AgentException("invalid_state", "El montaje no tiene archivo: guarda con «path».");
+                void ValidateCurrentPolicy(string full)
+                {
+                    validateWrite!(full);
+                    new AgentPolicy(_settings.Current.AgentFolders ?? [], [AppDataPaths.Root, AppContext.BaseDirectory])
+                        .Resolve(full, ".unicomp", ".unicompdir");
+                }
                 var outcome = await document.SaveAsync(target, document.Editor.Views, CaptureThumbnailAsync,
-                    allowedAsync: () => CanSaveAsync(target), prepare: Canvas.Code.PrepareSave());
+                    allowedAsync: () => CanSaveAsync(target), prepare: Canvas.Code.PrepareSave(),
+                    validateWrite: validateWrite is null ? null : ValidateCurrentPolicy);
                 if (outcome != SaveOutcome.Saved) throw new AgentException("invalid_state", "No se guardó: el montaje cambió o la carpeta la tiene otra instancia.");
                 Refresh($"Guardado {Path.GetFileName(target)} (agente).");
             },

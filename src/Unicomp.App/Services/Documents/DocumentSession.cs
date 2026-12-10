@@ -229,10 +229,11 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// <paramref name="allowed"/>, si se da, se mira justo antes de escribir (el candado de otra instancia pudo llegar mientras tanto).
     /// </summary>
     public Task<SaveOutcome> SaveAsync(string path, CircuitViews views, Func<Task<byte[]?>> thumbnail, Func<bool>? allowed = null,
-        Func<Task<bool>>? allowedAsync = null, Func<Task>? prepare = null)
+        Func<Task<bool>>? allowedAsync = null, Func<Task>? prepare = null, Action<string>? validateWrite = null)
     {
         ArgumentNullException.ThrowIfNull(thumbnail);
         if (DiskStale) return Task.FromResult(SaveOutcome.Blocked);
+        path = System.IO.Path.GetFullPath(path);
         string? before = Path;
         if (ReferenceEquals(views, editor.Views) && path != Path)
         {
@@ -267,22 +268,30 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
             // otra instancia termine el suyo (cerrojo de la carpeta), y esa espera no puede congelar la ventana.
             var write = editor.PrepareSave(png);
             var version = Version;
-            await Task.Run(() =>
+            try
             {
-                // Primero a memoria: si guardar falla, el archivo que ya había no queda truncado.
-                using var memory = new MemoryStream();
-                write(memory);
-                if (UnicompFolder.IsFolderPath(path))
+                await Task.Run(() =>
                 {
-                    // Proyecto en carpeta (E0): el mismo zip repartido en archivos; solo se reescribe lo que cambió.
-                    memory.Position = 0;
-                    UnicompFolder.FromZip(memory, path);
-                }
-                else
-                {
-                    File.WriteAllBytes(path, memory.ToArray());
-                }
-            });
+                    // Primero a memoria: si guardar falla, el archivo que ya había no queda truncado.
+                    using var memory = new MemoryStream();
+                    write(memory);
+                    if (UnicompFolder.IsFolderPath(path))
+                    {
+                        // Proyecto en carpeta (E0): el mismo zip repartido en archivos; solo se reescribe lo que cambió.
+                        memory.Position = 0;
+                        UnicompFolder.FromZip(memory, path, validateWrite);
+                    }
+                    else
+                    {
+                        AppDataPaths.WriteAtomic(path, stream => memory.WriteTo(stream), validateWrite);
+                    }
+                });
+            }
+            catch
+            {
+                Undo(SaveOutcome.Blocked);
+                throw;
+            }
             // Mientras se escribía terminó Nuevo o Abrir: lo escrito es el montaje de antes; el de ahora no queda marcado como guardado.
             if (!ReferenceEquals(views, editor.Views)) return SaveOutcome.Superseded;
             // Lo guardado ya no necesita copia (tampoco la de la ruta anterior tras «Guardar como»).

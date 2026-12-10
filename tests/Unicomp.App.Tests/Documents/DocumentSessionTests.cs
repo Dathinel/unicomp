@@ -1,6 +1,8 @@
 using Rodaje.App.Tests.Support;
+using Unicomp.App.Services;
 using Unicomp.App.Services.Autosave;
 using Unicomp.App.Services.Documents;
+using Unicomp.Core.Agent;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Collab;
 using Unicomp.Core.Editor;
@@ -23,6 +25,82 @@ public sealed class DocumentSessionTests
     }
 
     private static Task<byte[]?> NoThumbnail() => Task.FromResult<byte[]?>(null);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Atomic_serializer_failure_removes_the_temporary(bool existing)
+    {
+        using var dir = new TempDirectory();
+        string path = dir.File("montaje.unicomp");
+        if (existing) File.WriteAllText(path, "anterior");
+        Assert.Throws<IOException>(() => AppDataPaths.WriteAtomic(path, stream =>
+        {
+            stream.Write("incompleto"u8);
+            throw new IOException("Fallo al serializar.");
+        }));
+        if (existing) Assert.Equal("anterior", File.ReadAllText(path));
+        else Assert.False(File.Exists(path));
+        Assert.Equal(existing ? [path] : [], Directory.GetFiles(System.IO.Path.GetDirectoryName(path)!));
+    }
+
+    [Fact]
+    public async Task Atomic_save_failure_preserves_the_previous_file_and_removes_the_temporary()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string path = dir.File("anterior.unicomp");
+        await doc.SaveAsync(path, doc.Editor.Views, NoThumbnail);
+        byte[] previous = File.ReadAllBytes(path);
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+        {
+            await Assert.ThrowsAsync<IOException>(() => doc.SaveAsync(path, doc.Editor.Views, NoThumbnail));
+        }
+        Assert.Equal(previous, File.ReadAllBytes(path));
+        Assert.True(doc.HasChanges);
+        Assert.Empty(Directory.GetFiles(System.IO.Path.GetDirectoryName(path)!, "*.tmp"));
+    }
+
+    [Theory]
+    [InlineData(".unicomp")]
+    [InlineData(".unicompdir")]
+    public async Task Agent_save_rechecks_the_path_after_waiting_for_the_thumbnail(string extension)
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string root = Directory.CreateDirectory(dir.File("permitida")).FullName;
+        string folder = Directory.CreateDirectory(System.IO.Path.Combine(root, "proyecto")).FullName;
+        string outside = Directory.CreateDirectory(dir.File("fuera")).FullName;
+        string path = System.IO.Path.Combine(folder, "montaje" + extension);
+        var policy = new AgentPolicy([root]);
+        Task<byte[]?> Thumbnail()
+        {
+            Directory.Delete(folder);
+            using var link = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe",
+                $"/c mklink /J \"{folder}\" \"{outside}\"") { CreateNoWindow = true, UseShellExecute = false })!;
+            link.WaitForExit();
+            Assert.Equal(0, link.ExitCode);
+            return NoThumbnail();
+        }
+        var dispatcher = new AgentDispatcher(new AgentHost
+        {
+            Session = () => doc.Editor,
+            Policy = policy,
+            SaveAsync = async (target, validateWrite) => { await doc.SaveAsync(target!, doc.Editor.Views, Thumbnail, validateWrite: validateWrite); },
+        }, doc.Editor.Views.Catalog);
+        try
+        {
+            string args = "{\"path\":\"" + path.Replace("\\", "\\\\", StringComparison.Ordinal) + "\"}";
+            string response = await dispatcher.ExecuteAsync(AgentStdio.Request("project.save", args, false), "prueba");
+            using var json = System.Text.Json.JsonDocument.Parse(response);
+            Assert.False(json.RootElement.GetProperty("ok").GetBoolean());
+            Assert.Equal("path_not_allowed", json.RootElement.GetProperty("error").GetProperty("code").GetString());
+            Assert.Null(doc.Path);
+            Assert.Empty(Directory.GetFileSystemEntries(outside));
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder); }
+    }
 
     [Theory]
     [InlineData(false)]
