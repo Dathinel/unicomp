@@ -85,17 +85,80 @@ internal sealed partial class MainWindow
             var resolution = new ComboBox { Header = "Tamaño", SelectedIndex = 1 };
             resolution.Items.Add(new ComboBoxItem { Content = "1280 × 720", Tag = 720 });
             resolution.Items.Add(new ComboBoxItem { Content = "1920 × 1080", Tag = 1080 });
+            resolution.Items.Add(new ComboBoxItem { Content = "3840 × 2160 (4K)", Tag = 2160 });
             resolution.SelectedIndex = 1;
             var transparent = new CheckBox { Content = "Fondo transparente en PNG", IsChecked = true };
             var trails = new CheckBox { Content = "Líneas de trayectoria", IsChecked = session.Animation.ShowTrails };
+            var finalRender = new CheckBox { Content = "Render final (sombras, oclusión, HDRI y AgX)", IsChecked = false };
+            var samples = new ComboBox { Header = "Muestras de Render final", SelectedIndex = 2 };
+            foreach (int n in new[] { 16, 32, 64 }) samples.Items.Add(new ComboBoxItem { Content = n.ToString(CultureInfo.CurrentCulture), Tag = n });
+            samples.SelectedIndex = 2;
+            var exposure = new NumberBox { Header = "Exposición (pasos)", Value = 0, Minimum = -10, Maximum = 10 };
+            var environment = new NumberBox { Header = "Intensidad del HDRI de estudio", Value = 1, Minimum = 0, Maximum = 16 };
+            var rotation = new NumberBox { Header = "Rotación del HDRI (grados)", Value = 0, Minimum = -360, Maximum = 360 };
+            var shadowPlane = new CheckBox { Content = "Plano de sombra bajo el montaje", IsChecked = true };
+            FinalRenderSettings FinalOptions() => new() { Samples = (int)((ComboBoxItem)samples.SelectedItem).Tag,
+                Exposure = (float)(double.IsFinite(exposure.Value) ? exposure.Value : 0),
+                EnvironmentStrength = (float)(double.IsFinite(environment.Value) ? environment.Value : 1),
+                EnvironmentRotation = (float)((double.IsFinite(rotation.Value) ? rotation.Value : 0) * Math.PI / 180),
+                ShadowPlane = shadowPlane.IsChecked == true };
+            var previewButton = new Button { Content = "Vista previa de Render final" };
+            var previewImage = new Image { Width = 320, MaxHeight = 180 };
+            var previewStatus = new TextBlock();
+            using var previewStop = new CancellationTokenSource();
+            Task? previewTask = null;
+            bool previewVisible = true;
+            async Task PreviewAsync()
+            {
+                previewButton.IsEnabled = false;
+                previewStatus.Text = "Preparando la vista previa…";
+                try
+                {
+                    var saved = UnicompFile.Prepare(session.Views.Assembly, null);
+                    var point = ViewPoint.From(Canvas.Assembly.Camera);
+                    long ticks = session.Animation.Transport.FrameStartTicks;
+                    var options = new AnimationExportRequest { Library = EditorServices.LibraryDirectory, Width = 640, Height = 360,
+                        Mechanics = Canvas.View == CanvasView.Mechanics, Transparent = transparent.IsChecked == true,
+                        FinalRender = FinalOptions(), Trails = trails.IsChecked == true,
+                        Camera = [point.Eye.X, point.Eye.Y, point.Eye.Z, point.Target.X, point.Target.Y, point.Target.Z, point.Fov] };
+                    await Task.Run(() => AnimationExporter.Preview(saved, options, ticks, (done, total, png) => DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (!previewVisible) return;
+                        previewStatus.Text = string.Create(CultureInfo.CurrentCulture, $"Render final: {done}/{total} muestras");
+                        UiTask.Run(async () =>
+                        {
+                            var bitmap = new BitmapImage();
+                            using var stream = new InMemoryRandomAccessStream();
+                            await stream.WriteAsync(png.AsBuffer()); stream.Seek(0);
+                            await bitmap.SetSourceAsync(stream);
+                            if (previewVisible) previewImage.Source = bitmap;
+                        });
+                    }), previewStop.Token));
+                }
+                catch (OperationCanceledException) when (previewStop.IsCancellationRequested) { }
+                catch (Exception ex) when (ex is IOException or InvalidOperationException or ArgumentException)
+                { if (previewVisible) previewStatus.Text = "No se pudo preparar la vista previa: " + ex.Message; }
+                finally { if (previewVisible) previewButton.IsEnabled = true; }
+            }
+            previewButton.Click += (_, _) => { previewTask = PreviewAsync(); UiTask.Run(previewTask); };
             var panel = new StackPanel { Spacing = 12 };
             panel.Children.Add(formats); panel.Children.Add(resolution); panel.Children.Add(transparent); panel.Children.Add(trails);
+            panel.Children.Add(finalRender); panel.Children.Add(samples); panel.Children.Add(exposure);
+            panel.Children.Add(environment); panel.Children.Add(rotation); panel.Children.Add(shadowPlane);
+            panel.Children.Add(previewButton); panel.Children.Add(previewStatus); panel.Children.Add(previewImage);
             panel.Children.Add(new TextBlock { Text = "Se exporta el rango completo y la tasa de la animación. La cola conserva una copia del montaje.", TextWrapping = TextWrapping.Wrap });
             if (reasons.Count > 0) panel.Children.Add(new TextBlock { Text = string.Join('\n', reasons), TextWrapping = TextWrapping.Wrap, MaxWidth = 460 });
             var dialog = new ContentDialog { XamlRoot = Content.XamlRoot, Title = "Exportar animación", Content = new ScrollViewer { Content = panel, MaxHeight = 500 },
                 PrimaryButtonText = "Añadir y renderizar", SecondaryButtonText = "Solo añadir a la cola", CloseButtonText = "Cancelar" };
-            var result = await DialogGate.ShowAsync(dialog);
-            if (result == ContentDialogResult.None || !ReferenceEquals(Session, session)) return;
+            ContentDialogResult? result;
+            try { result = await DialogGate.ShowAsync(dialog); }
+            finally
+            {
+                previewVisible = false;
+                await previewStop.CancelAsync();
+                if (previewTask is not null) await previewTask;
+            }
+            if (result is null or ContentDialogResult.None || !ReferenceEquals(Session, session)) return;
             var formatChosen = (AnimationExportFormat)((ComboBoxItem)formats.SelectedItem).Tag;
             string extension = formatChosen switch { AnimationExportFormat.Png => ".png", AnimationExportFormat.Gif => ".gif", AnimationExportFormat.Rodaje => ".rodaje", AnimationExportFormat.ProRes => ".mov", _ => ".mp4" };
             if (await PickSaveAsync(formatChosen == AnimationExportFormat.Png ? "Nombre de la carpeta de cuadros PNG" : "Animación", extension, Suggested(session), _settings.Current.LastExportFolder) is not { } path) return;
@@ -106,6 +169,7 @@ internal sealed partial class MainWindow
             var view = ViewPoint.From(Canvas.Assembly.Camera);
             var request = new AnimationExportRequest { Library = EditorServices.LibraryDirectory, Output = path, Format = formatChosen,
                 Height = height, Width = height * 16 / 9, Transparent = transparent.IsChecked == true, Trails = trails.IsChecked == true,
+                FinalRender = finalRender.IsChecked == true ? FinalOptions() : null,
                 Mechanics = Canvas.View == CanvasView.Mechanics, Camera = [view.Eye.X, view.Eye.Y, view.Eye.Z, view.Target.X, view.Target.Y, view.Target.Z, view.Fov] };
             var queue = await GetRenderQueueAsync();
             if (queue is null) return;
@@ -175,6 +239,7 @@ internal sealed partial class MainWindow
             {
                 if (!visible) return;
                 progress.Text = string.Create(CultureInfo.CurrentCulture, $"{p.Frames}/{p.Total} cuadros · {p.Fps:F1} fps · faltan {p.Remaining:mm\\:ss}");
+                if (p.TotalSamples > 0) progress.Text += string.Create(CultureInfo.CurrentCulture, $" · Render final: {p.Samples}/{p.TotalSamples} muestras");
                 UiTask.Run(async () =>
                 {
                     var bitmap = new BitmapImage();

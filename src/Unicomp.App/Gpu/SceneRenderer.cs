@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using Unicomp.Core.Geometry;
+using Unicomp.Core.Animation;
 using Unicomp.App.Views.Canvas.Logic;
 
 namespace Unicomp.App.Gpu;
@@ -85,6 +86,9 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
     /// <summary>Color con el que <see cref="Begin"/> limpia el destino: el lienzo de la paleta.</summary>
     public Vector4 Background { get; set; } = new(0.12f, 0.12f, 0.13f, 1f);
+
+    // Captura de la pasada para contrastar el mismo montaje con un renderizador externo, sin leer búferes GPU.
+    internal Action<GpuMesh, Matrix4x4, Vector4>? ObserveDraw { get; set; }
 
     public SceneRenderer(GpuDevice gpu)
     {
@@ -303,11 +307,16 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         }
 
         ID3D11DeviceContext* context = _gpu.Context;
+        if (_final is not null)
+        {
+            if (!_finalShadowPass) ObserveDraw?.Invoke(mesh, world, tint);
+            BindFinalMesh();
+        }
         var frame = new Frame
         {
             World = world,
             ViewProjection = _viewProjection,
-            LightDirection = Vector3.Normalize(new Vector3(-0.5f, -1f, -0.7f)),
+            LightDirection = _final is null ? Vector3.Normalize(new Vector3(-0.5f, -1f, -0.7f)) : _finalLight,
             Tint = tint,
         };
         context->UpdateSubresource((ID3D11Resource*)_constants, 0, null, &frame, 0, 0);
@@ -351,6 +360,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// <summary>Rótulos visibles por prioridad, sin rectángulos superpuestos en pantalla; intenta niveles hacia fuera del cuerpo antes de ocultarlos.</summary>
     public int DrawOverlays(IReadOnlyList<OverlayLabel> labels)
     {
+        if (_finalShadowPass) return 0;
         if (_atlas is null) return 0;
         var candidates = new List<LabelCandidate>();
         var centers = new Dictionary<int, (Vector3 World, Vector2 Screen, float Scale)>();
@@ -399,6 +409,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
     private int DrawLabels(IReadOnlyList<(string Text, Vector3 Position)> labels, float width, LabelStyle style, Vector3 right, Vector3 up, Vector4 tint, float backdrop, bool occluded, float lift)
     {
+        if (_finalShadowPass) return 0;
         if (labels.Count == 0 || _atlas is null)
         {
             return 0;
@@ -438,6 +449,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// </summary>
     public void DrawImage(string key, int width, int height, byte[] rgba, Vector3 topLeft, Vector3 topRight, Vector3 bottomRight, Vector3 bottomLeft)
     {
+        if (_finalShadowPass) return;
         ArgumentNullException.ThrowIfNull(rgba);
         if (rgba.Length < width * height * 4) return;
         if (!_images.TryGetValue(key, out var image) || image.Width != width || image.Height != height)
@@ -487,6 +499,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// <summary>Cuadriláteros texturizados con el pipeline de los rótulos (alfa premultiplicada).</summary>
     private void DrawQuads(LabelVertex[] vertices, int count, ID3D11ShaderResourceView* view, Vector4 tint, float backdrop, ID3D11DepthStencilState* depth)
     {
+        if (_finalShadowPass) return;
         ID3D11DeviceContext* context = _gpu.Context;
         uint bytes = (uint)(count * sizeof(LabelVertex));
         if (bytes > _labelCapacity)

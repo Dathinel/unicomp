@@ -1,0 +1,23 @@
+  Determinando los proyectos que se van a restaurar...
+  Todos los proyectos están actualizados para la restauración.
+  Rodaje.Packages -> C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-a4main\externo\rodaje\src\Rodaje.Packages\bin\Debug\net10.0\Rodaje.Packages.dll
+  Rodaje.Core -> C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-a4main\externo\rodaje\src\Rodaje.Core\bin\Debug\net10.0\Rodaje.Core.dll
+  Unicomp.Core -> C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-a4main\src\Unicomp.Core\bin\Debug\net10.0\Unicomp.Core.dll
+  Unicomp.Git -> C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-a4main\src\Unicomp.Git\bin\Debug\net10.0\Unicomp.Git.dll
+  Unicomp.FakeOpenScad -> C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-a4main\tests\Unicomp.FakeOpenScad\bin\Debug\net10.0\openscad.dll
+  Unicomp.FakeMcuModule -> C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-a4main\tests\Unicomp.FakeMcuModule\bin\Debug\net10.0\unicomp-mcu-esp32.dll
+  Rodaje.TestServer -> C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-a4main\externo\rodaje\tests\Rodaje.TestServer\bin\Debug\net10.0\Rodaje.TestServer.dll
+  Rodaje.Playback -> C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-a4main\externo\rodaje\src\Rodaje.Playback\bin\Debug\net10.0\Rodaje.Playback.dll
+  Unicomp.Core.Tests -> C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-a4main\tests\Unicomp.Core.Tests\bin\Debug\net10.0\Unicomp.Core.Tests.dll
+Serie de pruebas para C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-a4main\tests\Unicomp.Core.Tests\bin\Debug\net10.0\Unicomp.Core.Tests.dll (.NETCoreApp,Version=v10.0)
+  Rodaje.Media -> C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-a4main\externo\rodaje\src\Rodaje.Media\bin\Debug\net10.0-windows\Rodaje.Media.dll
+1 archivos de prueba en total coincidieron con el patrón especificado.
+  Unicomp.App.Tests -> C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-a4main\tests\Unicomp.App.Tests\bin\Debug\net10.0-windows10.0.26100.0\Unicomp.App.Tests.dll
+Serie de pruebas para C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-a4main\tests\Unicomp.App.Tests\bin\Debug\net10.0-windows10.0.26100.0\Unicomp.App.Tests.dll (.NETCoreApp,Version=v10.0)
+1 archivos de prueba en total coincidieron con el patrón especificado.
+[xUnit.net 00:00:13.85]     Unicomp.Core.Tests.Animation.SimulationTakeTests.With_physics_the_take_keeps_the_falling_part_and_plays_it_back_the_same [SKIP]
+  Omitidas Unicomp.Core.Tests.Animation.SimulationTakeTests.With_physics_the_take_keeps_the_falling_part_and_plays_it_back_the_same [1 ms]
+
+Correctas! - Con error:     0, Superado:   176, Omitido:     1, Total:   177, Duración: 32 s - Unicomp.Core.Tests.dll (net10.0)
+
+Correctas! - Con error:     0, Superado:    86, Omitido:     0, Total:    86, Duración: 53 s - Unicomp.App.Tests.dll (net10.0)

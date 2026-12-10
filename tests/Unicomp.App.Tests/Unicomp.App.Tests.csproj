@@ -51,6 +51,7 @@
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Crashes\UiTask.cs" Link="Services\Crashes\UiTask.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\EditorNotification.cs" Link="Services\Notifications\EditorNotification.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Shortcuts\KeyChord.cs" Link="Services\Shortcuts\KeyChord.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Shortcuts\KeyModifiers.cs" Link="Services\Shortcuts\KeyModifiers.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Shortcuts\KeyNames.cs" Link="Services\Shortcuts\KeyNames.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Shortcuts\ModifierKeys.cs" Link="Services\Shortcuts\ModifierKeys.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Updates\IReleaseSource.cs" Link="Services\Updates\IReleaseSource.cs" />
@@ -60,13 +61,14 @@
     <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Shortcuts\ModifierKeysTests.cs" Link="Shortcuts\ModifierKeysTests.cs" />
     <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Shell\TitleBarDragRegionTests.cs" Link="Shell\TitleBarDragRegionTests.cs" />
     <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Support\TempDirectory.cs" Link="Support\TempDirectory.cs" />
-    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\MessageChannel.cs" Link="Services\Micros\Protocol\MessageChannel.cs" />
-    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\Messages.cs" Link="Services\Micros\Protocol\Messages.cs" />
-    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleClient.cs" Link="Services\Micros\Protocol\ModuleClient.cs" />
-    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleExceptions.cs" Link="Services\Micros\Protocol\ModuleExceptions.cs" />
-    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleHost.cs" Link="Services\Micros\Protocol\ModuleHost.cs" />
-    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleProcess.cs" Link="Services\Micros\Protocol\ModuleProcess.cs" />
-    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\SharedMemoryRegion.cs" Link="Services\Micros\Protocol\SharedMemoryRegion.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\MessageChannel.cs" Link="Services\Micros\Protocol\MessageChannel.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\Messages.cs" Link="Services\Micros\Protocol\Messages.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\ModuleClient.cs" Link="Services\Micros\Protocol\ModuleClient.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\ModuleExceptions.cs" Link="Services\Micros\Protocol\ModuleExceptions.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\ModuleHost.cs" Link="Services\Micros\Protocol\ModuleHost.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\ModuleProcess.cs" Link="Services\Micros\Protocol\ModuleProcess.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\SharedMemoryRegion.cs" Link="Services\Micros\Protocol\SharedMemoryRegion.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\UnixRuntime.cs" Link="Services\Micros\Protocol\UnixRuntime.cs" />
   </ItemGroup>
 
   <ItemGroup>

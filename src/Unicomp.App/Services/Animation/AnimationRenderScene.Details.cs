@@ -14,7 +14,7 @@ internal sealed partial class AnimationRenderScene
 
     private GpuMesh Detail(string key, Func<TriangleMesh> build)
     {
-        if (!_details.TryGetValue(key, out var mesh)) _details[key] = mesh = _renderer.Upload(build());
+        if (!_details.TryGetValue(key, out var mesh)) _details[key] = mesh = _upload(build());
         return mesh;
     }
 
@@ -47,7 +47,7 @@ internal sealed partial class AnimationRenderScene
             var box = leg.Positions.Count > 0 ? new Aabb(Core.Geometry.Vector3.From(leg.Min), Core.Geometry.Vector3.From(leg.Max))
                 : new Aabb(new(at.X - LegMesh.Radius, at.Y, at.Z - LegMesh.Radius), new(at.X + LegMesh.Radius, definition.SeatY, at.Z + LegMesh.Radius));
             var route = _session.LegRoute(instance.Reference, pin, box);
-            using var mesh = _renderer.Upload(TubeMesh.Build(route, LegMesh.Radius, leg.Colors is [var legColor, ..] ? legColor : Vector4.One));
+            using var mesh = _upload(TubeMesh.Build(route, LegMesh.Radius, leg.Colors is [var legColor, ..] ? legColor : Vector4.One));
             var placement = _session.Views.Layout.PlacementOf(instance.Reference)!;
             Matrix4x4.Invert(SceneInstance.WorldOf(placement.Position.ToNumerics(), placement.RotationDegrees, null), out var inverse);
             _renderer.Draw(mesh, inverse * instance.World, tint);
@@ -78,7 +78,7 @@ internal sealed partial class AnimationRenderScene
             {
                 float t = (float)i / count + offset; t -= MathF.Floor(t);
                 var point = flow.Route.At(t);
-                using var dot = _renderer.Upload(TubeMesh.Build(new WireRoute(WireShape.Straight, [point, new(point.X, point.Y + 0.0012f, point.Z)]), 0.0006f, color));
+                using var dot = _upload(TubeMesh.Build(new WireRoute(WireShape.Straight, [point, new(point.X, point.Y + 0.0012f, point.Z)]), 0.0006f, color));
                 _renderer.Draw(dot, Matrix4x4.Identity, Vector4.One);
             }
         }

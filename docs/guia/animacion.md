@@ -100,13 +100,13 @@ Todas se pueden reasignar en Ayuda › Atajos (F1); la lista de fábrica complet
 - Los cables **no siguen a la pieza animada**: se quedan donde está el montaje. En el montaje paso a paso no se nota porque cada cable aparece cuando su pieza ya está en su sitio. En la vista previa tampoco siguen los rótulos y avisos; la exportación de A3 sí los sitúa sobre la pieza animada y los oculta con ella.
 - La opacidad y el color de los materiales tienen su canal en el archivo pero el 3D todavía no los pinta. Tampoco el corte de sección. Las trayectorias del explosionado se activan con **Trayectorias**.
 - Sin guía no hay montaje paso a paso: todavía no se extrae el orden de colocación del historial de versiones.
-- La calidad de render final (sombras, acumulación y desenfoque) corresponde a A4.
+- El desenfoque de movimiento y la profundidad de campo todavía no están disponibles; Render final mejora antialias, luz y contactos.
 - La rotación de las cámaras no tiene alabeo (la vista del lienzo siempre tiene el cielo arriba).
 - En Mecánica, una pieza con copias (cantidad mayor que 1) mueve todas sus copias con el mismo movimiento relativo.
 
 ## Exportar y reanudar (resultado de A3)
 
-Abre **Exportar…** en el panel de animación. Elige 720p o 1080p y el formato. Se exporta el rango completo con los fps de la animación, desde una copia del montaje: puedes seguir editando mientras la cola trabaja.
+Abre **Exportar…** en el panel de animación. Elige 720p, 1080p o 4K y el formato. Se exporta el rango completo con los fps de la animación, desde una copia del montaje: puedes seguir editando mientras la cola trabaja.
 
 - **Secuencia PNG:** una carpeta con `cuadro_000001.png`, `cuadro_000002.png`… y fondo transparente opcional. El selector pide un nombre terminado en `.png`; se usa ese nombre sin extensión como carpeta. Es la salida recomendada si necesitas reanudar: los cuadros escritos y comprobados no se repiten. Conserva el archivo oculto `.unicomp-render.json` junto a las imágenes.
 - **MP4 H.264 / HEVC:** codificación de Windows, con transformaciones de hardware habilitadas y la alternativa del sistema cuando la ofrece Windows. Cada opción se comprueba codificando un cuadro; si no está disponible, queda desactivada con el motivo. En Windows N puede faltar Media Foundation. PNG y GIF siguen disponibles.
@@ -119,3 +119,15 @@ Abre **Exportar…** en el panel de animación. Elige 720p o 1080p y el formato.
 Al cerrar Unicomp la cola se pausa y conserva las copias. Al abrirlo, entra en la cola y pulsa **Iniciar / reanudar**. PNG continúa por los cuadros que faltan (también repara los dañados). MP4, GIF y Rodaje vuelven a empezar el trabajo incompleto; cancelar elimina sus temporales y conserva el archivo anterior. Un resultado terminado se abre con el botón de su fila.
 
 **Trayectorias** muestra las líneas del explosionado en Mecánica; la opción del diálogo permite incluirlas en el archivo. Se calculan desde las claves actuales, por lo que siguen los retoques. El render reproduce la toma grabada sin arrancar la simulación ni los micros.
+
+## Render final (A4)
+
+Activa **Render final (sombras, oclusión, HDRI y AgX)** en Exportar. Elige 16, 32 o 64 muestras: más muestras suavizan bordes y sombras. Las muestras se promedian antes de aplicar el tono; el resultado es repetible y no depende de la velocidad de reproducción.
+
+La iluminación combina una luz de estudio con sombras suaves, oclusión de contactos y un HDRI de estudio generado por Unicomp, sin descargar contenido. **Intensidad del HDRI** cambia su contribución y **Rotación del HDRI** mueve sus reflejos. **Exposición** se expresa en pasos: +1 duplica la luz antes de AgX. El tono reduce la saturación de las luces intensas.
+
+**Plano de sombra bajo el montaje** añade un suelo invisible a −5 mm: solo aparece su sombra. No sustituye los suelos reales de Mecánica. Desactívalo si la pieza está por debajo de esa altura. **Fondo transparente en PNG** conserva la cobertura de los bordes y la sombra para componer en Rodaje; con el fondo desactivado se ve el HDRI. MP4 y GIF siguen componiendo cualquier alfa restante sobre fondo oscuro.
+
+**Vista previa de Render final** muestra el instante actual a 640 × 360, refinándolo por muestras dentro del diálogo, sin crear archivos de salida ni cambiar el montaje. Vuelve a pulsar después de modificar las opciones. Cerrar el diálogo cancela el cálculo. Durante la exportación, la miniatura de la cola también se refina y muestra el número de muestras; pausar interrumpe entre muestras y no publica un cuadro parcial.
+
+Las opciones quedan guardadas por trabajo. Cambiar muestras, exposición, HDRI o plano de sombra impide reanudar los PNG anteriores para no mezclar calidades: elige otra carpeta para exportar con las nuevas opciones. Los cuadros originales se conservan. Render final no cambia el render en tiempo real del lienzo. La rugosidad de esta primera versión es uniforme; no hay trazado de rayos, refracción ni cáusticas. Las sombras y la oclusión dependen del encuadre: no reemplazan a Cycles para escenas de gran extensión.

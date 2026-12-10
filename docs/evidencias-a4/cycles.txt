@@ -1,0 +1,8 @@
+Blender: 5.1.2
+Motor: Cycles
+Dispositivo: GPU
+Resolución: 3840 × 2160
+Muestras: 64, sin denoise ni muestreo adaptativo
+Render y PNG: 49.661 s
+Mallas, transformaciones y cámara capturadas de la portada A4. Sin rótulos ni pantallas texturizadas.
+Mismo HDRI procedural y dirección de luz; Cycles usa transporte físico y su AgX oficial.

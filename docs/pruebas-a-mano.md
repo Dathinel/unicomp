@@ -455,3 +455,10 @@ Montaje de partida: la estación por su guía, guardada con Archivo › Guardar 
 - **AG-4. Token regenerado y apagado.** «Generar un token nuevo» y guardar: el token anterior responde `unauthorized`; tres intentos seguidos cierran la puerta 30 s con aviso. Apagar la casilla y guardar: `--conectar` responde `gate_closed`.
 - **AG-5. Segundo usuario de Windows.** Desde otra cuenta del equipo, con el token correcto, `--cli --conectar project.info` no conecta (`gate_closed`).
 - **AG-6. Registro.** En la carpeta de datos, `agente\registro-AAAAMMDD.jsonl` tiene una línea por cada llamada anterior (también las rechazadas) y en ninguna aparece el token.
+
+## A4: Render final (10-dic; para repasar con el ratón)
+
+- **A4-1. Opciones.** En Exportar, activa «Render final», elige 16, 32 y 64 muestras y cambia exposición, intensidad y rotación del entorno. Comprueba sombras, oclusión de contacto y plano de sombra con fondo transparente. Desactiva Render final y comprueba que sigue disponible el render habitual.
+- **A4-2. Vista previa.** Desde el instante actual pide la vista previa: se refina hasta completar las muestras, refleja las opciones y no modifica el montaje ni genera archivos de salida. Cancélala y vuelve a pedirla.
+- **A4-3. Cola.** Añade un trabajo final: la miniatura se actualiza progresivamente y muestra las muestras realizadas. Comprueba que las opciones sobreviven al cerrar y abrir la cola. Cancela durante un cuadro: no debe publicarse incompleto.
+- **A4-4. 4K.** Exporta un cuadro de la estación a PNG en 3840 × 2160 y 64 muestras. Comprueba resolución, contornos, sombras y alfa sobre otro fondo. Reanuda la secuencia sin recalcular cuadros completos; cambia la exposición y comprueba que se invalida la reanudación anterior.

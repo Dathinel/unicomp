@@ -1,0 +1,71 @@
+  Determinando los proyectos que se van a restaurar...
+
+  Se ha restaurado D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\tests\Unicomp.FakeMcuModule\Unicomp.FakeMcuModule.csproj (en 322 ms).
+
+  Se ha restaurado D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\externo\rodaje\src\Rodaje.Playback\Rodaje.Playback.csproj (en 539 ms).
+
+  Se ha restaurado D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\src\Unicomp.Core\Unicomp.Core.csproj (en 8 ms).
+
+  Se ha restaurado D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\tests\Unicomp.App.Tests\Unicomp.App.Tests.csproj (en 184 ms).
+
+  Se ha restaurado D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\externo\rodaje\src\Rodaje.Packages\Rodaje.Packages.csproj (en 5 ms).
+
+  Se ha restaurado D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\externo\rodaje\src\Rodaje.Core\Rodaje.Core.csproj (en 5 ms).
+
+  Se ha restaurado D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\externo\rodaje\src\Rodaje.Media\Rodaje.Media.csproj (en 26 ms).
+
+  Rodaje.Core -> D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\externo\rodaje\src\Rodaje.Core\bin\Debug\net10.0\Rodaje.Core.dll
+
+  Rodaje.Packages -> D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\externo\rodaje\src\Rodaje.Packages\bin\Debug\net10.0\Rodaje.Packages.dll
+
+  Rodaje.Playback -> D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\externo\rodaje\src\Rodaje.Playback\bin\Debug\net10.0\Rodaje.Playback.dll
+
+  Rodaje.Media -> D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\externo\rodaje\src\Rodaje.Media\bin\Debug\net10.0-windows\Rodaje.Media.dll
+
+  Unicomp.Core -> D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\src\Unicomp.Core\bin\Debug\net10.0\Unicomp.Core.dll
+
+  Unicomp.FakeMcuModule -> D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\tests\Unicomp.FakeMcuModule\bin\Debug\net10.0\unicomp-mcu-esp32.dll
+
+  Unicomp.App.Tests -> D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\tests\Unicomp.App.Tests\bin\Debug\net10.0-windows10.0.26100.0\Unicomp.App.Tests.dll
+
+Serie de pruebas para D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\tests\Unicomp.App.Tests\bin\Debug\net10.0-windows10.0.26100.0\Unicomp.App.Tests.dll (.NETCoreApp,Version=v10.0)
+
+1 archivos de prueba en total coincidieron con el patrón especificado.
+
+dotnet-local.cmd : [xUnit.net 00:00:44.81]
+
+Unicomp.App.Tests.FinalRenderTests.Render_final_can_be_selected_and_its_options_survive_the_queue [FAIL]
+
+En línea: 15 Carácter: 249
+
++ ... =$env:TEMP; & build/dotnet-local.cmd test tests/Unicomp.App.Tests -m: ...
+
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+    + CategoryInfo          : NotSpecified: ([xUnit.net 00:0...he_queue [FAIL]:String) [], RemoteException
+
+    + FullyQualifiedErrorId : NativeCommandError
+
+
+
+  Con error Unicomp.App.Tests.FinalRenderTests.Render_final_can_be_selected_and_its_options_survive_the_queue [220 ms]
+
+  Mensaje de error:
+
+   Assert.NotNull() Failure: Value is null
+
+  Seguimiento de la pila:
+
+     at Unicomp.App.Tests.FinalRenderTests.Render_final_can_be_selected_and_its_options_survive_the_queue() in D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\tests\Unicomp.App.Tests\FinalRenderTests.cs:line 10
+
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+
+Archivo de resultados: D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca4\docs\evidencias-a4\a4-rojo.trx
+
+
+
+Con error! - Con error:     1, Superado:     0, Omitido:     0, Total:     1, Duración: 258 ms - Unicomp.App.Tests.dll (net10.0)

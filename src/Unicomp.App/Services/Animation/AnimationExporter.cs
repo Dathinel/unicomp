@@ -25,14 +25,37 @@ internal sealed record AnimationExportRequest
     public bool Mechanics { get; init; }
     public bool Trails { get; init; }
     public bool Transparent { get; init; } = true;
+    public FinalRenderSettings? FinalRender { get; init; }
     public float[]? Camera { get; init; }
     public string? PublicationJournal { get; init; }
 }
 
-internal sealed record AnimationExportProgress(long Frames, long Total, double Fps, TimeSpan Remaining, byte[] Thumbnail);
+internal sealed record AnimationExportProgress(long Frames, long Total, double Fps, TimeSpan Remaining, byte[] Thumbnail,
+    int Samples = 0, int TotalSamples = 0);
 
 internal static class AnimationExporter
 {
+    public static void Preview(Action<Stream> snapshot, AnimationExportRequest request, long ticks,
+        Action<int, int, byte[]> progress, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(progress);
+        cancellationToken.ThrowIfCancellationRequested();
+        var settings = (request.FinalRender ?? new()) with { Transparent = request.Transparent };
+        settings.Validate();
+        var library = LibrarySet.Load(AppDataPaths.LibraryLocations(request.Library));
+        var session = new EditorSession(library.Catalog);
+        using var live = session.Live;
+        using (var saved = new MemoryStream()) { snapshot(saved); saved.Position = 0; session.Load(saved); }
+        using var gpu = GpuDevice.Create();
+        using var renderer = new SceneRenderer(gpu);
+        using var scene = new AnimationRenderScene(session, renderer, request, cancellationToken: cancellationToken);
+        void Report(int samples, byte[] pixels) => progress(samples, settings.Samples, PngWriter.Encode(pixels, request.Width, request.Height));
+        renderer.RenderOffline(request.Width, request.Height, 0, 1, _ => scene.Prepare(ticks), _ => scene.Draw(),
+            (_, pixels) => Report(settings.Samples, pixels), cancellationToken, settings, (_, samples, pixels) => Report(samples, pixels));
+    }
+
     public static void Export(AnimationExportRequest request, Action<AnimationExportProgress>? progress, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -138,7 +161,16 @@ internal static class AnimationExporter
                 if (request.Format != AnimationExportFormat.ProRes && (request.Format != AnimationExportFormat.Png || !request.Transparent)) Composite(pixels);
                 write(n, pixels);
                 Report(pixels);
-            }, cancellationToken);
+            }, cancellationToken, request.FinalRender is { } final ? final with { Transparent = request.Transparent } : null,
+            (_, samples, pixels) =>
+            {
+                if (progress is null || clock.ElapsedMilliseconds - lastReport < 100) return;
+                lastReport = clock.ElapsedMilliseconds;
+                double fraction = completed + (double)samples / request.FinalRender!.Samples;
+                double fps = fraction / Math.Max(.001, clock.Elapsed.TotalSeconds);
+                progress(new AnimationExportProgress(completed, plan.FrameCount, fps,
+                    TimeSpan.FromSeconds((plan.FrameCount - fraction) / Math.Max(.001, fps)), Thumbnail(pixels, width, height), samples, request.FinalRender.Samples));
+            });
         if (request.Format == AnimationExportFormat.Png)
         {
             using var sequence = new AnimationPngSequence(plan, output, Identity(request, saved, library, session));
@@ -210,6 +242,9 @@ internal static class AnimationExporter
         hash.AppendData(saved);
         hash.AppendData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{request.Mechanics}|{request.Trails}|{request.Transparent}|{string.Join(',', (request.Camera ?? []).Select(v => v.ToString("R", CultureInfo.InvariantCulture)))}")));
         var catalog = session.Views.Catalog;
+        if (request.FinalRender is { } final)
+            hash.AppendData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture,
+                $"A4-v1|{final.Samples}|{final.Exposure:R}|{final.EnvironmentStrength:R}|{final.EnvironmentRotation:R}|{final.Shadows}|{final.AmbientOcclusion}|{final.ShadowPlane}|{final.GroundY:R}")));
         var files = session.Views.Circuit.Components.Select(c => catalog.Get(c.DefinitionId).File)
             .Concat(new[] { catalog.Find("Protoboard_830")?.File, catalog.Find("Protoboard_400")?.File })
             .Concat(library.Scan.Packages.SelectMany(p => p.Manifest.Items

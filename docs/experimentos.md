@@ -890,3 +890,18 @@ Exe AOT de 54,0 MB (44,5 MB antes de A3, que enlaza Rodaje.Core, Media, Playback
 | App con `--fondo`, interruptor apagado | 0 tuberías `unicomp-agente-*`; `--conectar` responde `gate_closed` |
 | App con `--fondo`, interruptor encendido | 1 tubería al segundo de arrancar; `--cli --conectar project.info` en 87 ms; añadir, `--simular`, exportar a la carpeta autorizada y deshacer lo propio, bien; token malo o ausente, `unauthorized`; el registro (7 líneas) no contiene el token |
 | Pruebas | Filtro de la API: 255 del núcleo y 292 de la App. Suite completa de `main` (4753561): núcleo 3744 superadas y 7 fallidas, App 1056 y 12; de los 19 fallos, 9 son los de `pendientes.md` punto 35 y 10 se arreglaron en 8539a3f (ya pasan) |
+
+## A4: render final con biblioteca por paquetes (10-dic)
+
+Integración preparada en `codex/a4main`, sin commit. Solución completa compilada con `-warnaserror`: 0 advertencias y 0 errores. Con turno ligero, el filtro de animación sin la medición pasa 86 pruebas App y 176 Core; se omite una prueba de física por falta de Jolt. Registros: [compilación](evidencias-a4/integracion-build.log) y [pruebas](evidencias-a4/integracion-pruebas.log).
+
+| Medición 3840 × 2160, 64 muestras | Estado |
+|---|---|
+| GPU del PC, consultada por WMI el 10-dic | NVIDIA GeForce RTX 3050 Laptop GPU |
+| Tiempo de Unicomp con `dist/paquetes/biblioteca` | Pendiente: no se ejecutó la medición nueva |
+| Tiempo de Cycles | Pendiente: Blender 5.1 está instalado, pero no se ejecutó la comparación nueva |
+| Criterio < 30 s en la RTX 3050 | Sin verificar con paquetes |
+
+**Bloqueo:** el turno `medir` solicitado a las 14:03 no se había concedido a las 14:56; seguía una compilación anterior del PC compartido. Se canceló nuestra espera para parar sin dejar procesos pendientes. No se ejecutó el filtro completo que incluye 4K. Para continuar, lanzar `build/a4-medir-local.ps1` mediante `turno.ps1 correr -Clase medir -Quien codex-a4main -Que 'A4 4K y Cycles' -Orden <ruta absoluta del script>`; actualizar esta tabla con `medicion.txt` y `cycles.txt` al terminar.
+
+La [comparación disponible](evidencias-a4/comparacion.png) es **histórica, del 23-nov**, a 1600 × 510 y 103.597 bytes. También son históricos `medicion.txt`, `cycles.txt` y los registros sin prefijo `integracion-`; no acreditan el rendimiento con paquetes. Los dos PNG 4K se excluyen de Git. Detalles de integración y límites en [informe-a4.md](informe-a4.md).

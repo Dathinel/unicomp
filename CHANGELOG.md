@@ -2,12 +2,28 @@
 
 ## Sin publicar
 
+### C6 (base): caja de la electrónica (10-dic-2026, codex/ucc6)
+
+- Planificador desde puertos, fijaciones, zonas y cables; caja con operaciones ordinarias y `Origin`, que sigue los componentes y bloquea al borrar uno. La caché usa `RegenVersion` 6.
+- Calor de la caja con la potencia simulada y comprobación de las cajas al unir proyectos.
+- El asistente en la interfaz todavía está pendiente; la base permite crear la caja desde `PartSession.NewEnclosure`.
+### Protocolo de módulos desde Sala
+
+- Rodaje fijado en `bfa9289` (1.0.6), con Sala `33f5b6c` anidado en `externo/rodaje/externo/sala`: los tres proyectos enlazan desde ahí los ocho archivos de `Rodaje.Modules.Protocol`, incluido `UnixRuntime.cs`. Sala no es un submódulo propio de Unicomp.
+- Enlaces de `KeyModifiers.cs` y `SystemInput.Windows.cs` adaptados a Rodaje; `Directory.Build.rsp` y `Directory.Build.targets` desactivan la escritura de lockfiles al restaurar desde el SDK de Unicomp. El segundo también dirige cualquier lockfile a `obj`, para no reutilizar los existentes de Rodaje al usar `dotnet`.
+- Tras clonar, usar `git submodule update --init --recursive --depth 1` para traer también Sala; rutas y avisos MIT actualizados.
+
 ### API para agentes (9-dic, `agente/*`, D-020)
 
 - `Unicomp.exe --cli <orden>` y `--cli --lote <archivo>` responden JSON sin abrir ventana; `--mcp` es un servidor MCP por stdio con una herramienta por orden. 35 órdenes del esquema 1.0, las mismas de los menús y con deshacer.
 - Con la app abierta: Preferencias › Agentes enciende una puerta (apagada de fábrica) por tubería local con token; `--cli --conectar` manda las órdenes a la ventana y Ctrl+Z las deshace.
 - Dos revisiones independientes de seguridad (36 y 13 hallazgos, todos arreglados o anotados): deshacer solo llega a los pasos del agente, números finitos, una sola instancia de la tubería durante toda la vida de la puerta, ningún fallo deja una llamada sin respuesta ni registro. Seis escenarios (`tests\escenarios`, `build\escenarios.ps1`) corren con el exe sin ventana y en paralelo.
 - Seguridad: tabla cerrada, carpetas autorizadas, confirmación para borrar y sobrescribir, `--simular`, registro de cada llamada. Amenazas y pruebas en `docs\api-agentes.md` §4; guía en `docs\guia\agentes.md`.
+### A4: Render final (10-dic)
+
+- Exportación hasta 4K con 16, 32 o 64 muestras subpíxel acumuladas en luz lineal, sombras suaves con PCF, oclusión de contactos, HDRI procedural de estudio con irradiancia SH y especular prefiltrada, plano de sombra y alfa. Tono AgX con exposición.
+- Vista previa independiente del instante actual en Exportar y miniatura progresiva durante la cola. Opciones persistidas por trabajo e incluidas en la identidad de los PNG reanudables.
+- Muestreo, acumulación, AgX y gestión del HDRI sin WinUI ni D3D11 en Core. Se implementa sobre A3 en App por autorización expresa para no esperar a X0; el borde D3D11 y sus shaders quedan localizados para trasladarlos al motor. Evidencias, medición 4K/64 y límites en `docs/informe-a4.md`.
 
 ### P0 y P1: biblioteca en paquetes y puertos (23-nov, `codex/ucp0`)
 
@@ -650,7 +666,7 @@ Verificación: 1051 pruebas (751 Core + 300 App), compilación con 0 advertencia
 - A2 (servicios de la App): ajustes en `%LOCALAPPDATA%\Unicomp\ajustes.json` (un archivo dañado se aparta), la ventana reabre donde se cerró e informes de fallo en `fallos\`. Evidencia: 39 pruebas de la App.
 - A1 (tema): paleta propia con acento verde protoboard `#3DAA6B`; ningún color ni tamaño fuera de `Theme/`. Evidencia: `NoLooseColorsTest` y pruebas de contraste AA.
 - 0.2 (cifras de partida): `Unicomp.bat -Medir` y la tabla con presupuestos de `docs/experimentos.md` §5 (≥ 60 fps, `dist\` ≤ 80 MB, primer cuadro ≤ 1 s).
-- A0: Rodaje como submódulo `externo/rodaje` (`git submodule update --init --depth 1` tras clonar); qué se enlaza y qué se escribe propio, en `docs/diseno.md` §3.10.
+- A0: Rodaje como submódulo `externo/rodaje` (`git submodule update --init --depth 1` (desde dic.: `--recursive`) tras clonar); qué se enlaza y qué se escribe propio, en `docs/diseno.md` §3.10.
 - 0.1 (fallos 1 y 2 del repaso con ratón): las piezas se asientan a 2 mm de la protoboard en vez de quedar en lo alto de las patas, y los módulos con header lateral (FC-51) se apoyan por su base.
 
 ### Fases 0 a 3 (31-oct)

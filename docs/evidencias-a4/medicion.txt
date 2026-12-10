@@ -1,0 +1,9 @@
+GPU: NVIDIA GeForce RTX 3050 Laptop GPU
+Biblioteca: dist/paquetes/biblioteca
+Resolución: 3840 × 2160
+Muestras: 64
+Preparación: 0.073 s
+Render, compilación fría de shaders finales y lecturas con vistas previas: 3.924 s
+PNG: 0.141 s
+Render + PNG: 4.064 s
+Vistas previas: 31

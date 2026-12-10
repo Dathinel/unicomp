@@ -113,7 +113,7 @@ internal sealed partial class AnimationRenderScene : IDisposable
             foreach (var item in _parts)
             {
                 if (_session.Animation.PoseOf(item.PartId)?.Visible == false) continue;
-                if (!_meshes.TryGetValue(item.Mesh, out var mesh)) _meshes[item.Mesh] = mesh = _renderer.Upload(item.Mesh);
+                if (!_meshes.TryGetValue(item.Mesh, out var mesh)) _meshes[item.Mesh] = mesh = _upload(item.Mesh);
                 var part = _session.Views.Assembly.Mechanics.Parts.Find(p => p.Id == item.PartId)!;
                 var baseline = _frames is not null && _frames.TryGetValue(item.PartId, out var frame) ? frame.ToPose() : part.Pose;
                 var pose = _session.Animation.PoseOf(item.PartId);
@@ -167,7 +167,7 @@ internal sealed partial class AnimationRenderScene : IDisposable
         }
         foreach (var wire in _session.Wires())
         {
-            using var mesh = _renderer.Upload(TubeMesh.Build(wire.Route, 0.0006f, WireColor(wire.Color)));
+            using var mesh = _upload(TubeMesh.Build(wire.Route, 0.0006f, WireColor(wire.Color)));
             _renderer.Draw(mesh, Matrix4x4.Identity, Vector4.One);
         }
         DrawFlow();

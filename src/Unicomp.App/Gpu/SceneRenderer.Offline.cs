@@ -1,6 +1,7 @@
 using System.Numerics;
 using TerraFX.Interop.DirectX;
 using Unicomp.Core.Geometry;
+using Unicomp.Core.Animation;
 
 namespace Unicomp.App.Gpu;
 
@@ -8,7 +9,8 @@ internal sealed unsafe partial class SceneRenderer
 {
     /// <summary>Destino propio y anillo de tres staging. El dispositivo y todas las llamadas pertenecen al hilo de render.</summary>
     public void RenderOffline(int width, int height, long first, long count, Func<long, OrbitCamera> camera,
-        Action<long> draw, Action<long, byte[]> write, CancellationToken cancellationToken)
+        Action<long> draw, Action<long, byte[]> write, CancellationToken cancellationToken,
+        FinalRenderSettings? final = null, Action<long, int, byte[]>? preview = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
@@ -17,6 +19,11 @@ internal sealed unsafe partial class SceneRenderer
         ArgumentNullException.ThrowIfNull(draw);
         ArgumentNullException.ThrowIfNull(write);
         if (count == 0) return;
+        if (final is not null)
+        {
+            RenderFinal(width, height, first, count, camera, draw, write, final, preview, cancellationToken);
+            return;
+        }
         int bytes = checked(width * height * 4);
         ID3D11Texture2D* texture = null;
         ID3D11RenderTargetView* target = null;
