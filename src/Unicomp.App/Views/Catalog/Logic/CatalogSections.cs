@@ -20,6 +20,7 @@ public static class CatalogSections
     [
         new(Favorites, "Favoritos"),
         new(Recent, "Recientes"),
+        new("propios", "Mis piezas"),
         new("pasivos", "Pasivos"),
         new("semiconductores", "Semiconductores"),
         new("entrada", "Entrada"),

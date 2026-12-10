@@ -14,7 +14,7 @@ namespace Unicomp.App.Views.Catalog;
 /// </summary>
 internal sealed partial class ComponentSheetView : UserControl
 {
-    public ComponentSheetView(ComponentDefinition definition, IReadOnlyList<string> guides)
+    public ComponentSheetView(ComponentDefinition definition, IReadOnlyList<string> guides, bool canUpdate = false)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(guides);
@@ -31,12 +31,19 @@ internal sealed partial class ComponentSheetView : UserControl
         var place = new Button { Content = "Colocar", Style = ThemeResources.Style("AccentButtonStyle"), Margin = new Thickness(0, 4, 0, 0) };
         place.Click += (_, _) => PlaceRequested?.Invoke();
         titles.Children.Add(place);
+        if (canUpdate)
+        {
+            var update = new Button { Content = "Actualizar a la definición nueva" };
+            update.Click += (_, _) => UpdateRequested?.Invoke();
+            titles.Children.Add(update);
+        }
         var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 16 };
         header.Children.Add(slot);
         header.Children.Add(titles);
 
         var body = new StackPanel { Spacing = 8, MaxWidth = 720, HorizontalAlignment = HorizontalAlignment.Left };
         body.Children.Add(header);
+        if (definition.Source is { } source) body.Children.Add(Line($"{source.Package} {source.Version} · {source.License}"));
         if (!string.IsNullOrWhiteSpace(definition.Description))
         {
             body.Children.Add(Line(definition.Description!));
@@ -81,6 +88,7 @@ internal sealed partial class ComponentSheetView : UserControl
     public Image Thumbnail { get; }
 
     public event Action? PlaceRequested;
+    public event Action? UpdateRequested;
 
     private static TextBlock Title(string text) => new() { Text = text, Style = ThemeResources.Style("TitleTextStyle"), Margin = new Thickness(0, 8, 0, 0) };
 

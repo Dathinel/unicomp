@@ -11,7 +11,16 @@ public static class GlbReader
     private const uint ChunkJson = 0x4E4F534A;
     private const uint ChunkBin = 0x004E4942;
 
-    public static GlbModel Read(string path) => Read(File.ReadAllBytes(path));
+    public static GlbModel Read(string path) => Read(ReadBytes(path));
+
+    internal static byte[] ReadBytes(string path)
+    {
+        using var stream = File.OpenRead(path);
+        if (stream.Length > 64 << 20) throw new InvalidDataException("El GLB supera 64 MB.");
+        var bytes = new byte[(int)stream.Length];
+        stream.ReadExactly(bytes);
+        return bytes;
+    }
 
     /// <summary>Lee un GLB; cualquier archivo mal formado sale como <see cref="InvalidDataException"/>, nunca un fallo de puntero o de rango.</summary>
     public static GlbModel Read(ReadOnlyMemory<byte> glb)
@@ -26,10 +35,13 @@ public static class GlbReader
     private static GlbModel Parse(ReadOnlyMemory<byte> glb)
     {
         var data = glb.Span;
+        if (data.Length > 64 << 20) throw new InvalidDataException("El GLB supera 64 MB.");
         if (data.Length < 20 || BinaryPrimitives.ReadUInt32LittleEndian(data) != MagicGltf)
             throw new InvalidDataException("No es un archivo GLB.");
         if (BinaryPrimitives.ReadUInt32LittleEndian(data[4..]) != 2)
             throw new InvalidDataException("Solo se admite GLB versión 2.");
+        if (BinaryPrimitives.ReadUInt32LittleEndian(data[8..]) != data.Length)
+            throw new InvalidDataException("La longitud del GLB no coincide con el archivo.");
 
         int offset = 12;
         GltfJson? json = null;
@@ -38,14 +50,27 @@ public static class GlbReader
         {
             int length = (int)BinaryPrimitives.ReadUInt32LittleEndian(data[offset..]);
             uint type = BinaryPrimitives.ReadUInt32LittleEndian(data[(offset + 4)..]);
-            if (length < 0 || offset + 8 + length > data.Length)
+            if (length < 0 || length > data.Length - offset - 8)
                 throw new InvalidDataException("Un chunk del GLB se sale del archivo.");
             var chunk = glb.Slice(offset + 8, length);
             if (type == ChunkJson) json = JsonSerializer.Deserialize(chunk.Span, GltfJsonContext.Default.GltfJson);
             else if (type == ChunkBin) bin = chunk;
             offset += 8 + length;
         }
-        if (json is null) throw new InvalidDataException("El GLB no trae el chunk JSON.");
+        if (json is null || offset != data.Length) throw new InvalidDataException("El GLB no trae un chunk JSON completo.");
+
+        long elements = 0;
+        foreach (var mesh in json.Meshes ?? [])
+            foreach (var primitive in mesh.Primitives)
+            {
+                if (primitive.Mode != 4) throw new InvalidDataException("Solo se admiten triángulos en el GLB.");
+                foreach (int index in primitive.Attributes.Values.Concat(primitive.Indices is { } i ? [i] : []))
+                {
+                    int count = AccessorAt(json, index).Count;
+                    elements += (long)count * 4;
+                    if (count < 0 || elements > 24_000_000) throw new InvalidDataException("Las mallas del GLB son demasiado grandes.");
+                }
+            }
 
         int materialCount = json.Materials?.Count ?? 0;
         var meshes = (json.Meshes ?? []).Select(m => new GlbMesh(m.Name ?? "",
@@ -67,6 +92,9 @@ public static class GlbReader
 
         var nodes = (json.Nodes ?? []).Select(n =>
         {
+            CheckVector(n.Translation, 3); CheckVector(n.Scale, 3); CheckVector(n.Rotation, 4); CheckVector(n.Matrix, 16);
+            if (n.Extras is { ValueKind: not (JsonValueKind.Object or JsonValueKind.Null) })
+                throw new InvalidDataException("Los datos adicionales del nodo GLB deben ser un objeto.");
             // shortcut: de `matrix` solo se toma la traslación; Blender exporta TRS, no matrices.
             var t = n.Matrix is { Length: 16 } m ? new Vector3(m[12], m[13], m[14])
                 : n.Translation is { Length: 3 } tr ? new Vector3(tr[0], tr[1], tr[2]) : default;
@@ -83,7 +111,60 @@ public static class GlbReader
             : [];
         foreach (var n in roots.Concat(nodes.SelectMany(x => x.Children)))
             if (n < 0 || n >= nodes.Length) throw new InvalidDataException($"El GLB apunta al nodo {n} de {nodes.Length}.");
+        ValidateTree(nodes, roots);
+        foreach (var material in materials)
+        {
+            CheckVector(material.BaseColor, 4);
+            if (!float.IsFinite(material.Metallic) || !float.IsFinite(material.Roughness))
+                throw new InvalidDataException("El material GLB contiene valores no finitos.");
+        }
+        long vertices = 0, indices = 0;
+        foreach (var mesh in meshes)
+            foreach (var p in mesh.Primitives)
+            {
+                if (p.Positions.IsEmpty || !p.Normals.IsEmpty && p.Normals.Length != p.Positions.Length
+                    || !p.TexCoords.IsEmpty && p.TexCoords.Length != p.Positions.Length * 2
+                    || (p.Indices.IsEmpty ? p.Positions.Length : p.Indices.Length) % 3 != 0)
+                    throw new InvalidDataException("La malla GLB no contiene triángulos completos.");
+                foreach (uint i in p.Indices.Span)
+                    if (i >= p.Positions.Length) throw new InvalidDataException("Un índice del GLB queda fuera de la malla.");
+            }
+        foreach (var node in nodes.Where(n => n.Mesh >= 0))
+            foreach (var p in meshes[node.Mesh].Primitives)
+            {
+                vertices += p.Positions.Length;
+                indices += p.Indices.IsEmpty ? p.Positions.Length : p.Indices.Length;
+                if (vertices > 2_000_000 || indices > 6_000_000)
+                    throw new InvalidDataException("La geometría expandida del GLB es demasiado grande.");
+            }
         return new GlbModel(nodes, meshes, materials, roots);
+    }
+
+    private static void CheckVector(IReadOnlyList<float>? values, int count)
+    {
+        if (values is not null && (values.Count != count || values.Any(v => !float.IsFinite(v))))
+            throw new InvalidDataException("Un vector del GLB tiene dimensiones o valores no válidos.");
+    }
+
+    private static void ValidateTree(GlbNode[] nodes, List<int> roots)
+    {
+        if (nodes.Length > 100_000) throw new InvalidDataException("El GLB contiene demasiados nodos.");
+        var parents = new int[nodes.Length];
+        foreach (var node in nodes)
+            foreach (int child in node.Children)
+                if (++parents[child] > 1) throw new InvalidDataException("Un nodo GLB tiene varios padres o está repetido.");
+        if (roots.Distinct().Count() != roots.Count || roots.Any(r => parents[r] != 0))
+            throw new InvalidDataException("Las raíces de la escena GLB están repetidas o tienen padre.");
+        var queue = new Queue<(int Node, int Depth)>();
+        for (int i = 0; i < nodes.Length; i++) if (parents[i] == 0) queue.Enqueue((i, 1));
+        int visited = 0;
+        while (queue.TryDequeue(out var next))
+        {
+            if (next.Depth > 128) throw new InvalidDataException("La jerarquía GLB supera 128 niveles.");
+            visited++;
+            foreach (int child in nodes[next.Node].Children) queue.Enqueue((child, next.Depth + 1));
+        }
+        if (visited != nodes.Length) throw new InvalidDataException("La jerarquía GLB contiene un ciclo.");
     }
 
     private static GltfAccessor AccessorAt(GltfJson json, int index)
@@ -103,7 +184,9 @@ public static class GlbReader
         stride = view.ByteStride ?? elementSize;
         long start = (long)view.ByteOffset + accessor.ByteOffset;
         long length = accessor.Count == 0 ? 0 : (long)stride * (accessor.Count - 1) + elementSize;
-        if (accessor.Count < 0 || start < 0 || length < 0 || start + length > bin.Length)
+        if (accessor.Count is < 0 or > 6_000_000 || stride < elementSize || view.ByteOffset < 0 || accessor.ByteOffset < 0
+            || view.ByteLength < 0 || (long)view.ByteOffset + view.ByteLength > bin.Length
+            || (long)accessor.ByteOffset + length > view.ByteLength || start < 0 || length < 0 || start + length > bin.Length)
             throw new InvalidDataException($"El accessor {index} se sale del buffer BIN.");
         return bin.Slice((int)start, (int)length);
     }
@@ -113,10 +196,16 @@ public static class GlbReader
         if (index < 0) return default;
         var bytes = AccessorBytes(json, bin, index, out var acc, out int stride, components * 4).Span;
         if (acc.ComponentType != 5126) throw new InvalidDataException("Solo se admiten atributos float.");
+        if (acc.Type != (components == 3 ? "VEC3" : "VEC2") || acc.Count > 2_000_000)
+            throw new InvalidDataException("Tipo o tamaño de atributo GLB no admitido.");
         var result = new float[acc.Count * components];
         for (int i = 0; i < acc.Count; i++)
             for (int c = 0; c < components; c++)
-                result[i * components + c] = BinaryPrimitives.ReadSingleLittleEndian(bytes[(i * stride + c * 4)..]);
+            {
+                float value = BinaryPrimitives.ReadSingleLittleEndian(bytes[(i * stride + c * 4)..]);
+                if (!float.IsFinite(value)) throw new InvalidDataException("El GLB contiene coordenadas no finitas.");
+                result[i * components + c] = value;
+            }
         return result;
     }
 
@@ -133,6 +222,7 @@ public static class GlbReader
         if (index < 0) return default;
         int size = AccessorAt(json, index).ComponentType switch { 5121 => 1, 5123 => 2, 5125 => 4, _ => throw new InvalidDataException("Tipo de índice no admitido.") };
         var bytes = AccessorBytes(json, bin, index, out var acc, out int stride, size).Span;
+        if (acc.Type != "SCALAR") throw new InvalidDataException("Los índices GLB deben ser escalares.");
         var result = new uint[acc.Count];
         for (int i = 0; i < acc.Count; i++)
         {
@@ -192,6 +282,7 @@ internal sealed class GltfMesh
 
 internal sealed class GltfPrimitive
 {
+    [JsonPropertyName("mode")] public int Mode { get; set; } = 4;
     [JsonPropertyName("attributes")] public Dictionary<string, int> Attributes { get; set; } = [];
     [JsonPropertyName("indices")] public int? Indices { get; set; }
     [JsonPropertyName("material")] public int? Material { get; set; }

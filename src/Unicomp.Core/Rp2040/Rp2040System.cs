@@ -48,6 +48,9 @@ public sealed class RpClocks : RpPeripheral
 
     public ulong PeriHz => (_ctrl[Peri] & 1u << 11) == 0 ? 0 : AuxPeri();
 
+    /// <summary>clk_rtc de un GPIN (CLK_RTC_CTRL.AUXSRC 4 o 5): un reloj de fuera del chip, que sigue en DORMANT.</summary>
+    public bool RtcExternal => (_ctrl[Rtc] >> 5 & 7) is 4 or 5;
+
     public ulong UsbHz => (_ctrl[Usb] & 1u << 11) == 0 ? 0 : Divide(AuxUsbLike(_ctrl[Usb]), _div[Usb] >> 8 & 3);
 
     public ulong AdcHz => (_ctrl[Adc] & 1u << 11) == 0 ? 0 : Divide(AuxUsbLike(_ctrl[Adc]), _div[Adc] >> 8 & 3);
@@ -470,11 +473,14 @@ public sealed class RpSysCfg(Rp2040Chip chip) : RpScratch(chip, 0x40004000, 0, 0
 /// <summary>El XOSC (§2.16): ENABLE = 0xFAB lo enciende y STATUS.STABLE sube en el acto (el cristal de 12 MHz de la placa).</summary>
 public sealed class RpXosc(Rp2040Chip chip) : RpPeripheral(chip)
 {
-    private uint _ctrl, _startup = 0xC4, _dormant;
+    private uint _ctrl, _startup = 0xC4, _dormant = Rp2040Chip.DormantWake;
+
+    /// <summary>Al despertar de DORMANT el registro vuelve a «wake».</summary>
+    internal void Woke() => _dormant = Rp2040Chip.DormantWake;
 
     public override void Reset()
     {
-        (_ctrl, _startup, _dormant) = (0, 0xC4, 0);
+        (_ctrl, _startup, _dormant) = (0, 0xC4, Rp2040Chip.DormantWake);
         Chip.Clocks.XoscOn = false;
         Chip.Clocks.Changed();
     }
@@ -501,7 +507,7 @@ public sealed class RpXosc(Rp2040Chip chip) : RpPeripheral(chip)
                 break;
             case 0x8:
                 _dormant = Merge(_dormant, value, mask);
-                Chip.Notice("El programa pone el XOSC en reposo profundo (DORMANT): no está emulado y sigue corriendo");
+                if (_dormant == Rp2040Chip.DormantComa) Chip.EnterDormant();
                 break;
             case 0xC: _startup = Merge(_startup, value, mask); break;
         }
@@ -518,8 +524,12 @@ public sealed class RpRosc(Rp2040Chip chip) : RpPeripheral(chip)
     {
         Array.Clear(_regs);
         _regs[0] = 0xFABAA0;
+        _regs[3] = Rp2040Chip.DormantWake;
         _lfsr = 0xACE1u;
     }
+
+    /// <summary>Al despertar de DORMANT el registro vuelve a «wake».</summary>
+    internal void Woke() => _regs[3] = Rp2040Chip.DormantWake;
 
     public override uint Read(uint offset)
     {
@@ -541,6 +551,8 @@ public sealed class RpRosc(Rp2040Chip chip) : RpPeripheral(chip)
     public override void Write(uint offset, uint value, uint mask)
     {
         if (offset / 4 < _regs.Length) _regs[offset / 4] = Merge(_regs[offset / 4], value, mask);
+        // ROSC.DORMANT (§2.17.8): «coma» lo para (y con él lo que vaya a su reloj).
+        if (offset == 0x0C && _regs[3] == Rp2040Chip.DormantComa) Chip.EnterDormant();
     }
 }
 
@@ -584,9 +596,85 @@ public sealed class RpRtc(Rp2040Chip chip) : RpPeripheral(chip)
     private ulong _basePs;
     private DateTime _latched;
 
-    public override void Reset() => (_clkdiv, _setup0, _setup1, _ctrl, _irq0, _irq1, _inte, _intf) = (0, 0, 0, 0, 0, 0, 0, 0);
+    public override void Reset()
+    {
+        (_clkdiv, _setup0, _setup1, _ctrl, _irq0, _irq1, _inte, _intf) = (0, 0, 0, 0, 0, 0, 0, 0);
+        _frozen = false;
+        Update();
+    }
 
-    private DateTime Now => (_ctrl & 1) == 0 ? _base : _base.AddTicks((long)((Chip.NowPs - _basePs) / 100_000_000) * 1000);
+    private RpEvent? _second;
+
+    private bool Running => (_ctrl & 1) != 0;
+
+    /// <summary>
+    /// La alarma (§4.8.5): casa mientras la hora tiene los campos encendidos de IRQ_SETUP_0/1 (un segundo entero), con MATCH_ENA. El SDK la
+    /// apaga en su manejador quitando MATCH_ENA.
+    /// </summary>
+    private bool Matching()
+    {
+        if ((_irq0 & 1u << 28) == 0 || !Running) return false;
+        var t = Now;
+        return ((_irq0 & 1u << 26) == 0 || t.Year == (int)(_irq0 >> 12 & 0xFFF))
+            && ((_irq0 & 1u << 25) == 0 || t.Month == (int)(_irq0 >> 8 & 0xF))
+            && ((_irq0 & 1u << 24) == 0 || t.Day == (int)(_irq0 & 0x1F))
+            && ((_irq1 & 1u << 31) == 0 || Dotw(t) == (int)(_irq1 >> 24 & 7))
+            && ((_irq1 & 1u << 30) == 0 || t.Hour == (int)(_irq1 >> 16 & 0x1F))
+            && ((_irq1 & 1u << 29) == 0 || t.Minute == (int)(_irq1 >> 8 & 0x3F))
+            && ((_irq1 & 1u << 28) == 0 || t.Second == (int)(_irq1 & 0x3F));
+    }
+
+    private uint Intr => Matching() ? 1u : 0;
+
+    /// <summary>La línea de la IRQ y, con la alarma encendida y el reloj en marcha, el próximo segundo en que mirar otra vez.</summary>
+    private void Update()
+    {
+        Chip.SetIrq(Rp2040Chip.IrqRtc, ((Intr & _inte) | _intf) != 0);
+        if (Intr != 0 && Chip.Dormant && Chip.Clocks.RtcExternal) Chip.WakeFromDormant();
+        if (_frozen)
+        {
+            _second?.Cancel();
+            return;
+        }
+        if ((_irq0 & 1u << 28) == 0 || !Running)
+        {
+            _second?.Cancel();
+            return;
+        }
+        _second ??= new RpEvent(Chip, _ => Update());
+        ulong elapsed = Chip.NowPs - _basePs, sec = 1_000_000_000_000;
+        _second.Arm(_basePs + (elapsed / sec + 1) * sec);
+    }
+
+    private DateTime Now => (_ctrl & 1) == 0 || _frozen ? _base : _base.AddTicks((long)((Chip.NowPs - _basePs) / 100_000_000) * 1000);
+
+    private bool _frozen;
+
+    /// <summary>
+    /// DORMANT: con clk_rtc de un oscilador del chip, el RTC se para con él; solo con un reloj externo (GPIN) sigue y su alarma despierta
+    /// (§2.11.5.2).
+    /// </summary>
+    internal void Freeze(bool on)
+    {
+        if (on && !_frozen && !Chip.Clocks.RtcExternal)
+        {
+            _base = Now;
+            _frozen = true;
+            _second?.Cancel();
+        }
+        else if (!on && _frozen)
+        {
+            _frozen = false;
+            _basePs = Chip.NowPs;
+            Update();
+        }
+    }
+
+    // El día de la semana es el DOTW que cargó el programa y cuenta el RTC un día tras otro (§4.8.3), no el del calendario.
+    private DateTime _dotwDate = new(2021, 1, 1);
+    private int _dotw = (int)new DateTime(2021, 1, 1).DayOfWeek;
+
+    private int Dotw(DateTime t) => ((_dotw + (t.Date - _dotwDate.Date).Days) % 7 + 7) % 7;
 
     public override uint Read(uint offset)
     {
@@ -596,20 +684,22 @@ public sealed class RpRtc(Rp2040Chip chip) : RpPeripheral(chip)
             case 0x4: return _setup0;
             case 0x8: return _setup1;
             case 0xC: return _ctrl | ((_ctrl & 1) != 0 ? 2u : 0);
-            case 0x10: return _irq0;
+            case 0x10: return _irq0 | ((_irq0 & 1u << 28) != 0 ? 1u << 29 : 0);
             case 0x14: return _irq1;
             case 0x18:
                 return (uint)(_latched.Year << 12 | _latched.Month << 8 | _latched.Day);
             case 0x1C:
                 _latched = Now;
-                return (uint)((int)_latched.DayOfWeek << 24 | _latched.Hour << 16 | _latched.Minute << 8 | _latched.Second);
+                return (uint)(Dotw(_latched) << 24 | _latched.Hour << 16 | _latched.Minute << 8 | _latched.Second);
+            case 0x20: return Intr;
             case 0x24: return _inte;
             case 0x28: return _intf;
+            case 0x2C: return (Intr & _inte) | _intf;
             default: return 0;
         }
     }
 
-    public override uint Peek(uint offset) => offset == 0x1C ? (uint)((int)Now.DayOfWeek << 24 | Now.Hour << 16 | Now.Minute << 8 | Now.Second) : Read(offset);
+    public override uint Peek(uint offset) => offset == 0x1C ? (uint)(Dotw(Now) << 24 | Now.Hour << 16 | Now.Minute << 8 | Now.Second) : Read(offset);
 
     public override void Write(uint offset, uint value, uint mask)
     {
@@ -629,6 +719,7 @@ public sealed class RpRtc(Rp2040Chip chip) : RpPeripheral(chip)
                     try
                     {
                         _base = new DateTime(Math.Max(1, year), Math.Clamp(month, 1, 12), Math.Clamp(day, 1, DateTime.DaysInMonth(Math.Max(1, year), Math.Clamp(month, 1, 12))), Math.Min(hour, 23), Math.Min(minute, 59), Math.Min(second, 59));
+                        (_dotwDate, _dotw) = (_base, (int)(_setup1 >> 24 & 7));
                     }
                     catch (ArgumentOutOfRangeException) { }
                 }
@@ -636,11 +727,12 @@ public sealed class RpRtc(Rp2040Chip chip) : RpPeripheral(chip)
                 _ctrl = v & 0x101;
                 break;
             }
-            case 0x10: _irq0 = Merge(_irq0, value, mask); break;
+            case 0x10: _irq0 = Merge(_irq0, value, mask) & ~(1u << 29); break;
             case 0x14: _irq1 = Merge(_irq1, value, mask); break;
-            case 0x24: _inte = Merge(_inte, value, mask); break;
-            case 0x28: _intf = Merge(_intf, value, mask); break;
+            case 0x24: _inte = Merge(_inte, value, mask) & 1; break;
+            case 0x28: _intf = Merge(_intf, value, mask) & 1; break;
         }
+        Update();
     }
 }
 
@@ -676,6 +768,31 @@ public sealed class RpIoQspi(Rp2040Chip chip) : RpPeripheral(chip)
 /// </summary>
 public sealed class RpSsi(Rp2040Chip chip) : RpPeripheral(chip)
 {
+    /// <summary>
+    /// Lo que espera un fallo de la caché de XIP: leer una línea (8 bytes) por QSPI con el SSI como esté. En SPI estándar, la orden, 24
+    /// bits de dirección y 64 de datos; en dual o quad (CTRLR0.SPI_FRF), la instrucción y la dirección por SPI_CTRLR0 (INST_L, ADDR_L,
+    /// TRANS_TYPE), los ciclos de espera y los datos por las líneas que haya; por BAUDR ciclos de clk_sys cada uno, y dos de bus.
+    /// </summary>
+    public int XipMissCycles
+    {
+        get
+        {
+            uint baud = _regs[5] & 0xFFFE;
+            if (baud == 0) baud = 2;
+            int frf = (int)(_regs[0] >> 21 & 3), clocks;
+            if (frf == 0) clocks = 8 + 24 + 64;
+            else
+            {
+                int lanes = frf == 1 ? 2 : 4;
+                uint sc = _regs[0xF4 / 4];
+                int inst = (int)(sc >> 8 & 3) switch { 0 => 0, 1 => 4, 2 => 8, _ => 16 }, addr = (int)(sc >> 2 & 0xF) * 4;
+                int trans = (int)(sc & 3);
+                clocks = (trans == 2 ? inst / lanes : inst) + (trans != 0 ? addr / lanes : addr) + (int)(sc >> 11 & 0x1F) + 64 / lanes;
+            }
+            return clocks * (int)baud + 2;
+        }
+    }
+
     private readonly uint[] _regs = new uint[64];
     private readonly Queue<byte> _rx = new();
     private readonly List<byte> _command = [];

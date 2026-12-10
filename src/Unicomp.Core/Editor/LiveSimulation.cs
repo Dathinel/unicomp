@@ -453,6 +453,8 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     private bool Replaying => !_running && Replay is not null;
     /// <summary>Paso del integrador en segundos (Preferencias › Simulación).</summary>
     public double Step { get; set; } = StepSeconds;
+    /// <summary>Cuanto fijo para ensayos reproducibles, aplicado al armar; null conserva la selección adaptativa.</summary>
+    public CosimQuantum? FixedMicroQuantum { get; set; }
     /// <summary>Segundos simulados por segundo real: 1 tiempo real, 0,1 lento, 0 lo más rápido posible.</summary>
     public double Speed { get; set; } = 1;
     /// <summary>El último tramo del hilo tardó más de 16 ms de reloj: la barra de estado lo dice en color de aviso.</summary>
@@ -554,6 +556,18 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     }
 
     public void Reset() => Set(_circuit);
+
+    /// <summary>Cambia las definiciones conservando los dispositivos y las preferencias de la sesión.</summary>
+    public void SetCatalog(ComponentCatalog value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        Pause();
+        lock (_gate)
+        {
+            catalog = value;
+            Reset();
+        }
+    }
 
     public const int ScopeChannels = 4;
 
@@ -891,7 +905,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     private void OpenMicros(CircuitSimulation sim, IReadOnlySet<string> emulated)
     {
         _world = new CosimWorldAdapter((ulong)Math.Round(Step * 1e9));
-        _cosim = new CosimCoordinator(_world);
+        _cosim = new CosimCoordinator(_world) { FixedQuantum = FixedMicroQuantum };
         _stepVolts = new StepRing(sim.Nodes.Count);
         _cosim.UartOutput += (reference, uart, bytes) => UartOutput?.Invoke(reference, uart, bytes);
         // El ESP32 lee sus pines de arranque (G0, G2, G4, G5, G12, G15) con la alimentación ya puesta: un paso del MNA antes de abrirlo.
@@ -900,6 +914,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         _world.NowNs = _world.StepNs;
         _cosimUntil = 0;
         var targets = new List<(string Reference, CircuitMcuPort Port, II2cTarget Target, double MinVdd)>();
+        var spiTargets = new List<(CircuitMcuPort Port, ISpiTarget Target)>();
         foreach (var c in _circuit.Components)
         {
             if (!emulated.Contains(c.Reference) || sim.Elements.GetValueOrDefault(c.Reference) is not McuPins) continue;
@@ -912,9 +927,15 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                     boardLed: board.Electrical.Mcu?.BuiltinLed, boardLedActiveLow: board.Electrical.Mcu?.BuiltinLedActiveLow ?? false);
                 _cosim.Attach(engine, port);
                 _ports.Add(port);
-                if (engine.I2cTarget is { } target) targets.Add((c.Reference, port, target, port.Family.MinVdd));
-                // Un AVR maestro sabe esperar a un esclavo que estira SCL; el ESP32 de QEMU no.
-                if (port.I2c is { } own) own.MasterWaits = port.Family != McuFamily.Esp32;
+                foreach (var target in engine.I2cTargets) targets.Add((c.Reference, port, target, port.Family.MinVdd));
+                foreach (var spiTarget in engine.SpiTargets) spiTargets.Add((port, spiTarget));
+                // El AVR y el RP2040 maestros esperan a un esclavo que estira SCL; el ESP32 de QEMU, solo con el módulo que lo sabe hacer
+                // (parche 0014, «i2cStretch» en su descriptor); el STM32 de Renode no.
+                if (port.I2c is { } own)
+                {
+                    own.MasterWaits = port.Family.I2cMasterWaits;
+                    own.MasterCanWait = () => engine.SupportsI2cStretch;
+                }
             }
             catch (Exception e)
             {
@@ -924,9 +945,18 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             }
         }
         // Los micros que hacen de esclavo I²C (TWAR) están en el bus de los demás: el maestro los encuentra por sus redes de SDA y SCL.
+        // Un RP2040 puede ser maestro con un I2C y esclavo con el otro: él mismo está en su bus (un AVR, con una sola TWI, no).
         foreach (var port in _ports)
             if (port.I2c is { } bus)
-                bus.Micros = () => targets.Where(t => t.Port != port).Select(t => (t.Reference, t.Port.NodeOf(t.Target.SdaGpio), t.Port.NodeOf(t.Target.SclGpio), t.Port.VddNode, t.Port.GndNode, t.MinVdd, t.Target));
+                bus.Micros = () => targets.Where(t => t.Port != port || t.Port.Family == McuFamily.Rp2040)
+                    .Select(t => (t.Reference, t.Port.NodeOf(t.Target.SdaGpio), t.Port.NodeOf(t.Target.SclGpio), t.Port.VddNode, t.Port.GndNode, t.MinVdd, t.Target));
+        // SPI entre micros: el maestro avisa de los flancos de los pines que van al CS de un esclavo posible y lo busca en cada byte.
+        foreach (var port in _ports)
+        {
+            port.SpiMicros = () => spiTargets;
+            foreach (var (other, target) in spiTargets)
+                foreach (int cs in target.CsCandidates) port.AddSpiCsNode(other.NodeOf(cs));
+        }
     }
 
     /// <summary>

@@ -262,7 +262,7 @@ internal sealed partial class CodeView
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            s.Shell.Hint($"No se pudo guardar: {e.Message}");
+            s.Shell.Hint($"No se pudo guardar: {Services.Notifications.ErrorText.Of(e)}");
         }
     }
 
@@ -297,7 +297,7 @@ internal sealed partial class CodeView
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            s.Shell.Hint($"No se pudo exportar: {e.Message}");
+            s.Shell.Hint($"No se pudo exportar: {Services.Notifications.ErrorText.Of(e)}");
         }
     }
 

@@ -169,10 +169,10 @@ internal sealed partial class CodeView
     private async Task<bool> LoadPythonAsync()
     {
         if (_services is not { } s || _current is not { } c || LoadAndRun is not { } run || _busy || _replInUse) return false;
-        SaveFiles(c);
         SetBusy(true, null);
         try
         {
+            if (!await SaveFilesAsync(c)) return false;
             return await s.Progress.RunAsync($"Cargando MicroPython en {c.Reference}", PythonLoadPlan, async progress =>
             {
                 if (!await run(c.Reference, progress)) return false;
@@ -193,10 +193,10 @@ internal sealed partial class CodeView
     private async Task UploadProjectAsync(bool run)
     {
         if (_services is not { } s || _current is not { } c || !IsPython(c) || _busy || _replInUse) return;
-        SaveFiles(c);
         SetBusy(true, null);
         try
         {
+            if (!await SaveFilesAsync(c)) return;
             await s.Progress.RunAsync($"Subiendo el programa a {c.Reference}", [new ProgressPhase("py.subir", "subiendo el programa por el REPL en crudo", 4)], progress => UploadCoreAsync(c, run, progress));
         }
         catch (OperationCanceledException)
@@ -247,7 +247,7 @@ internal sealed partial class CodeView
         }
         catch (ReplException e)
         {
-            s.Shell.Hint($"No se pudo subir el programa de {c.Reference}: {e.Message}");
+            s.Shell.Hint($"No se pudo subir el programa de {c.Reference}: {Services.Notifications.ErrorText.Of(e)}");
             return false;
         }
 
@@ -281,7 +281,7 @@ internal sealed partial class CodeView
         }
         catch (ReplException e)
         {
-            s.Shell.Hint($"No se pudo ejecutar {file.Name}: {e.Message}");
+            s.Shell.Hint($"No se pudo ejecutar {file.Name}: {Services.Notifications.ErrorText.Of(e)}");
             return false;
         }
         finally
@@ -328,7 +328,7 @@ internal sealed partial class CodeView
             }
             catch (Exception e) when (e is ReplException or IOException or UnauthorizedAccessException)
             {
-                status.Text = $"{what}: {e.Message}";
+                status.Text = $"{what}: {Services.Notifications.ErrorText.Of(e)}";
                 return false;
             }
             catch (OperationCanceledException)
@@ -458,7 +458,7 @@ internal sealed partial class CodeView
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException)
                 {
-                    status.Text = $"No se pudo quitar {package.Title}: {e.Message}";
+                    status.Text = $"No se pudo quitar {package.Title}: {Services.Notifications.ErrorText.Of(e)}";
                 }
 
                 reload();

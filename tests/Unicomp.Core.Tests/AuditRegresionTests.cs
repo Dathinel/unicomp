@@ -87,7 +87,15 @@ public class AuditRegresionTests
         Assert.Empty(a.Circuit.Wires);            // los cables de la pieza se van con ella
         Assert.Empty(a.Schematic.Wires);
         Assert.DoesNotContain(a.Layout3D.Placements, p => p.Reference == "R1");
-        var session = new EditorSession(TestCatalog.Create(), AssemblyJson.Read(json.Replace("resistencia_330", "led_misterioso")));
+        // P0.5: el montaje guarda la definición de respaldo de cada pieza; con ella la pieza abre aunque el catálogo no la tenga.
+        var withFallback = new EditorSession(TestCatalog.Create(), AssemblyJson.Read(json.Replace("resistencia_330", "led_misterioso")));
+        Assert.Contains(withFallback.Views.Circuit.Components, c => c.Reference == "R1" && c.DefinitionId == "led_misterioso");
+        Assert.NotNull(withFallback.Views.Catalog.Find("led_misterioso"));
+        // Sin respaldo (montaje escrito a mano o anterior a P0) la pieza se quita y se avisa.
+        var handWritten = AssemblyJson.Read(json.Replace("resistencia_330", "led_misterioso"));
+        Assert.NotEmpty(handWritten.Definitions);
+        handWritten.Definitions = [];
+        var session = new EditorSession(TestCatalog.Create(), handWritten);
         Assert.NotNull(session.Notice);
         Assert.Contains("led_misterioso", session.Notice);
         _ = session.PinLabels().ToList();          // ninguna vista lanza por el id que falta

@@ -1,4 +1,4 @@
-using System.Numerics;
+﻿using System.Numerics;
 using Unicomp.Core.Physics;
 
 namespace Unicomp.Core.Tests.Physics;
@@ -24,6 +24,18 @@ public sealed class PhysicsWorldTests
     public void Loads_jolt_5_7()
     {
         Assert.Equal("5.7.0", PhysicsWorld.JoltVersion());
+    }
+
+    /// <summary>
+    /// Modo caos, semilla 103 (paso 559): con la física encendida y el montaje cerrado, el reloj de la vista leía las poses de un mundo
+    /// sin cuerpos y saltaba «Lectura de poses no válida» (un arreglo vacío llega como puntero nulo).
+    /// </summary>
+    [JoltFact]
+    public void Reading_the_poses_of_an_empty_world_reads_nothing()
+    {
+        using var w = PhysicsWorld.Create(threads: 0);
+        w.ReadPoses([]);
+        Assert.Equal(0, w.BodyCount);
     }
 
     [JoltFact]

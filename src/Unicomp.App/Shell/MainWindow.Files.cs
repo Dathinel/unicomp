@@ -30,17 +30,35 @@ internal sealed partial class MainWindow
 
     private bool HasChanges => _document?.HasChanges == true;
 
+    private async Task SaveCodeAsync()
+    {
+        var views = Session?.Views;
+        var outcome = await DocumentSavePipeline.RunAsync(async () =>
+        {
+            await Canvas.Code.SaveAllAsync();
+            return SaveOutcome.Saved;
+        }, null, NotifyStillSaving, NotifySaveFailed);
+        if (outcome is not SaveOutcome.Saved || !ReferenceEquals(views, Session?.Views)) return;
+        if (HasChanges) await SaveAsync(saveAs: false);
+        else Refresh(Canvas.Code.HasUnsaved ? "Quedan cambios de código sin guardar." : "Archivos del sketch guardados.");
+    }
+
     /// <summary>
     /// Con cambios sin guardar pregunta Guardar / No guardar / Cancelar; <c>true</c> si se puede seguir (guardado de verdad, o
     /// descartado: entonces la copia de autoguardado también se va, porque la persona ya decidió).
     /// </summary>
     /// <remarks>Con <paramref name="closing"/>, la espera del guardado o del descarte tiene el tope del cierre (<see cref="CloseWait"/>).</remarks>
-    private async Task<bool> AskSaveChangesAsync(bool closing = false)
+    private async Task<bool> AskSaveChangesAsync(CloseBudget? closing = null)
     {
         if (!HasChanges && Canvas.Code.HasUnsaved)
         {
             // Solo cambió código de un sketch enlazado (su carpeta, fuera del montaje): se guarda como hace el Arduino IDE.
-            Canvas.Code.SaveAll();
+            var outcome = await DocumentSavePipeline.RunAsync(async () =>
+            {
+                await Canvas.Code.SaveAllAsync();
+                return SaveOutcome.Saved;
+            }, closing, NotifyStillSaving, NotifySaveFailed);
+            if (outcome is not SaveOutcome.Saved || Canvas.Code.HasUnsaved) return false;
         }
 
         if (!HasChanges)
@@ -58,17 +76,18 @@ internal sealed partial class MainWindow
             CloseButtonText = "Cancelar",
             DefaultButton = ContentDialogButton.Primary,
         };
+        closing?.Pause();
         switch (await DialogGate.ShowAsync(dialog))
         {
             case ContentDialogResult.Primary:
-                await SaveAsync(saveAs: false, closing ? CloseWait : null);
-                return !HasChanges;
+                return await SaveAsync(saveAs: false, closing) && !HasChanges && !Canvas.Code.HasUnsaved;
             case ContentDialogResult.Secondary:
                 // Detrás de lo que haya en la cola: una copia de autoguardado en marcha no reaparece después de descartarla.
                 if (_document is { } discarded)
                 {
+                    closing?.Start();
                     var discarding = discarded.DiscardChanges();
-                    if (closing && await Task.WhenAny(discarding, Task.Delay(CloseWait)) != discarding)
+                    if (closing is not null && await Task.WhenAny(discarding, Task.Delay(closing.Remaining)) != discarding)
                     {
                         NotifyStillSaving();
                         return false;
@@ -144,7 +163,7 @@ internal sealed partial class MainWindow
     /// Abre el archivo, lo pone el primero de Recientes y, si hay una copia de autoguardado más nueva, la ofrece. Leer va en otro
     /// hilo: una carpeta que otra instancia está guardando se lee cuando acaba, sin trabar la ventana.
     /// </summary>
-    private async Task OpenFileAsync(string path, bool acceptDisk = false)
+    private async Task OpenFileAsync(string path)
     {
         if (_document is not { } document)
         {
@@ -154,7 +173,8 @@ internal sealed partial class MainWindow
         try
         {
             // Entre tanto hubo Nuevo, Cerrar o Recuperar: lo de ahora se queda (no se pisa lo editado).
-            if (!await document.OpenAsync(path, acceptDisk))
+            if (!await document.OpenWithConfirmationAsync(path, (mismatch, current) =>
+                ProjectMismatchDialog.ShowAsync(Content.XamlRoot, mismatch, current)))
             {
                 return;
             }
@@ -164,27 +184,10 @@ internal sealed partial class MainWindow
             Refresh($"Abierto {Path.GetFileName(path)}.");
             if (document.Editor.Notice is { } notice)
             {
-                Notify(NotificationSeverity.Warning, "El montaje abrió con cambios", notice);
+                Notify(NotificationSeverity.Warning, "El montaje abrió con cambios", notice,
+                    notice.StartsWith("Faltan paquetes", StringComparison.Ordinal) ? new Rodaje.App.Services.NotificationAction("Instalar", OpenLibrary) : null);
             }
             OfferRecovery();
-        }
-        catch (ProjectMismatchException mismatch) when (!acceptDisk)
-        {
-            // Las huellas no cuadran y no se arreglan esperando: un guardado a medio llegar o una unión de Git. Nunca se abre la
-            // mezcla sin que la persona lo diga.
-            var ask = new ContentDialog
-            {
-                XamlRoot = Content.XamlRoot,
-                Title = "El proyecto no cuadra con su índice",
-                Content = $"No cuadran: {string.Join(", ", mismatch.Files)}." + "\n\nSi otro equipo lo está guardando o sincronizando, espera y vuelve a abrirlo. Si se unieron ramas de Git o lo tocaste a mano, puedes abrir lo que hay en disco (al guardar se rehace el índice).",
-                PrimaryButtonText = "Abrir lo que hay en disco",
-                CloseButtonText = "Esperar",
-                DefaultButton = ContentDialogButton.Close,
-            };
-            if (await ask.ShowAsync() == ContentDialogResult.Primary)
-            {
-                await OpenFileAsync(path, acceptDisk: true);
-            }
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or FormatException or KeyNotFoundException or UnauthorizedAccessException)
         {
@@ -195,7 +198,7 @@ internal sealed partial class MainWindow
             }
 
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo abrir el montaje", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo abrir el montaje", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -205,60 +208,64 @@ internal sealed partial class MainWindow
     private void ShowInstalledGuides() => TitleBar.ShowGuides(Views.Catalog.Logic.GuideIndex.Installed(EditorServices.GuidesDirectory), OpenGuideFile);
 
     /// <summary>Guarda el montaje que hay delante al pedirlo: si mientras se elige la ruta o se pinta la miniatura termina Nuevo u otra apertura, no se escribe.</summary>
-    private async Task SaveAsync(bool saveAs, TimeSpan? cap = null)
+    private async Task<bool> SaveAsync(bool saveAs, CloseBudget? closing = null)
     {
         if (_document is not { } document)
         {
-            return;
+            return false;
         }
 
-        // Los archivos del sketch primero: los de dentro del montaje tienen que ir en lo que se escribe.
-        Canvas.Code.SaveAll();
         var views = document.Editor.Views;
         string? path = document.Path;
         try
         {
             if (saveAs || path is null)
             {
+                closing?.Pause();
                 path = FileDialogs.Save(_hwnd, "Montaje de Unicomp", path is null ? "montaje" : Path.GetFileNameWithoutExtension(path), UnicompFile.Extension, _settings.Current.LastSaveFolder,
                     ("Montaje de Unicomp (.unicomp)", "*" + UnicompFile.Extension), ("Proyecto en carpeta, para Git u OneDrive (.unicompdir)", "*" + UnicompFolder.Extension));
                 if (path is null)
                 {
-                    return;
+                    return false;
                 }
 
                 _settings.Current.LastSaveFolder = Path.GetDirectoryName(path);
             }
 
-            if (BlockedByLock(path)) return;
-            // El candado se vuelve a mirar en el turno de la cola, justo antes de escribir (otra instancia pudo tomarlo mientras tanto).
-            var saving = document.SaveAsync(path, views, CaptureThumbnailAsync, () => !BlockedByLock(path));
-            // Al cerrar no se espera sin fin: el guardado sigue en la cola y la ventana se queda abierta.
-            if (cap is { } max && await Task.WhenAny(saving, Task.Delay(max)) != saving)
-            {
-                NotifyStillSaving();
-                return;
-            }
+            // El candado se mira en el turno de la cola, fuera de la interfaz y justo antes de escribir.
+            var outcome = await DocumentSavePipeline.RunAsync(
+                () => document.SaveAsync(path, views, CaptureThumbnailAsync,
+                    allowedAsync: () => CanSaveAsync(path), prepare: Canvas.Code.PrepareSave()),
+                closing, NotifyStillSaving, NotifySaveFailed);
+            if (outcome is null) return false;
 
-            switch (await saving)
+            switch (outcome)
             {
                 case SaveOutcome.Superseded:
                     Notify(NotificationSeverity.Warning, "No se guardó", "El montaje cambió mientras se guardaba: vuelve a guardar.");
-                    return;
+                    return false;
                 case SaveOutcome.Blocked:
-                    return;
+                    return false;
             }
 
             _settings.Current.AddRecentFile(path);
             ShowRecentFiles();
             UiTask.Run(Team.SyncLabelsAsync());
             Refresh($"Guardado {Path.GetFileName(path)}.");
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or ArgumentException)
         {
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo guardar el montaje", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo guardar el montaje", Services.Notifications.ErrorText.Of(ex));
+            return false;
         }
+    }
+
+    private void NotifySaveFailed(Exception error)
+    {
+        App.WriteError(error.ToString());
+        Notify(NotificationSeverity.Error, "No se pudo guardar el montaje", error.Message);
     }
 
     private async Task<byte[]?> CaptureThumbnailAsync()
@@ -293,7 +300,7 @@ internal sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Notify(NotificationSeverity.Error, "No se pudo exportar el esquema", $"{path}: {ex.Message}");
+            Notify(NotificationSeverity.Error, "No se pudo exportar el esquema", $"{path}: {Services.Notifications.ErrorText.Of(ex)}");
         }
     }
 
@@ -326,7 +333,7 @@ internal sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Notify(NotificationSeverity.Error, "No se pudo exportar el esquema", $"{path}: {ex.Message}");
+            Notify(NotificationSeverity.Error, "No se pudo exportar el esquema", $"{path}: {Services.Notifications.ErrorText.Of(ex)}");
         }
     }
 
@@ -386,7 +393,7 @@ internal sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Notify(NotificationSeverity.Error, "No se pudo exportar la vista 3D", $"{path}: {ex.Message}");
+            Notify(NotificationSeverity.Error, "No se pudo exportar la vista 3D", $"{path}: {Services.Notifications.ErrorText.Of(ex)}");
         }
     }
 
@@ -422,13 +429,12 @@ internal sealed partial class MainWindow
         {
             var package = new DataPackage();
             package.SetText(Core.Bom.BillOfMaterials.Tsv(bom));
-            Clipboard.SetContent(package);
-            Clipboard.Flush();
+            SystemAccess.SetClipboard(package);
             Hint($"Lista de materiales copiada como tabla ({bom.Components.Count + bom.Wires.Count} filas): pégala en Word o Excel.");
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
-            Notify(NotificationSeverity.Error, "No se pudo copiar la lista de materiales", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo copiar la lista de materiales", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -454,7 +460,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo guardar la lista de materiales", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo guardar la lista de materiales", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -486,7 +492,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo guardar la traza", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo guardar la traza", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -518,7 +524,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo guardar las medidas", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo guardar las medidas", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -554,7 +560,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or FormatException or KeyNotFoundException)
         {
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo abrir la guía", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo abrir la guía", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -575,13 +581,12 @@ internal sealed partial class MainWindow
             await stream.WriteAsync(png.AsBuffer());
             var package = new DataPackage();
             package.SetBitmap(RandomAccessStreamReference.CreateFromStream(stream));
-            Clipboard.SetContent(package);
-            Clipboard.Flush();
+            SystemAccess.SetClipboard(package);
             Hint($"Vista 3D copiada ({width}×{height}).");
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
-            Notify(NotificationSeverity.Error, "No se pudo copiar la vista 3D", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo copiar la vista 3D", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -643,7 +648,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo leer la guía", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo leer la guía", Services.Notifications.ErrorText.Of(ex));
             return;
         }
 

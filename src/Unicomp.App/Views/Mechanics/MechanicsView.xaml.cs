@@ -55,7 +55,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
     public void Attach(EditorServices services)
     {
         _services = services;
-        (_materials, _commercials, _libraryError) = MechanicsPanel.Load(EditorServices.LibraryDirectory);
+        (_materials, _commercials, _libraryError) = MechanicsPanel.Load(EditorServices.LibraryDirectory, EditorServices.LibraryLocations);
         foreach (var (_, _, text) in MechanicsPanel.SheetChoices) ToStock.Items.Add(text);
         ToStock.SelectedIndex = 0;
         if (_materials is { } lib)

@@ -10,6 +10,25 @@ namespace Unicomp.Core.Tests;
 /// <summary>Contra un extracto real del catalogo.json que emite build/exportar-biblioteca.py (Datos/catalogo.json).</summary>
 public class CatalogJsonTests
 {
+    [Fact]
+    public void Cada_puerto_usb_del_catalogo_exportado_coincide_con_su_pin_Usb()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "Unicomp.slnx"))) root = root.Parent;
+        Assert.NotNull(root);
+        var catalog = CatalogJson.ReadFile(Path.Combine(root.FullName, "dist", "biblioteca", "catalogo.json"));
+        int ports = 0;
+        foreach (var component in catalog.Components)
+        {
+            foreach (var port in component.Ports ?? [])
+            {
+                if (!port.Kind.StartsWith("usb-", StringComparison.Ordinal)) continue;
+                ports++;
+                Assert.Contains(component.Pins, p => p.Kind == PinKind.Usb && p.Position == port.Position && p.Direction == port.Direction);
+            }
+        }
+        Assert.True(ports >= 10, "La prueba debe cubrir puertos reales de varias piezas.");
+    }
     private static readonly ComponentCatalog Catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
 
     [Fact]

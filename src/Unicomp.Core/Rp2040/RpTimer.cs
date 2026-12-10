@@ -8,7 +8,22 @@ namespace Unicomp.Core.Rp2040;
 public sealed class RpTimer : RpPeripheral
 {
     private ulong _offsetUs, _pausedAt;
-    private bool _paused;
+    private bool _paused, _frozen;
+
+    // Parado por TIMEPAUSE o congelado por DORMANT: el contador no avanza.
+    private bool Stopped => _paused || _frozen;
+
+    private void Stop(bool paused, bool frozen)
+    {
+        bool was = Stopped;
+        if (!was) _pausedAt = Now;
+        (_paused, _frozen) = (paused, frozen);
+        if (was && !Stopped) _offsetUs = _pausedAt - Chip.NowPs / 1_000_000;
+        for (int i = 0; i < 4; i++) Schedule(i);
+    }
+
+    /// <summary>DORMANT: el reloj de referencia se para con el oscilador.</summary>
+    internal void Freeze(bool on) => Stop(_paused, on);
     private uint _latchHigh, _writeLow, _armed, _intr, _inte, _intf, _dbgPause = 7;
     private readonly uint[] _alarm = new uint[4];
     private readonly RpEvent[] _events = new RpEvent[4];
@@ -26,12 +41,13 @@ public sealed class RpTimer : RpPeripheral
     {
         foreach (var e in _events) e.Cancel();
         (_offsetUs, _paused, _latchHigh, _writeLow, _armed, _intr, _inte, _intf, _dbgPause) = (0, false, 0, 0, 0, 0, 0, 0, 7);
+        _frozen = false;
         _offsetUs = unchecked(0 - Chip.NowPs / 1_000_000);
         Irq();
     }
 
     /// <summary>El tiempo en µs de ahora.</summary>
-    public ulong Now => _paused ? _pausedAt : Chip.NowPs / 1_000_000 + _offsetUs;
+    public ulong Now => Stopped ? _pausedAt : Chip.NowPs / 1_000_000 + _offsetUs;
 
     private ulong PsOf(ulong us) => (us - _offsetUs + 1) * 1_000_000 - 1;
 
@@ -70,7 +86,7 @@ public sealed class RpTimer : RpPeripheral
             {
                 ulong t = (ulong)Merge(0, value, mask) << 32 | _writeLow;
                 _offsetUs = t - Chip.NowPs / 1_000_000;
-                if (_paused) _pausedAt = t;
+                if (Stopped) _pausedAt = t;
                 for (int i = 0; i < 4; i++) Schedule(i);
                 break;
             }
@@ -91,11 +107,7 @@ public sealed class RpTimer : RpPeripheral
             case 0x2C: _dbgPause = Merge(_dbgPause, value, mask) & 6; break;
             case 0x30:
             {
-                bool pause = (Merge(_paused ? 1u : 0, value, mask) & 1) != 0;
-                if (pause && !_paused) _pausedAt = Now;
-                else if (!pause && _paused) _offsetUs = _pausedAt - Chip.NowPs / 1_000_000;
-                _paused = pause;
-                for (int i = 0; i < 4; i++) Schedule(i);
+                Stop((Merge(_paused ? 1u : 0, value, mask) & 1) != 0, _frozen);
                 break;
             }
             case 0x34: _intr = ClearOnOne(_intr, value, mask) & 0xF; Irq(); break;
@@ -106,7 +118,7 @@ public sealed class RpTimer : RpPeripheral
 
     private void Schedule(int n)
     {
-        if ((_armed >> n & 1) == 0 || _paused)
+        if ((_armed >> n & 1) == 0 || Stopped)
         {
             _events[n].Cancel();
             return;

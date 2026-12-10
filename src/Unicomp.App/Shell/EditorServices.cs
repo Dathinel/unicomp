@@ -65,7 +65,14 @@ internal enum ContextTarget
 internal sealed class EditorServices(EditorSession session, SettingsStore settings, IShellHost shell, Views.Canvas.Thumbnails thumbnails)
 {
     // dist\Unicomp\Unicomp.exe y dist\biblioteca van juntos.
-    public static string LibraryDirectory { get; } = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "biblioteca"));
+    public static string LibraryDirectory { get; } = Directory.Exists(Path.Combine(AppContext.BaseDirectory, "biblioteca"))
+        ? Path.Combine(AppContext.BaseDirectory, "biblioteca") : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "biblioteca"));
+
+    public static Rodaje.Packages.PackageLocations LibraryLocations => Rodaje.Packages.PackageLocations.Under(
+        Path.Combine(Services.AppDataPaths.Root, "complementos"), [LibraryDirectory]);
+
+    public static Unicomp.Core.Catalog.LibrarySet LoadLibrary() => Unicomp.Core.Catalog.LibrarySet.Load(LibraryLocations,
+        File.Exists(CatalogPath) ? Unicomp.Core.Catalog.CatalogJson.ReadFile(CatalogPath) : null);
 
     public static string CatalogPath { get; } = Path.Combine(LibraryDirectory, "catalogo.json");
 

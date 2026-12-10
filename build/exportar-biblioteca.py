@@ -45,7 +45,9 @@ if "--origen" in args:
     origen = args[i + 1]; del args[i:i + 2]
 if not origen:
     sys.exit("La biblioteca de Blender ya no esta fija: pasa --origen <...\\Modelado 3D> o define UNICOMP_MODELADO")
-RAIZ_BIB = os.path.join(origen, "componentes")
+RAIZ_BIB = origen if os.path.isfile(os.path.join(origen, "INDICE.json")) else os.path.join(origen, "componentes")
+import runpy
+INTERFACES = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "puertos-biblioteca.py"))
 
 
 def gltf(v):
@@ -223,14 +225,13 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico, propios,
     carpeta = os.path.join(SALIDA, categoria); os.makedirs(carpeta, exist_ok=True)
     ruta = os.path.join(carpeta, nombre_col + ".glb")
     t = time.time()
-    bpy.ops.export_scene.gltf(filepath=ruta, export_format='GLB', collection=nombre_col, export_extras=True,
-                              export_cameras=False, export_lights=False, export_apply=False, export_yup=True, export_texcoords=usa_texturas(cc))
     aj = ajustes.get(comp["nombre"], {})
     aj_pines = aj.get("pines", {})
     renombrar = aj.get("renombrar", {})
     pines, anclas, pivotes = [], [], []
     for o in cc.all_objects:
         if o.type != 'EMPTY' or o.name.endswith("_Origen"): continue
+        if o.name.startswith(("puerto_", "fijacion_", "zona_")): continue
         if o.get("pin") is not None:
             a = ajuste_pin(aj_pines, o["pin"])
             if o["pin"] in renombrar: a["renombrar"] = renombrar[o["pin"]]
@@ -264,13 +265,23 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico, propios,
                "anchors": [{"name": a["nombre"], "position": vec(a["pos"])} for a in anclas],
                "pivots": [{"name": a["nombre"], "position": vec(a["pos"])} for a in pivotes],
                "properties": {k: plano(v) for k, v in cc.items() if k not in PROPS_ESTANDAR},
-               "bonds": el.get("bonds"), "package": el.get("package", "Other"), "bytes": os.path.getsize(ruta),
+               "bonds": el.get("bonds"), "package": el.get("package", "Other"), "bytes": 0,
                "aliases": el.get("aliases")}
     # behavior, params (numeros del modelo de esa pieza), sensor (magnitud que se cambia simulando), mcu (tarjeta de la placa) y camera (lente y sensor de una webcam) solo salen si la pieza los trae.
     for campo in ("behavior", "params", "sensor", "mcu", "camera"):
         if el.get(campo) is not None: entrada["electrical"][campo] = el[campo]
     mecanico = mecanica_de(categoria, el, nombre_col, propios, tablas)
     if mecanico: entrada["mechanical"] = mecanico
+    for detail in comp.get("detalle", []):
+        if detail["coleccion"] == nombre_col:
+            for field in ("ports", "mountingHoles", "keepouts"):
+                if field in detail: entrada[field] = detail[field]
+    INTERFACES["read_blender"](cc, entrada)
+    INTERFACES["interfaces"](entrada)
+    INTERFACES["blender_empties"](cc, entrada)
+    bpy.ops.export_scene.gltf(filepath=ruta, export_format="GLB", collection=nombre_col, export_extras=True,
+                              export_cameras=False, export_lights=False, export_apply=False, export_yup=True, export_texcoords=usa_texturas(cc))
+    entrada["bytes"] = os.path.getsize(ruta)
     print(f"  {nombre_col}: {len(cc.all_objects)} objetos, {len(pines)} pines, {modelo}, {entrada['bytes'] // 1024} KB, {time.time() - t:.1f} s")
     return entrada
 

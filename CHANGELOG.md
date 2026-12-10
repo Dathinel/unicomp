@@ -2,6 +2,14 @@
 
 ## Sin publicar
 
+### P0 y P1: biblioteca en paquetes y puertos (23-nov, `codex/ucp0`)
+
+- Ocho paquetes por categoría reproducibles, con licencia y revisión de datos personales, y su contenido extraído para distribuir sin conexión. Catálogo combinado de las raíces incluida, instalada y propia, con versión y procedencia por componente.
+- Complementos: instalación desde archivo con aviso de origen, cliente del índice firmado, actualización y desinstalación. La clave y publicación oficiales quedan pendientes de Daniel; la integración se prueba con el servidor local de Rodaje y una clave efímera.
+- Los montajes guardan requisitos y definiciones de respaldo; se abren sin paquetes y mantienen los modelos de simulación. Actualizar una pieza es explícito, afecta solo a esa instancia y se puede deshacer.
+- Guardar una pieza CAD en Mis piezas y exportarla como paquete, con autor inicialmente vacío, licencia elegida, árbol, BREP, GLB y miniatura.
+- Catálogo v3 con puertos, fijaciones y zonas reservadas. El exportador usa metadatos añadidos al índice y crea empties en memoria, sin modificar los `.blend`. Las medidas no verificadas se identifican como inferidas. Validación y pendientes en «Resultado de P0 y P1» de `docs/diseno-cad.md`.
+
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
 ### F11b: revisión del puente STM32 con Renode (23-nov, `codex/ucf11b`)
@@ -11,9 +19,16 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - I2C3 de la Nucleo llega al circuito por una tercera pareja de señales. `analogRead(ATEMP)` devuelve 943 a 12 bits con VDDA=3,3 V (modelo fijo a 25 °C): alias de compatibilidad para el canal 16 del HAL del F401, habilitado por TSVREFE, conservando el 18 de RM0368.
 - Cada hallazgo se reprodujo antes de arreglarlo: 12 casos fallidos en `Stm32RevisionTests`, sin omisiones. Se añaden controles del saludo incompleto, versión/familia/secreto, remapeos y las dos funciones de la Nucleo. El 1-Wire sigue pendiente: el diseño explica por qué reducir el cuanto no basta y qué falta conectar.
 - Validación: 46 casos del filtro STM32, 68 de cosimulación compartida y una regresión UART adicional, todos superados y sin omisiones; builds con `-warnaserror`, 0 advertencias y 0 errores. La prueba adicional vio fallar la entrega en bloque (`offonb` frente a `offon`) y pasó al restaurar la separación por byte. Suite completa y autoprueba reservadas a la integración de Claude.
+### F9: décima revisión del emulador AVR (23-nov, `codex/ucf9j`)
+
+- TWI conserva los sellos del maestro: el esclavo no ejecuta su interrupción antes de la petición. En la Mega, configurar Timer1 ya no desconecta el PWM de Timer0 en D13; al dormir, el PWM detenido queda estático y vuelve al despertar.
+- Corregidos TEMP al leer OCR y al inspeccionar temporizadores por GDB, la selección de canal/referencia ADC durante una conversión, el tercer byte recibido por USART y los datos de tramas de 5–7 bits, EEPROM durante RESET, las causas de MCUSR, la transferencia asíncrona de Timer2, RAMPZ con ELPM y el borrado de WCOL/TWWC.
+- SPM deja de pasar silenciosamente como NOP: detiene el micro con un diagnóstico de autoprogramación no soportada. La guía declara esta exclusión y la del modulador OCM simultáneo de PB7.
+- Evidencia: 28 casos de `AvrRevision10Tests` vistos fallar antes de los arreglos, cubriendo los 15 hallazgos; 40 casos finales superados. Filtro AVR: Core 156 superadas y 1 omitida (Jolt no disponible), App 4 superadas, cero fallos; compilación con `-warnaserror`, cero advertencias y errores. Detalle en «F9, décima tanda» de `docs/diseno-micros-fisica.md`. La espera de SCL del ESP32 requiere todavía cambios nativos y un módulo nuevo; el diseño explica por qué no se ejecutó el procedimiento actual de QEMU con las restricciones de esta tarea. No se sustituyó el módulo instalado.
 
 ### E1 y E2: comentarios, historial, comparar y restaurar (22-nov, `ronda/e1`)
 
+- **Octava revisión (N1–N8, 23-nov):** una apertura antigua ya no revive al confirmar una discrepancia; esa pregunta espera su turno entre los diálogos. Los fuentes sin inventariar requieren confirmación antes de incorporarse, para no aceptar sincronizaciones incompletas. Guardar con un índice ilegible se rechaza sin borrar fuentes externos; el índice se publica después de los borrados para que puedan reintentarse. Renombrar solo mayúsculas ya no duplica un archivo. El cierre comparte un único presupuesto de veinte segundos y sigue avisando si un guardado falla después de agotarlo. Regresiones vistas fallar antes del arreglo; pasan Collab (77), DocumentSession (26) y ProjectFolderTests (23), sin omitidas y con compilación sin advertencias. Tabla y evidencia en «Resultado de E1 y E2» del diseño; sin ejecutar la suite completa, la autoprueba ni una ventana.
 - **Panel Equipo** (pestaña del panel derecho, Ctrl+Mayús+K): comentarios sobre lo elegido (pieza, pin, cable, pieza mecánica, operación del CAD) o, según la pestaña, sobre la línea del código, el paso de la guía, el punto que mira el 3D o la animación; anclados por su identificador: siguen a la pieza al renombrarla y, si se borra, quedan «sin ancla» con lo último que se sabía. Hilos, `@Alias` con contador, resolver y reabrir, filtro «en esta vista», «Ir» (con la pestaña y la cámara de cuando se escribió). **Chinchetas** del color del autor en el 3D y en el esquema (capa Comentarios). Firmados con el alias de Preferencias › Equipo; se guardan en `equipo/comentarios.json`, fuera del montaje.
 - **Candado de carpeta compartida:** quien abre un proyecto que otro tiene abierto entra en solo lectura («Ana lo tiene abierto desde las 10:42»); Guardar no pisa la carpeta y se avisa cuando queda libre.
 - **Historial local:** versiones con nombre, autor, fecha y nota en `.unicomp-historial/` (sin red), y automáticas al exportar a fabricación, STEP u OBJ y al guardar el informe. **Comparar con ahora** lista los cambios por objeto (piezas, valores, nombres, redes, movimientos con sus mm, rutas, operaciones y cotas del CAD, animación, código) y los **pinta en el 3D y el esquema** (verde, ámbar, rojo fantasma) con un **deslizador** entre la versión y ahora; el código, lado a lado. **Restaurar** la versión entera, una sección (circuito, mecánica, animación o código), una pieza con sus cables, una pieza mecánica o una sola operación del CAD, en un paso de deshacer.
@@ -43,6 +58,7 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - **Ejemplos** en `guias\firmware\f10_*` (cinco de Arduino-Pico y cuatro de MicroPython, dos con su guía de montaje), cada uno con su prueba.
 - Arreglo de F9: los alias por número de los pines de las placas AVR (`D13` → «13») salían como un carácter de control.
 - **Segunda tanda:** los 12 hallazgos de la revisión de Devin (ocho arreglados con su prueba vista fallar, cuatro y medio rechazados con la cita de ARMv6-M o de la hoja); el LED de las placas se enciende en el 3D (GP25 de la Pico, D13 del Uno, el Nano y la Mega, G2 del NodeMCU-32S); `rp2.PIO`, `StateMachine` y `asm_pio` se completan en MicroPython (stubs escritos a mano); en la Pico W, usar el Wi-Fi o el LED de la placa avisa en el editor.
+- **Cuarta tanda:** el CYW43439 de la Pico W (el LED de la placa por la radio, también en el 3D, y un Wi-Fi sin redes que no se cuelga), SPI e I²C en modo esclavo (entre micros o en la misma Pico, con SCL estirado), DORMANT, el sniffer del DMA, los formatos TI y Microwire, CTS/RTS, las alarmas del RTC y la caché de XIP con sus esperas.
 - Guía `docs/guia/rp2040.md`; cifras y pendientes en «Resultado de F10» de `docs/diseno-micros-fisica.md`; autoprueba con las líneas `rp2040` y `rp2040-depurador`.
 
 ### F9: placas Uno, Nano y Mega 2560 con un AVR emulado (22-nov, `ronda/f9`)

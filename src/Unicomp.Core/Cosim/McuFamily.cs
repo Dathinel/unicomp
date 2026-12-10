@@ -76,6 +76,13 @@ public sealed class McuFamily
     /// <summary>Cuántos números de pin hay (de 0 a este menos uno).</summary>
     public int PinCount { get; }
 
+    /// <summary>
+    /// El maestro I²C de este micro sabe esperar a un esclavo que estira SCL (el bus le contesta «espera»): el AVR y el RP2040 reintentan
+    /// en su TWI/DW_apb_i2c; el STM32, en el periférico I2C del puente de Renode (deja el byte pendiente y lo reintenta en la corrida
+    /// siguiente, F9). El ESP32 solo con el módulo de QEMU que lo sabe hacer (parche 0014, <see cref="IMcuEngine.SupportsI2cStretch"/>).
+    /// </summary>
+    public bool I2cMasterWaits => this == Avr || this == Mega || this == Rp2040 || this == Stm32F1 || this == Stm32F4;
+
     /// <summary>El pin de la placa que alimenta el micro (su VDD).</summary>
     public string SupplyPin { get; }
 
@@ -180,9 +187,13 @@ public sealed class McuFamily
     }
 
     /// <summary>«GP0» → 0, «GP28» → 28 (los GPIO del RP2040 con el nombre de la Pico).</summary>
+    /// <summary>WL_GPIO0 del CYW43439 de la Pico W (el LED de la placa): no es un pin del RP2040; el motor lo da como este número.</summary>
+    public const int Rp2040WlGpio0 = 30;
+
     public static int? Rp2040Gpio(string pin)
     {
         ArgumentNullException.ThrowIfNull(pin);
+        if (pin == "WL_GPIO0") return Rp2040WlGpio0;
         if (pin.Length < 3 || !pin.StartsWith("GP", StringComparison.Ordinal)
             || !int.TryParse(pin.AsSpan(2), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n)) return null;
         return n <= 29 ? n : null;

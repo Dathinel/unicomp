@@ -49,10 +49,10 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     // --autoprueba, --medir o --capturar: ni recorrido ni pistas ni red (taparían las capturas y romperían la autoprueba).
     private readonly bool _automated;
 
-    public MainWindow(SettingsStore settings, bool selfTest, bool measure, Services.Capture.CaptureOptions? capture = null)
+    public MainWindow(SettingsStore settings, bool selfTest, bool measure, Services.Capture.CaptureOptions? capture = null, Services.Chaos.ChaosOptions? chaos = null)
     {
         _settings = settings;
-        _automated = selfTest || measure || capture is not null;
+        _automated = selfTest || measure || capture is not null || chaos is not null;
         InitializeComponent();
         Program.Metrics.Milestone("ventana_componentes");
         SetUpNotifications();
@@ -115,6 +115,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         LoadCatalog();
         SetUpSelfTest(selfTest, measure);
         SetUpCapture(capture);
+        SetUpChaos(chaos);
         SetView(_settings.Current.DefaultView);
         ShowRecentFiles();
         SetUpAutosave();
@@ -165,32 +166,24 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _liveReadoutTimer.Stop();
         DisposeCameraAudio();
         _sounds.Dispose();
+        ChaosMark("simulación");
         _services?.Session.Live.Dispose();
         // Tras soltar la simulación: los micros salen solos (guardan su NVS y borran su eFuse) antes de que el Job Object los mate.
+        ChaosMark("micros");
         _micros?.Dispose();
         _serialBridge?.Dispose();
+        ChaosMark("lenguaje");
         Canvas.Code.ShutdownLanguage();
         _lockTimer?.Stop();
+        ChaosMark("equipo");
         Team.Closed();
         ReleaseLock();
+        ChaosMark("render");
         Canvas.Assembly.StopRendering();
+        ChaosMark("ventana soltada");
     }
 
     private EditorSession? Session => _services?.Session;
-
-    // args.Cancel se decide dentro del evento; la pregunta por los cambios va después, y Close() con _allowClose no vuelve a preguntar.
-    private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
-    {
-        // Con algo en la cola de guardar o en la del equipo, se cierra cuando se vacía (si no, la carpeta podía quedar a medias).
-        bool busy = _document?.Busy == true || Team.Busy;
-        if (_allowClose || !HasChanges && !busy)
-        {
-            return;
-        }
-
-        args.Cancel = true;
-        UiTask.Run(ConfirmCloseAsync());
-    }
 
     /// <summary>Lo que se espera al cerrar a que acaben el guardado y lo del equipo; si se pasa, se avisa y la ventana sigue abierta.</summary>
     private static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(20);
@@ -198,25 +191,36 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     /// <summary>La X, Alt+F4 y Archivo › Salir: pregunta por los cambios sin guardar y cierra (Window.Close() no pasa por AppWindow.Closing).</summary>
     private async Task ConfirmCloseAsync()
     {
-        if (DialogGate.IsOpen || !await AskSaveChangesAsync(closing: true))
+        if (_confirmingClose || DialogGate.IsOpen) return;
+        _confirmingClose = true;
+        var closing = new CloseBudget(CloseWait);
+        try
         {
-            return;
-        }
-
-        if (_document?.Busy == true || Team.Busy)
-        {
-            Hint("Terminando de guardar antes de cerrar…");
-            var drained = await Task.WhenAll(_document?.DrainAsync(CloseWait) ?? Task.FromResult(true), Team.DrainAsync(CloseWait));
-            if (!drained[0] || !drained[1])
+            do
             {
-                NotifyStillSaving();
-                return;
+                if (_document?.Busy == true || Team.Busy)
+                {
+                    Hint("Terminando de guardar antes de cerrar…");
+                    var drained = await Task.WhenAll(_document?.DrainAsync(closing.Remaining) ?? Task.FromResult(true),
+                        Team.DrainAsync(closing.Remaining));
+                    if (drained.Any(done => !done))
+                    {
+                        NotifyStillSaving();
+                        return;
+                    }
+                }
+                // Terminar una escritura puede cambiar la marca guardada tras un deshacer: se comprueba después de drenar.
+                if (DialogGate.IsOpen || !await AskSaveChangesAsync(closing)) return;
             }
-        }
+            while (_document?.Busy == true || Team.Busy);
 
-        _allowClose = true;
-        Close();
+            _allowClose = true;
+            Close();
+        }
+        finally { _confirmingClose = false; }
     }
+
+    private bool _confirmingClose;
 
     private void NotifyStillSaving() => Notify(NotificationSeverity.Warning, "Aún se está guardando",
         "El guardado (o un comentario o una versión) sigue esperando a otra instancia en la carpeta compartida. La ventana no se cierra para no dejar la carpeta a medias: vuelve a cerrar en un momento.");
@@ -228,7 +232,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     /// </summary>
     private ComponentCatalog WithComponentPackages(ComponentCatalog catalog)
     {
-        var loaded = Unicomp.Core.Devices.Packages.ComponentPackages.LoadFolder(Path.Combine(Services.AppDataPaths.Root, "complementos", "paquetes"));
+        var loaded = Unicomp.Core.Devices.Packages.ComponentPackages.LoadFolder(Path.Combine(Services.AppDataPaths.Root, "complementos", "paquetes"), skipContentPackages: true);
         var errors = loaded.Errors.ToList();
         catalog = Unicomp.Core.Devices.Packages.ComponentPackages.Install(catalog, loaded.Packages, errors);
         if (errors.Count > 0)
@@ -247,7 +251,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     private void LoadCatalog()
     {
         string path = EditorServices.CatalogPath;
-        if (!File.Exists(path))
+        if (!File.Exists(path) && !Directory.Exists(EditorServices.LibraryDirectory))
         {
             Notify(NotificationSeverity.Error, "No está la biblioteca", $"Falta {path}: génerala con build\\exportar-biblioteca.py.");
             return;
@@ -255,13 +259,16 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
 
         try
         {
-            var catalog = WithComponentPackages(StartupWarmup.TakeCatalog() ?? CatalogJson.ReadFile(path));
+            var library = EditorServices.LoadLibrary();
+            var catalog = WithComponentPackages(library.Catalog);
+            if (library.Errors.Count > 0) Notify(NotificationSeverity.Warning, "Biblioteca", string.Join(Environment.NewLine, library.Errors));
             _services = new EditorServices(new EditorSession(catalog), _settings, this, new Views.Canvas.Thumbnails(Canvas.Assembly, ThumbnailCache.DefaultFolder));
             _document = new DocumentSession(_services.Session, _autosave);
+            Canvas.Code.SaveSession = _document;
         }
-        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
-            Notify(NotificationSeverity.Error, "No se pudo leer catalogo.json", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo leer catalogo.json", Services.Notifications.ErrorText.Of(ex));
             return;
         }
 

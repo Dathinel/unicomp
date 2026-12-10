@@ -56,7 +56,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
     public Func<CommentCamera?>? CurrentCamera { get; set; }
 
     /// <summary>Pasa al montaje lo escrito en la pestaña Código (antes de guardar una versión).</summary>
-    public Action? FlushCode { get; set; }
+    public Func<Task>? FlushCodeAsync { get; set; }
 
     /// <summary>La generación del documento (sube con Nuevo, Abrir, Cerrar y «Guardar como»): lo pedido con otra no se escribe.</summary>
     public Func<int>? DocumentGeneration { get; set; }
@@ -156,7 +156,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
             // Una versión ilegible no se vuelve a comparar en cada edición.
             (_compared, _old, _diff) = (null, null, null);
             Publish(null);
-            services.Shell.Notify(NotificationSeverity.Error, "No se pudo leer el equipo del proyecto", e.Message);
+            services.Shell.Notify(NotificationSeverity.Error, "No se pudo leer el equipo del proyecto", Services.Notifications.ErrorText.Of(e));
         }
     }
 
@@ -306,7 +306,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
             catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException
                 or System.Text.Json.JsonException or FormatException or InvalidOperationException)
             {
-                if (!_closed) _services.Shell.Notify(NotificationSeverity.Warning, "No se guardó el comentario", ex.Message);
+                if (!_closed) _services.Shell.Notify(NotificationSeverity.Warning, "No se guardó el comentario", Services.Notifications.ErrorText.Of(ex));
                 return false;
             }
             if (_closed) return true;
@@ -548,7 +548,8 @@ internal sealed partial class TeamView : UserControl, IEditorView
             if (!SameDocument(generation, "No se guardó la versión")) return null;
             try
             {
-                FlushCode?.Invoke();
+                if (FlushCodeAsync is not null) await FlushCodeAsync();
+                if (!SameDocument(generation, "No se guardó la versión")) return null;
                 var write = services.Session.PrepareSave(null);
                 var now = DateTimeOffset.Now;
                 int keep = services.Settings.Current.HistoryKeep;
@@ -564,7 +565,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
             }
             catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException)
             {
-                if (!_closed) services.Shell.Notify(NotificationSeverity.Warning, "No se guardó la versión", ex.Message);
+                if (!_closed) services.Shell.Notify(NotificationSeverity.Warning, "No se guardó la versión", Services.Notifications.ErrorText.Of(ex));
                 return null;
             }
         }, $"version|{folder}|{name.Trim()}|{note.Trim()}|{kind}");
@@ -588,7 +589,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or KeyNotFoundException or System.Text.Json.JsonException or UnauthorizedAccessException)
         {
-            _services.Shell.Notify(NotificationSeverity.Error, $"No se pudo leer la versión {number}", ex.Message);
+            _services.Shell.Notify(NotificationSeverity.Error, $"No se pudo leer la versión {number}", Services.Notifications.ErrorText.Of(ex));
             return;
         }
         // Lo de ahora queda en el historial (el código no pasa por deshacer); restaurar nunca borra.
@@ -596,29 +597,13 @@ internal sealed partial class TeamView : UserControl, IEditorView
         if (await CreateVersionAsync(folder, $"Antes de restaurar {what}", "", ProjectHistory.BeforeRestore) is null) return;
         // Mientras se escribía la copia se abrió otro documento: no se restaura sobre él.
         if (!SameDocument(generation, $"No se restauró la versión {number}")) return;
-        var codeBefore = new Dictionary<string, byte[]>(session.Code.Entries, StringComparer.Ordinal);
-        var viewsBefore = session.Views;
-        var assemblyBefore = session.Views.Assembly;
-        bool assembly = false;
         try
         {
-            if (section is null) session.Views.RestoreAll($"restaurar la versión {number}", old.Assembly);
-            else if (section != "codigo") session.Views.RestoreSection($"restaurar {what}", old.Assembly, section);
-            // RestoreAll solo deja paso (y otro montaje) si había algo que cambiar.
-            assembly = !ReferenceEquals(assemblyBefore, session.Views.Assembly);
-            if (section is null or "codigo")
-            {
-                session.Code.Import(old.Code);
-                CodeReplaced?.Invoke();
-            }
+            Logic.VersionRestore.Apply(session, old, $"restaurar {what}", section, CodeReplaced);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException)
         {
-            // A medias no: el montaje y el código vuelven a lo de antes.
-            if (assembly && ReferenceEquals(viewsBefore, session.Views)) session.Views.Undo();
-            session.Code.Import(codeBefore);
-            CodeReplaced?.Invoke();
-            _services.Shell.Notify(NotificationSeverity.Error, $"No se pudo restaurar la versión {number}", ex.Message);
+            _services.Shell.Notify(NotificationSeverity.Error, $"No se pudo restaurar la versión {number}", Services.Notifications.ErrorText.Of(ex));
             _services.Shell.Refresh();
             return;
         }
@@ -637,7 +622,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException or InvalidDataException)
         {
-            _services.Shell.Notify(NotificationSeverity.Warning, "No se pudo restaurar", ex.Message);
+            _services.Shell.Notify(NotificationSeverity.Warning, "No se pudo restaurar", Services.Notifications.ErrorText.Of(ex));
             return;
         }
         _services.Shell.Refresh(views.Notice ?? $"Hecho: {views.History.UndoLabel} (Ctrl+Z lo deshace).");

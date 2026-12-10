@@ -25,6 +25,13 @@ public sealed partial class AvrCore
         for (int i = 0; i < Flash.Length; i++) _code[i] = DecodeWord(Flash[i], i + 1 < Flash.Length ? Flash[i + 1] : (ushort)0);
     }
 
+    internal void DecodeFlashPage(int first, int words)
+    {
+        // La palabra anterior puede ser JMP/CALL/LDS/STS y guardar el segundo operando de esta página.
+        for (int n = Math.Max(0, first - 1); n < Math.Min(Flash.Length, first + words); n++)
+            _code[n] = DecodeWord(Flash[n], n + 1 < Flash.Length ? Flash[n + 1] : (ushort)0);
+    }
+
     /// <summary>La instrucción en <paramref name="pc"/> ocupa dos palabras (LDS, STS, JMP, CALL): un salto condicional la salta entera.</summary>
     private bool TwoWords(int pc) => (uint)pc < (uint)_code.Length && _code[pc].Op is Op.Lds or Op.Sts or Op.Jmp or Op.Call;
 
@@ -167,6 +174,7 @@ public sealed partial class AvrCore
                             0x95C8 => I(Op.Lpm0),
                             0x95D8 => I(Op.Elpm0),
                             0x95E8 => I(Op.Spm),
+                            0x95F8 => I(Op.Spm, 1),
                             _ => I(Op.Illegal),
                         };
                     case 0x9:
@@ -276,7 +284,8 @@ public sealed partial class AvrCore
         Data[r + 1] = (byte)(v >> 8);
     }
 
-    private byte FlashByte(int z) => (uint)(z >> 1) < (uint)Flash.Length ? (byte)((z & 1) == 0 ? Flash[z >> 1] : Flash[z >> 1] >> 8) : (byte)0xFF;
+    private byte FlashByte(int z) => SelfProgramming?.ReadSpecial(_pc - 1, z) ??
+        ((uint)(z >> 1) < (uint)Flash.Length ? (byte)((z & 1) == 0 ? Flash[z >> 1] : Flash[z >> 1] >> 8) : (byte)0xFF);
 
     /// <summary>RAMPZ (0x5B) en los chips de más de 64 KiB; 0 en el resto.</summary>
     private int Rampz => _pc22 ? Data[0x5B] : 0;
@@ -308,6 +317,8 @@ public sealed partial class AvrCore
         _irqBlock = false;
         // El PC tiene los bits justos de la flash: un salto o un RET fuera de ella da la vuelta, como en el chip.
         _pc &= code.Length - 1;
+        if (SelfProgramming is { RwwBlocked: true } spm && _pc * 2 < spm.NrwwStart)
+            throw new InvalidOperationException("La sección RWW de flash está bloqueada: el cargador debe ejecutar RWWSRE antes de leerla o saltar a ella.");
         ref readonly Inst i = ref code[_pc];
         int d = i.D;
         _pc++;
@@ -524,7 +535,7 @@ public sealed partial class AvrCore
                 r[d] = FlashByte(z);
                 z++;
                 SetWord(30, z);
-                if (_pc22) Data[0x5B] = (byte)(z >> 16);
+                if (_pc22) WriteIo(0x5B, (byte)(z >> 16));
                 _cycle += 3;
                 break;
             }
@@ -651,9 +662,20 @@ public sealed partial class AvrCore
                 WatchdogReset?.Invoke();
                 break;
             case Op.Spm:
-                // shortcut: sin cargador de arranque no hay quien escriba la flash; SPM cuenta como NOP.
-                _cycle++;
+            {
+                int z = Rampz << 16 | Word(30);
+                SelfProgramming?.Execute(_pc - 1, z, (ushort)Word(0));
+                if (d != 0)
+                {
+                    z = (z + 2) & (Flash.Length * 2 - 1);
+                    SetWord(30, z);
+                    if (_pc22) WriteIo(0x5B, (byte)(z >> 16));
+                }
+                _cycle += 4;
+                // NRWW detiene la CPU entre instrucciones, pero deja correr los periféricos.
+                _attention = true;
                 break;
+            }
             case Op.Ijmp:
                 _pc = Word(30);
                 _cycle += 2;

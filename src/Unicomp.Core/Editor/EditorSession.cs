@@ -46,11 +46,14 @@ public sealed partial class EditorSession
     private const float HolePickRadius = Breadboard.Pitch;
     /// <summary>Hasta dónde, fuera del cuerpo de una placa, el fantasma de una pieza con huella sigue clavándose en ella.</summary>
     private const float BoardReach = 3 * Breadboard.Pitch;
-    private readonly ComponentCatalog _catalog;
+    private ComponentCatalog _catalog;
+    private ComponentCatalog _installedCatalog;
     private readonly Dictionary<(string Definition, string Pin), Aabb> _legBounds = [];
 
     public EditorSession(ComponentCatalog catalog, Assembly? assembly = null)
     {
+        _installedCatalog = catalog;
+        catalog = assembly is null ? catalog : AssemblyLibrary.Restore(assembly, catalog);
         _catalog = catalog;
         // Las piezas con un modelo que el catálogo no reconoce (montaje escrito a mano) se quitan, no fallan al pintar.
         var dropped = assembly is null ? [] : AssemblyJson.DropUnknown(assembly, catalog);
@@ -65,6 +68,42 @@ public sealed partial class EditorSession
         Animation = new Animation.AnimationSession(this);
         Analyze();
         if (dropped.Count > 0) Notice = DroppedNotice(dropped);
+    }
+
+    /// <summary>Añade las nuevas piezas sin cambiar definiciones utilizadas por el montaje abierto.</summary>
+    public void RefreshLibrary(ComponentCatalog installed)
+    {
+        ArgumentNullException.ThrowIfNull(installed);
+        AssemblyLibrary.Capture(Views.Assembly, Views.Catalog);
+        _installedCatalog = installed;
+        _catalog = AssemblyLibrary.Restore(Views.Assembly, installed);
+        Views.SetCatalog(_catalog);
+        Live.SetCatalog(_catalog);
+        Analyze();
+    }
+
+    public bool CanUpdateDefinition(string reference)
+    {
+        if (Definition(reference) is not { Source: { } source } current) return false;
+        return _installedCatalog.Find(source.Component ?? current.Id)?.Source is { } latest
+            && Rodaje.Packages.PackageVersion.Parse(latest.Version) > Rodaje.Packages.PackageVersion.Parse(source.Version);
+    }
+
+    public bool UpdateDefinition(string reference)
+    {
+        if (Definition(reference) is not { } current || !CanUpdateDefinition(reference)) return false;
+        var latest = _installedCatalog.Get(current.Source?.Component ?? current.Id);
+        var usedPins = Views.Circuit.Wires.SelectMany(w => new[] { w.A, w.B }).Where(p => p.Component == reference).Select(p => p.Pin);
+        if (usedPins.Any(name => !latest.Pins.Any(p => p.Matches(name))))
+        {
+            Notice = "La definición nueva quita pines conectados. Desconéctalos antes de actualizar.";
+            return false;
+        }
+        Views.UpdateDefinition(reference, latest);
+        _catalog = Views.Catalog;
+        Live.SetCatalog(_catalog);
+        Analyze();
+        return true;
     }
 
     public CircuitViews Views { get; private set; }
@@ -1299,8 +1338,11 @@ public sealed partial class EditorSession
         {
             Code.Clear();
         }
-        var dropped = AssemblyJson.DropUnknown(assembly, _catalog);
-        Reset(new CircuitViews(_catalog, assembly));
+        var restoredCatalog = AssemblyLibrary.Restore(assembly, _installedCatalog);
+        var missing = AssemblyLibrary.Missing(assembly, _installedCatalog);
+        var dropped = AssemblyJson.DropUnknown(assembly, restoredCatalog);
+        Reset(new CircuitViews(restoredCatalog, assembly));
+        if (missing.Count > 0) Notice = "Faltan paquetes: " + string.Join(" · ", missing.Select(r => $"{r.Package} ≥ {r.Min}"));
         var a = Views.Assembly;
         // Una guía ilegible o no válida no impide abrir el montaje: se ignora con aviso.
         if (a.GuidePath is { } path && File.Exists(path))
@@ -1322,7 +1364,7 @@ public sealed partial class EditorSession
     /// <summary>Montaje nuevo y vacío sobre esa protoboard, sin guía; la historia empieza de cero.</summary>
     public void Clear(BreadboardKind board = BreadboardKind.Points830)
     {
-        var views = new CircuitViews(_catalog);
+        var views = new CircuitViews(_installedCatalog);
         views.Layout.Board = board;
         Code.Clear();
         Reset(views);
@@ -1332,6 +1374,8 @@ public sealed partial class EditorSession
     {
         CloseLiveInteraction(commit: false);
         Views = views;
+        _catalog = views.Catalog;
+        Live.SetCatalog(_catalog);
         // Abrir un archivo sin posiciones en el 3D (una guía escrita a mano) por Load, que es el camino de la App, también deja lo que no cabe en una placa suelto en la mesa, no «sin colocar».
         if (Unplaced.Count > 0) AutoPlace3D.Fill(Views.Circuit, Views.Layout, _catalog);
         Cancel();
@@ -1548,6 +1592,11 @@ public sealed partial class EditorSession
 
     private void AfterHistory()
     {
+        if (!ReferenceEquals(_catalog, Views.Catalog))
+        {
+            _catalog = Views.Catalog;
+            Live.SetCatalog(_catalog);
+        }
         ClearConnectionSelection();
         Notice = Views.Notice;
         _selection.RemoveAll(r => Views.Layout.PlacementOf(r) is null);

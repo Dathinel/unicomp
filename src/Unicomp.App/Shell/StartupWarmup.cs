@@ -46,7 +46,7 @@ internal static unsafe class StartupWarmup
             }, name, preferLocal: false);
         }
 
-        Task<ComponentCatalog> catalog = Task.Run(() => Marked("catalogo_leido", CatalogJson.ReadFile(EditorServices.CatalogPath)));
+        Task<ComponentCatalog> catalog = Task.Run(() => Marked("catalogo_leido", EditorServices.LoadLibrary().Catalog));
         _catalog = catalog;
         _board = Task.Run(() => Marked("protoboard_leida", Assembly3DView.ReadMesh(catalog.GetAwaiter().GetResult().Get(Assembly3DView.BoardId))));
         _device = Task.Run(() => Marked("d3d_creado", GpuDevice.Create()));

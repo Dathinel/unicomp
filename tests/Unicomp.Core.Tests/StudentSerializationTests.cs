@@ -178,6 +178,9 @@ public class StudentSerializationTests
     {
         var original = CompleteAssembly(WireShape.Arc);
         var assembly = AssemblyJson.Read(AssemblyJson.Write(original).Replace(definition, "pieza_que_ya_no_existe", StringComparison.Ordinal));
+        // Sin definición de respaldo (montaje anterior a P0.5); con ella la pieza abriría desde el respaldo.
+        Assert.Contains(assembly.Definitions, d => d.Id == "pieza_que_ya_no_existe");
+        assembly.Definitions = [];
         var session = new EditorSession(TestCatalog.Create(), assembly);
         session.Settle();
         using var live = session.Live;

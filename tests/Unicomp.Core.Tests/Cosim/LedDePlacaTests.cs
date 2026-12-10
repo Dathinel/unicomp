@@ -16,9 +16,10 @@ public sealed class LedDePlacaTests
     [InlineData("Placa_Mega_2560", 13)]
     [InlineData("NodeMCU_32S", 2)]
     [InlineData("Placa_Pico", 25)]
+    [InlineData("Placa_Pico_W", 30)]
     public void El_LED_de_la_placa_sigue_a_su_pin(string id, int gpio)
     {
-        var catalog = id == "Placa_Pico" ? Rp2040CosimTests.Catalog.Value : AvrCosimTests.Catalog.Value;
+        var catalog = id.StartsWith("Placa_Pico", StringComparison.Ordinal) ? Rp2040CosimTests.Catalog.Value : AvrCosimTests.Catalog.Value;
         var board = catalog.Get(id);
         var c = new Circuit.Circuit();
         c.Components.Add(new ComponentInstance("M1", id));

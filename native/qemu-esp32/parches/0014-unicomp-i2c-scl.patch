@@ -1,0 +1,232 @@
+--- a/hw/i2c/esp32_i2c.c
++++ b/hw/i2c/esp32_i2c.c
+@@ -9,10 +9,137 @@
+ static void esp32c3_i2c_do_transaction(Esp32I2CState * s);
+ static void esp32_i2c_update_irq(Esp32I2CState * s);
+ 
++
++/* Unicomp conserva los códigos 2/256 de espera sin estrecharlos a un byte.
++ * La ruta PICSimLab original permanece disponible si el módulo no negocia esto. */
++extern int (*picsimlab_i2c_event)(const uint8_t, const uint8_t, const uint16_t);
++static bool unicomp_stretch_enabled;
++void qemu_unicomp_i2c_stretch(void);
++void qemu_unicomp_i2c_stretch(void) { unicomp_stretch_enabled = true; }
++
++static void esp32_i2c_stretch_cancel(Esp32I2CState *s)
++{
++    timer_del(s->stretch_timer);
++    if (s->stretch_running || s->trans_ongoing) {
++        picsimlab_i2c_event(s->stretch_id, s->stretch_addr, 3);
++    }
++    s->stretch_running = false;
++    s->trans_ongoing = false;
++    s->stretch_deadline = 0;
++}
++
++static bool esp32_i2c_stretch_wait(Esp32I2CState *s)
++{
++    int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    if (!s->stretch_deadline) {
++        /* TIME_OUT cuenta APB (80 MHz); cero usa el máximo de 20 bits. */
++        uint32_t ticks = s->timeout_reg & 0xfffff;
++        s->stretch_deadline = now + ((int64_t)(ticks ? ticks : 0xfffff) * 25 + 1) / 2;
++    }
++    if (now >= s->stretch_deadline) {
++        esp32_i2c_stretch_cancel(s);
++        s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, TIME_OUT, 1);
++        esp32_i2c_update_irq(s);
++        return false;
++    }
++    timer_mod(s->stretch_timer, MIN(now + 10000, s->stretch_deadline));
++    return true;
++}
++
++static void esp32_i2c_stretch_run(void *opaque)
++{
++    Esp32I2CState *s = opaque;
++    if (!s->stretch_running) {
++        return;
++    }
++    while (s->stretch_cmd < ESP32_I2C_CMD_COUNT) {
++        uint32_t cmd = s->cmd_reg[s->stretch_cmd];
++        unsigned opcode = FIELD_EX32(cmd, I2C_CMD, OPCODE);
++        unsigned length = FIELD_EX32(cmd, I2C_CMD, BYTE_NUM);
++        bool end = false;
++        switch (opcode) {
++        case I2C_OPCODE_RSTART:
++            /* El siguiente SLA selecciona de nuevo el esclavo sin un STOP espurio. */
++            s->trans_ongoing = false;
++            break;
++        case I2C_OPCODE_WRITE:
++        case I2C_OPCODE_READ:
++            while (s->stretch_byte < length) {
++                int value;
++                if (opcode == I2C_OPCODE_WRITE) {
++                    if (!fifo8_num_used(&s->tx_fifo)) {
++                        esp32_i2c_stretch_cancel(s);
++                        s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, ACK_ERR, 1);
++                        esp32_i2c_update_irq(s);
++                        return;
++                    }
++                    uint8_t data = fifo8_peek(&s->tx_fifo);
++                    if (!s->trans_ongoing) {
++                        s->stretch_addr = data >> 1;
++                        value = picsimlab_i2c_event(s->stretch_id, s->stretch_addr, (data & 1) ? 0 : 1);
++                    } else {
++                        value = picsimlab_i2c_event(s->stretch_id, s->stretch_addr, (data << 8) | 5);
++                    }
++                    if (value == 2) {
++                        esp32_i2c_stretch_wait(s);
++                        return;
++                    }
++                    fifo8_pop(&s->tx_fifo);
++                    s->trans_ongoing = true;
++                    if (FIELD_EX32(cmd, I2C_CMD, ACK_CHECK_EN) &&
++                        (!!value != FIELD_EX32(cmd, I2C_CMD, ACK_EXP))) {
++                        esp32_i2c_stretch_cancel(s);
++                        s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, ACK_ERR, 1);
++                        esp32_i2c_update_irq(s);
++                        return;
++                    }
++                } else {
++                    if (!fifo8_num_free(&s->rx_fifo)) {
++                        esp32_i2c_stretch_wait(s);
++                        return;
++                    }
++                    value = picsimlab_i2c_event(s->stretch_id, s->stretch_addr,
++                        (FIELD_EX32(cmd, I2C_CMD, ACK_VAL) << 8) | 6);
++                    if (value == 256) {
++                        esp32_i2c_stretch_wait(s);
++                        return;
++                    }
++                    fifo8_push(&s->rx_fifo, value);
++                }
++                s->stretch_deadline = 0;
++                s->stretch_byte++;
++            }
++            break;
++        case I2C_OPCODE_STOP:
++            picsimlab_i2c_event(s->stretch_id, s->stretch_addr, 3);
++            s->trans_ongoing = false;
++            s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, TRANS_COMPLETE, 1);
++            end = true;
++            break;
++        case I2C_OPCODE_END:
++            s->int_raw_reg = FIELD_DP32(s->int_raw_reg, I2C_INT_RAW, END_DETECT, 1);
++            end = true;
++            break;
++        default:
++            esp32_i2c_stretch_cancel(s);
++            return;
++        }
++        s->cmd_reg[s->stretch_cmd] = FIELD_DP32(cmd, I2C_CMD, DONE, 1);
++        s->stretch_cmd++;
++        s->stretch_byte = 0;
++        if (end) {
++            break;
++        }
++    }
++    s->stretch_running = false;
++    esp32_i2c_update_irq(s);
++}
++
+ static void esp32_i2c_reset_hold(Object *obj, ResetType type)
+ {
+     Esp32I2CState * s = Esp32_I2C(obj);
+ 
++    if (unicomp_stretch_enabled) { esp32_i2c_stretch_cancel(s); }
+     fifo8_reset(&s->rx_fifo);
+     fifo8_reset(&s->tx_fifo);
+     s->trans_ongoing = false;
+@@ -108,7 +235,16 @@
+         }
+         if (FIELD_EX32(value, I2C_CTR, TRANS_START)) {
+             if(s->model == I2C_MODEL_ESP32){
+-               esp32_i2c_do_transaction(s);
++               if (unicomp_stretch_enabled) {
++                   if (!s->stretch_running) {
++                       s->stretch_running = true;
++                       s->stretch_cmd = s->stretch_byte = 0;
++                       s->stretch_deadline = 0;
++                       esp32_i2c_stretch_run(s);
++                   }
++               } else {
++                   esp32_i2c_do_transaction(s);
++               }
+             }
+             else{
+                esp32c3_i2c_do_transaction(s);
+@@ -118,6 +254,10 @@
+         s->ctr_reg = value;
+         break;
+     case A_I2C_FIFO_CONF:
++        if (unicomp_stretch_enabled &&
++            (value & (R_I2C_FIFO_CONF_RX_FIFO_RST_MASK | R_I2C_FIFO_CONF_TX_FIFO_RST_MASK))) {
++            esp32_i2c_stretch_cancel(s);
++        }
+         if (FIELD_EX32(value, I2C_FIFO_CONF, NONFIFO_EN)) {
+             error_report("esp32_i2c: APB mode not implemented");
+         }
+@@ -334,7 +474,14 @@
+     fifo8_create(&s->tx_fifo, ESP32_I2C_FIFO_LENGTH);
+     fifo8_create(&s->rx_fifo, ESP32_I2C_FIFO_LENGTH);
+ 
++    s->stretch_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, esp32_i2c_stretch_run, s);
+     s->model = I2C_MODEL_ESP32;
++}
++
++static void esp32_i2c_finalize(Object *obj)
++{
++    Esp32I2CState *s = Esp32_I2C(obj);
++    timer_free(s->stretch_timer);
+ }
+ 
+ static void esp32_i2c_class_init(ObjectClass * klass, void * data)
+@@ -348,6 +495,7 @@
+     .parent = TYPE_SYS_BUS_DEVICE,
+     .instance_size = sizeof(Esp32I2CState),
+     .instance_init = esp32_i2c_init,
++    .instance_finalize = esp32_i2c_finalize,
+     .class_init = esp32_i2c_class_init,
+ };
+ 
+--- a/include/hw/i2c/esp32_i2c.h
++++ b/include/hw/i2c/esp32_i2c.h
+@@ -3,6 +3,7 @@
+ 
+ #include "hw/sysbus.h"
+ #include "qemu/fifo8.h"
++#include "qemu/timer.h"
+ #include "hw/i2c/i2c.h"
+ #include "hw/registerfields.h"
+ 
+@@ -24,6 +25,11 @@
+     Fifo8 rx_fifo;
+     Fifo8 tx_fifo;
+     bool trans_ongoing;
++    QEMUTimer *stretch_timer;
++    bool stretch_running;
++    uint8_t stretch_id, stretch_addr;
++    unsigned stretch_cmd, stretch_byte;
++    int64_t stretch_deadline;
+ 
+     uint32_t ctr_reg;
+     uint32_t timeout_reg;
+@@ -61,6 +67,7 @@
+ REG32(I2C_FIFO_DATA, 0x1c);
+ 
+ REG32(I2C_INT_RAW, 0x20);
++    FIELD(I2C_INT_RAW, TIME_OUT, 8, 1);
+     FIELD(I2C_INT_RAW, ACK_ERR, 10, 1);
+     FIELD(I2C_INT_RAW, TRANS_COMPLETE, 7, 1);
+     FIELD(I2C_INT_RAW, END_DETECT, 3, 1);
+--- a/hw/xtensa/esp32_picsimlab.c
++++ b/hw/xtensa/esp32_picsimlab.c
+@@ -852,6 +852,7 @@
+         const hwaddr i2c_base[] = {
+             DR_REG_I2C_EXT_BASE, DR_REG_I2C1_EXT_BASE
+         };
++        s->i2c[i].stretch_id = i;
+         qdev_realize(DEVICE(&s->i2c[i]), &s->periph_bus, &error_fatal);
+ 
+         esp32_soc_add_periph_device(sys_mem, &s->i2c[i], i2c_base[i]);

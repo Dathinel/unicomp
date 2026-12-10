@@ -90,7 +90,7 @@ public sealed class Stm32CosimF11BusTests
     {
         var f = new F11BusFixture();
         var chips = Enumerable.Range(0, 3).Select(_ => Unicomp.Core.Avr.AvrChip.Atmega328P(new Avr.TraceHost())).ToArray();
-        foreach (var chip in chips) { chip.Core.WriteIo(0xBA, 16); chip.Core.WriteIo(0xBC, 0x45); }
+        foreach (var chip in chips) { chip.Twi.TimeOriginNs = 1_000_000; chip.Core.WriteIo(0xBA, 16); chip.Core.WriteIo(0xBC, 0x45); }
         f.Attach(chips.Select(c => c.Twi).ToArray());
         for (int bus = 0; bus < 3; bus++) Assert.Equal(0u, f.Event(bus, 1, address: 8));
         foreach (var chip in chips)

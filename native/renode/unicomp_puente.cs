@@ -26,6 +26,7 @@ namespace Antmicro.Renode.Peripherals.Unicomp
     {
         public const int Version = 3;
         public static Puente Instancia;
+        public event Action ReintentarBuses;
 
         // Mensajes (u8 tipo, u32 largo, carga). Hacia Unicomp: H hola, G foto de un puerto, T foto de un temporizador, U byte de UART,
         // C llamada, D corrida hecha, B parado por el depurador, K sigue, N aviso. Desde Unicomp: P pin, S UART, E reinicio, W máscara 1-Wire, R correr, A respuesta, Q salir.
@@ -401,6 +402,7 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                         {
                             ulong objetivo = BitConverter.ToUInt64(m, 0);
                             _corriendo = true;
+                            ReintentarBuses?.Invoke();
                             foreach (var p in _pendientes.Where(x => x.Item1 <= objetivo).OrderBy(x => x.Item1).ToList())
                             {
                                 if (p.Item1 > Ahora && p.Item1 <= objetivo) emulacion.RunFor(TimeInterval.FromNanoseconds(p.Item1 - Ahora));
@@ -717,6 +719,9 @@ namespace Antmicro.Renode.Peripherals.Unicomp
         private uint _cr1, _cr2, _oar1, _oar2, _ccr, _trise = 2, _sr1, _sr2, _dr;
         private bool _direccion, _lectura, _sr1Leido, _desplazamiento, _sigueAck, _primero;
         private byte _siguiente;
+        private int _espera = -1;
+        private uint _datoPendiente;
+        private bool _suscrito;
 
         public Stm32I2c(int bus)
         {
@@ -732,14 +737,45 @@ namespace Antmicro.Renode.Peripherals.Unicomp
 
         public void Reset()
         {
+            if ((_sr2 & 2) != 0) Llamar(3);
             _cr1 = _cr2 = _oar1 = _oar2 = _ccr = _sr1 = _sr2 = _dr = 0;
             _trise = 2;
             _direccion = _lectura = _sr1Leido = _desplazamiento = false;
+            _espera = -1;
             Irq();
         }
 
-        private uint Llamar(int evento, uint dato = 0) =>
-            Puente.Instancia?.Llamar(1, (uint)_bus | ((uint)_direccionBus << 8) | ((uint)evento << 16), dato) ?? (evento == 6 ? 0xFFu : 1u);
+        private uint Llamar(int evento, uint dato = 0)
+        {
+            if (!_suscrito && Puente.Instancia != null)
+            {
+                Puente.Instancia.ReintentarBuses += Reintentar;
+                _suscrito = true;
+            }
+            return Puente.Instancia?.Llamar(1, (uint)_bus | ((uint)_direccionBus << 8) | ((uint)evento << 16), dato) ?? (evento == 6 ? 0xFFu : 1u);
+        }
+
+        private void Reintentar()
+        {
+            if (_espera < 0) return;
+            if (_espera == 6) Recibir();
+            else Enviar(_espera, _datoPendiente);
+            Irq();
+        }
+
+        private void Enviar(int evento, uint dato = 0)
+        {
+            uint result = Llamar(evento, dato);
+            if (result == 2) { _espera = evento; _datoPendiente = dato; return; }
+            _espera = -1;
+            if (result != 0) _sr1 |= 1u << 10;
+            else if (evento == 5) _sr1 |= (1u << 7) | (1u << 2);
+            else
+            {
+                _sr1 |= 2;
+                _sr2 = (_sr2 & ~4u) | (_lectura ? 0 : 4u);
+            }
+        }
 
         private int _direccionBus;
 
@@ -801,7 +837,12 @@ namespace Antmicro.Renode.Peripherals.Unicomp
             // El ACK de este byte: el bit ACK de ahora (con POS, el primero de dos lleva ACK).
             bool pos = (_cr1 & (1u << 11)) != 0;
             bool ack = ((_cr1 & (1u << 10)) != 0 || (pos && _primero)) && (_cr1 & (1u << 9)) == 0;
-            byte b = (byte)Llamar(6, ack ? 0u : 1u);
+            uint dato = _espera == 6 ? _datoPendiente : ack ? 0u : 1u;
+            uint result = Llamar(6, dato);
+            if (result == 0x100) { _espera = 6; _datoPendiente = dato; return; }
+            _espera = -1;
+            ack = dato == 0;
+            byte b = (byte)result;
             _primero = false;
             if ((_sr1 & (1u << 6)) == 0)
             {
@@ -825,7 +866,7 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                 {
                     if ((value & (1u << 15)) != 0) { Reset(); _cr1 = value; return; }
                     _cr1 = value;
-                    if ((value & 1) == 0) { _sr1 = 0; _sr2 = 0; _lectura = _desplazamiento = false; Irq(); return; }
+                    if ((value & 1) == 0) { Parar(); _sr1 = 0; _sr2 = 0; _lectura = _desplazamiento = false; Irq(); return; }
                     if ((value & (1u << 8)) != 0)
                     {
                         _cr1 &= ~(1u << 8);
@@ -849,21 +890,13 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                         _sr1 &= ~1u;
                         _direccionBus = (int)(_dr >> 1);
                         _lectura = (_dr & 1) != 0;
-                        if (Llamar(_lectura ? 0 : 1) != 0)
-                        {
-                            _sr1 |= 1u << 10;
-                        }
-                        else
-                        {
-                            _sr1 |= 2;
-                            _sr2 = (_sr2 & ~4u) | (_lectura ? 0 : 4u);
-                        }
+                        Enviar(_lectura ? 0 : 1);
                     }
                     else if ((_sr2 & 4) != 0)
                     {
                         // Con NACK ni TxE ni BTF se ponen (RM0008 §26.6.6).
-                        if (Llamar(5, _dr) != 0) _sr1 |= 1u << 10;
-                        else _sr1 |= (1u << 7) | (1u << 2);
+                        _sr1 &= ~((1u << 7) | (1u << 2));
+                        Enviar(5, _dr);
                     }
                     Irq();
                     return;
@@ -880,6 +913,7 @@ namespace Antmicro.Renode.Peripherals.Unicomp
         /// <summary>STOP: el bus se suelta tras lo ya recibido (lo que queda en DR y en el desplazamiento se sigue pudiendo leer).</summary>
         private void Parar()
         {
+            _espera = -1;
             _cr1 &= ~(1u << 9);
             if ((_sr2 & 2) != 0) Llamar(3);
             _sr2 &= ~7u;

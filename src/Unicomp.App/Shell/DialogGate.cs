@@ -9,6 +9,8 @@ namespace Unicomp.App.Shell;
 /// </summary>
 internal static class DialogGate
 {
+    private static TaskCompletionSource? _closed;
+
     public static bool IsOpen => Current is not null;
 
     /// <summary>El diálogo abierto, o <c>null</c>.</summary>
@@ -25,6 +27,8 @@ internal static class DialogGate
 
         ApplyTheme(dialog);
         Current = dialog;
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _closed = closed;
         try
         {
             return await dialog.ShowAsync();
@@ -36,7 +40,23 @@ internal static class DialogGate
         finally
         {
             Current = null;
+            _closed = null;
+            closed.SetResult();
         }
+    }
+
+    /// <summary>Una decisión pendiente espera al diálogo anterior; si dejó de pertenecer al documento, no se muestra.</summary>
+    public static async Task<ContentDialogResult?> ShowWhenAvailableAsync(ContentDialog dialog, Func<bool> current)
+    {
+        ArgumentNullException.ThrowIfNull(dialog);
+        ArgumentNullException.ThrowIfNull(current);
+        while (_closed is { } closed)
+        {
+            await closed.Task;
+            if (!current()) return null;
+        }
+
+        return current() ? await ShowAsync(dialog) : null;
     }
 
     /// <summary>Un diálogo no hereda el tema de la raíz: toma el de WinUI que va con el tema aplicado (también si cambia con él abierto: Preferencias lo previsualiza).</summary>

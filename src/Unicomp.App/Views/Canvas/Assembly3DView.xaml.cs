@@ -237,7 +237,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         {
             StopRendering();
             App.WriteError(ex.ToString());
-            _services?.Shell.Notify(NotificationSeverity.Error, "No se pudo iniciar Direct3D", ex.Message);
+            _services?.Shell.Notify(NotificationSeverity.Error, "No se pudo iniciar Direct3D", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -353,7 +353,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException or KeyNotFoundException or NullReferenceException)
         {
             App.WriteError(ex.ToString());
-            _services?.Shell.Notify(NotificationSeverity.Error, "No se pudo pintar la escena", ex.Message);
+            _services?.Shell.Notify(NotificationSeverity.Error, "No se pudo pintar la escena", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -471,8 +471,24 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     /// <summary>La malla de una pieza leída de su GLB, con el hash bajo el que se archiva su miniatura; no toca la GPU, vale en cualquier hilo.</summary>
     internal static LoadedMesh ReadMesh(ComponentDefinition component)
     {
-        byte[] glb = File.ReadAllBytes(Path.Combine(EditorServices.LibraryDirectory, component.File!));
-        return new LoadedMesh(TriangleMesh.FromGlb(GlbReader.Read(glb)), GlbHash.Of(glb));
+        try
+        {
+            if (component.File is { } file)
+            {
+                byte[] glb = File.ReadAllBytes(Path.Combine(EditorServices.LibraryDirectory, file));
+                return new LoadedMesh(TriangleMesh.FromGlb(GlbReader.Read(glb)), GlbHash.Of(glb));
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        var bounds = component.Bounds ?? new Aabb(new(-.005f, 0, -.005f), new(.005f, .01f, .005f));
+        var unit = Cube(Vec3.Zero, 1, new Vector4(.5f, .65f, .8f, .35f));
+        var size = bounds.Max.ToNumerics() - bounds.Min.ToNumerics();
+        var center = (bounds.Max.ToNumerics() + bounds.Min.ToNumerics()) / 2;
+        var box = new TriangleMesh(unit.Positions.Select(p => p * size + center).ToArray(), unit.Normals, unit.Colors, unit.Indices);
+        var meshes = new List<(TriangleMesh Mesh, Vec3 Offset)> { (box, Vec3.Zero) };
+        foreach (var pin in component.Pins)
+            meshes.Add((Cube(pin.Position.ToNumerics(), .001f, new Vector4(1, .75f, .25f, 1)), Vec3.Zero));
+        return new LoadedMesh(TriangleMesh.Combine(meshes), "respaldo-" + component.Id);
     }
 
     /// <summary>Cuántas bandas trae el modelo de la pieza: cinco si su GLB tiene un nodo <c>_Banda4</c> (resistencias de película metálica al 1 %), cuatro si no.</summary>
@@ -498,7 +514,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
 
         (GpuMesh, GpuMesh[])? parts = null;
         var definition = Session!.Views.Catalog.Get(id);
-        if (definition.File is not null)
+        if (definition.File is not null && File.Exists(Path.Combine(EditorServices.LibraryDirectory, definition.File)))
         {
             var glb = GlbReader.Read(Path.Combine(EditorServices.LibraryDirectory, definition.File));
             var bands = Enumerable.Range(0, glb.Nodes.Any(n => ResistorBands.IsBandNode(n.Name, 4)) ? 5 : 4).Select(i => TriangleMesh.FromGlb(glb, n => ResistorBands.IsBandNode(n, i))).ToList();
@@ -1254,20 +1270,54 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         else if (point.Properties.IsLeftButtonPressed) Session?.PressAt(RayAt(point.Position), Screen(point.Position));
     }
 
+    /// <summary>
+    /// Modo caos: pulsar en el primer punto, pasar por los demás y soltar, con el izquierdo o el derecho, por el mismo camino que
+    /// el ratón (los eventos de puntero no se pueden fabricar). En la vista de Mecánica no hace nada: su arrastre pide el evento.
+    /// </summary>
+    internal bool ChaosDrag(IReadOnlyList<Point> path, bool right, bool extend)
+    {
+        if (ShowingMechanics || path.Count == 0) return false;
+        HideHover();
+        _gestures.Press(Screen(path[0]));
+        if (!right) Session?.PressAt(RayAt(path[0]), Screen(path[0]));
+        for (int i = 1; i < path.Count; i++)
+        {
+            var (gesture, dx, dy) = _gestures.Move(Screen(path[i]), !right, right, false);
+            Steer(path[i], !right, gesture, dx, dy);
+        }
+
+        bool dragged = _gestures.Dragged;
+        _gestures.Release();
+        ReleaseAt(path[^1], dragged, right ? PointerUpdateKind.RightButtonReleased : PointerUpdateKind.LeftButtonReleased, extend);
+        _dirty = true;
+        return true;
+    }
+
+    /// <summary>El tamaño del visor, para que el caos elija puntos dentro.</summary>
+    internal Size ViewportSize => new(Viewport.ActualWidth, Viewport.ActualHeight);
+
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
     {
         PointerPoint point = e.GetCurrentPoint(Viewport);
         Point position = point.Position;
         _pointerPosition = !point.Properties.IsLeftButtonPressed && !point.Properties.IsRightButtonPressed && !point.Properties.IsMiddleButtonPressed
             && position.X >= 0 && position.Y >= 0 && position.X < Viewport.ActualWidth && position.Y < Viewport.ActualHeight ? position : null;
-        var (gesture, dx, dy) = _gestures.Move(Screen(position), point.Properties.IsLeftButtonPressed, point.Properties.IsRightButtonPressed, point.Properties.IsMiddleButtonPressed);
-        if (ShowingMechanics && point.Properties.IsLeftButtonPressed && MoveMechanics(position))
+        bool left = point.Properties.IsLeftButtonPressed, right = point.Properties.IsRightButtonPressed, middle = point.Properties.IsMiddleButtonPressed;
+        var (gesture, dx, dy) = _gestures.Move(Screen(position), left, right, middle);
+        if (ShowingMechanics && left && MoveMechanics(position))
         {
             _dirty = true;
             return;
         }
-        if (ShowingMechanics && !point.Properties.IsLeftButtonPressed && !point.Properties.IsRightButtonPressed && !point.Properties.IsMiddleButtonPressed) HoverMechanics(_pointerPosition);
-        if (point.Properties.IsLeftButtonPressed)
+        if (ShowingMechanics && !left && !right && !middle) HoverMechanics(_pointerPosition);
+        Steer(position, left, gesture, dx, dy);
+        SyncHover();
+    }
+
+    /// <summary>El puntero en <paramref name="position"/> tras el gesto: mueve la pieza agarrada, orbita, desplaza o sigue el cursor de la sesión.</summary>
+    private void Steer(Point position, bool left, CameraGesture gesture, float dx, float dy)
+    {
+        if (left)
         {
             // Pulsar sobre una pieza clavada y arrastrar la mueve (la sesión decide al superar el umbral); en el vacío, orbita.
             if (!ShowingMechanics && Session is { } s && s.MoveTo(RayAt(position), Screen(position))) _dirty = true;
@@ -1286,8 +1336,6 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         {
             _dirty = true;
         }
-
-        SyncHover();
     }
 
     /// <summary>La barra de estado dice el hueco bajo el ratón; el aviso bajo el ratón sale en un globo junto al puntero (y como pista), y simulando, la sonda («3,28 V · 12,40 mA») del cable o la pata (C4).</summary>
@@ -1370,28 +1418,33 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             ReleaseMechanicsAt(point.Position, dragged, point.Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonReleased, e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control));
             return;
         }
+        ReleaseAt(point.Position, dragged, point.Properties.PointerUpdateKind, e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control));
+    }
+
+    /// <summary>Soltar el botón <paramref name="kind"/> en <paramref name="position"/>: clic (seleccionar, colocar, cablear), soltar una pieza movida o el menú del clic derecho.</summary>
+    private void ReleaseAt(Point position, bool dragged, PointerUpdateKind kind, bool extend)
+    {
         if (Session is not { } session)
         {
             return;
         }
 
         // Clic derecho sin arrastre (arrastrar con él desplaza): selecciona lo que haya debajo y abre su menú.
-        if (point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonReleased)
+        if (kind == PointerUpdateKind.RightButtonReleased)
         {
             if (dragged || session.Mode != EditorMode.Select)
             {
                 return;
             }
 
-            session.SelectAt(RayAt(point.Position));
+            session.SelectAt(RayAt(position));
             _services!.Shell.Refresh();
-            _services.Shell.ShowContextMenu(session.SelectedWire is not null ? ContextTarget.Wire : session.Selected is not null ? ContextTarget.Component : ContextTarget.Empty, Viewport, point.Position);
+            _services.Shell.ShowContextMenu(session.SelectedWire is not null ? ContextTarget.Wire : session.Selected is not null ? ContextTarget.Component : ContextTarget.Empty, Viewport, position);
             return;
         }
 
         // Un clic es soltar el izquierdo sin haber arrastrado; arrastrar es orbitar, salvo que se esté moviendo una pieza. Con Ctrl, el clic suma o quita de la selección.
-        bool extend = e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control);
-        if (point.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonReleased || !session.ReleaseAt(RayAt(point.Position), Screen(point.Position), extend))
+        if (kind != PointerUpdateKind.LeftButtonReleased || !session.ReleaseAt(RayAt(position), Screen(position), extend))
         {
             return;
         }

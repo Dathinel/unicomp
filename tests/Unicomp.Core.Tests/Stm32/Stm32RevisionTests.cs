@@ -60,6 +60,7 @@ public sealed class Stm32RevisionTests
         var sink = new Sink { Call = (t, kind, a, b) =>
         {
             if (kind != CosimRecords.CallI2c) return (0, 0);
+            avr.Twi.TimeOriginNs = t;
             uint value = fixture.Bus.Event(t, a, b);
             if (((a >> 16) & 255) == 0)
             {

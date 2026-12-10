@@ -20,7 +20,7 @@ internal sealed partial class MainWindow
         await view.Ready;
         Refresh($"Importando {Path.GetFileName(path)}…");
         string result = _services is { } services ? await services.Progress.RunAsync($"Importando {Path.GetFileName(path)}", MechanicsPlans.Import, _ => view.ImportAsync(path), canCancel: false) : await view.ImportAsync(path);
-        Report($"No se pudo importar el {kind}", result);
+        Report($"No se pudo importar {kind}", result);
     }
 
     private async Task ExportStepAsync(StepSchema schema)

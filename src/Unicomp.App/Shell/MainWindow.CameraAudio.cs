@@ -141,7 +141,7 @@ internal sealed partial class MainWindow
             if (e.Message != _cameraErrorShown)
             {
                 _cameraErrorShown = e.Message;
-                Notify(NotificationSeverity.Warning, "Cámaras virtuales", e.Message);
+                Notify(NotificationSeverity.Warning, "Cámaras virtuales", Services.Notifications.ErrorText.Of(e));
             }
         }
     }
@@ -240,6 +240,12 @@ internal sealed partial class MainWindow
     private WasapiCapture? OpenMicrophone()
     {
         if (_microphone is not null) return _microphone;
+        if (SystemAccess.Sandbox is { } note)
+        {
+            note("el micrófono del PC no se abre en el modo caos");
+            return null;
+        }
+
         _microphone = WasapiCapture.TryOpen(out string? error);
         if (_microphone is null) Notify(NotificationSeverity.Warning, "No se pudo abrir el micrófono del PC", error ?? "Windows no dio un micrófono (¿acceso denegado en Configuración › Privacidad?).");
         return _microphone;
@@ -257,7 +263,7 @@ internal sealed partial class MainWindow
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            Notify(NotificationSeverity.Warning, "No se pudo cargar el WAV", e.Message);
+            Notify(NotificationSeverity.Warning, "No se pudo cargar el WAV", Services.Notifications.ErrorText.Of(e));
             return null;
         }
     }
