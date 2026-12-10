@@ -123,14 +123,27 @@ public sealed class AgentDispatcher(AgentHost host, ComponentCatalog catalog)
     private static readonly JsonElement NoArgs = JsonDocument.Parse("{}").RootElement.Clone();
     private EditorSession? _rehearsal;
     private readonly List<object> _own = [];
+    private readonly List<object> _ownUndone = [];
 
     /// <summary>El montaje que abrió el agente con <c>project.open</c>: guardarlo encima sin ruta también es sobrescribir.</summary>
-    internal string? OpenedPath { get; set; }
+    public string? OpenedPath { get; set; }
 
     /// <summary>¿El paso de arriba del historial lo empujó este agente? Deshacer lo de la persona pide su permiso.</summary>
-    internal bool OwnsTop(EditHistory history) => history.Top is { } top && _own.Count > 0 && ReferenceEquals(_own[^1], top);
+    internal bool OwnsTop(EditHistory history) => history.Top is { } top && _own.Exists(o => ReferenceEquals(o, top));
 
-    internal void ForgetOwn() => _own.RemoveAt(_own.Count - 1);
+    /// <summary>El paso propio de arriba se va a deshacer: si se rehace, vuelve a ser propio.</summary>
+    internal void ForgetOwn(EditHistory history)
+    {
+        if (history.Top is not { } top || _own.RemoveAll(o => ReferenceEquals(o, top)) == 0) return;
+        _ownUndone.Add(top);
+        if (_ownUndone.Count > 1000) _ownUndone.RemoveAt(0);
+    }
+
+    /// <summary>Tras rehacer: el paso de arriba solo es del agente si fue él quien lo deshizo.</summary>
+    internal void OwnRedone(EditHistory history)
+    {
+        if (history.Top is { } top && _ownUndone.RemoveAll(o => ReferenceEquals(o, top)) > 0) _own.Add(top);
+    }
 
     internal void Own(EditHistory history)
     {
@@ -200,6 +213,14 @@ public sealed class AgentDispatcher(AgentHost host, ComponentCatalog catalog)
                 w.WriteBoolean("ok", true);
                 w.WriteStartObject("result");
                 EditorSession session = dryRun ? Rehearsal() : Host.Session();
+                // El giro o el estímulo que la persona tiene a medias entra antes al historial, como paso suyo:
+                // si no, la orden lo confirmaría por dentro y el agente lo contaría (o lo desharía) como propio.
+                if (!dryRun && (spec.Flags & OrderTraits.Edits) != 0)
+                {
+                    session.CommitTurn();
+                    session.CommitStimulus();
+                }
+
                 object? topBefore = session.Views.History.Top;
                 var call = new AgentCall(Host, session, args, w, dryRun, confirm);
                 if (spec.RunAsync is { } runAsync) await runAsync(call, this).ConfigureAwait(true);
@@ -208,7 +229,12 @@ public sealed class AgentDispatcher(AgentHost host, ComponentCatalog catalog)
                 w.WriteEndObject();
                 // Tras RunAsync la sesión del anfitrión puede ser otra (project.new, project.open).
                 session = dryRun ? Rehearsal() : Host.Session();
-                if (!dryRun && (spec.Flags & OrderTraits.DiscardsDocument) != 0) _own.Clear();
+                if (!dryRun && (spec.Flags & OrderTraits.DiscardsDocument) != 0)
+                {
+                    _own.Clear();
+                    _ownUndone.Clear();
+                }
+
                 if ((spec.Flags & OrderTraits.Edits) != 0)
                 {
                     if (!dryRun && order is not ("edit.undo" or "edit.redo") && !ReferenceEquals(session.Views.History.Top, topBefore)) Own(session.Views.History);

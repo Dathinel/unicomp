@@ -33,6 +33,104 @@ public class AgentSecurityTests
     }
 
     [Fact]
+    public void A_turn_the_person_has_not_let_go_is_hers_and_is_not_undone()
+    {
+        using var f = new AgentFixture();
+        f.Session.Views.AddComponent("Potenciometro_B10K", free3D: new Vector3(0.3f, 0, 0));
+        string pot = f.Session.Views.Circuit.Components[0].Reference;
+        f.Send("component.add", Resistor.Replace("R1", "R9", StringComparison.Ordinal));
+        Assert.True(f.Session.TurnTo(pot, 0.8, commit: false));
+
+        Assert.Equal("confirmation_required", AgentFixture.Code(f.Send("edit.undo")));
+        Assert.Equal(0.8, f.Session.Views.Circuit.Component(pot).Position);
+        Assert.Contains(f.Session.Views.Circuit.Components, c => c.Reference == "R9");
+    }
+
+    [Fact]
+    public void Redo_only_takes_back_what_the_agent_undid()
+    {
+        using var f = new AgentFixture();
+        f.Session.Views.AddComponent("Potenciometro_B10K", free3D: new Vector3(0.3f, 0, 0));
+        string pot = f.Session.Views.Circuit.Components[0].Reference;
+        f.Send("component.add", Resistor.Replace("R1", "R9", StringComparison.Ordinal));
+        f.Send("edit.undo");
+        Assert.True(f.Session.TurnTo(pot, 0.8, commit: false));
+
+        // El giro pendiente entra al historial y vacía el rehacer: no hay nada que rehacer ni que apropiarse.
+        Assert.Equal(0, f.Send("edit.redo").GetProperty("result").GetProperty("done").GetInt32());
+        Assert.Equal("confirmation_required", AgentFixture.Code(f.Send("edit.undo")));
+        Assert.Equal(0.8, f.Session.Views.Circuit.Component(pot).Position);
+    }
+
+    [Fact]
+    public void A_step_the_person_undid_and_the_agent_redid_stays_hers()
+    {
+        using var f = new AgentFixture();
+        f.Session.Views.AddComponent("Resistencia_330", free3D: new Vector3(0.3f, 0, 0));
+        f.Session.Undo();
+        Assert.Equal(1, f.Send("edit.redo").GetProperty("result").GetProperty("done").GetInt32());
+        Assert.Equal("confirmation_required", AgentFixture.Code(f.Send("edit.undo")));
+    }
+
+    [Fact]
+    public void An_own_step_below_a_lost_one_is_still_own()
+    {
+        using var f = new AgentFixture();
+        f.Send("component.add", Resistor.Replace("R1", "R8", StringComparison.Ordinal));
+        f.Send("component.add", Resistor.Replace("R1", "R9", StringComparison.Ordinal));
+        f.Session.Undo();
+        f.Session.Views.AddComponent("Resistencia_330", free3D: new Vector3(0.3f, 0, 0));
+        f.Session.Undo();
+        Assert.Equal(1, f.Send("edit.undo").GetProperty("result").GetProperty("done").GetInt32());
+        Assert.Empty(f.Session.Views.Circuit.Components);
+    }
+
+    [Fact]
+    public void The_permission_to_undo_says_how_many_steps()
+    {
+        using var f = new AgentFixture { Authorize = true };
+        f.Session.Views.AddComponent("Resistencia_330", free3D: new Vector3(0.3f, 0, 0));
+        f.Send("edit.undo", """{"count":40}""", ",\"confirm\":true");
+        Assert.Contains("40", Assert.Single(f.Asked), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("-1000")]
+    [InlineData("0")]
+    public void A_value_is_positive_as_a_number_too(string value)
+    {
+        using var f = new AgentFixture();
+        f.Send("component.add", Resistor);
+        Assert.Equal("bad_args", AgentFixture.Code(f.Send("component.set", "{\"reference\":\"R1\",\"value\":" + value + "}")));
+        Assert.Null(f.Session.Views.Circuit.Component("R1").Value);
+    }
+
+    [Fact]
+    public void A_long_name_with_a_tilde_is_not_a_short_name()
+    {
+        using var f = new AgentFixture();
+        Directory.CreateDirectory(Path.Combine(f.Folder, "practica~final"));
+        string path = f.PathOf("practica~final") + "\\\\esquema.svg";
+        Assert.Equal("ok", AgentFixture.Code(f.Send("export.schematic", "{\"path\":\"" + path + "\"}")));
+        Assert.True(File.Exists(Path.Combine(f.Folder, "practica~final", "esquema.svg")));
+    }
+
+    [Fact]
+    public async Task Two_writers_of_the_log_do_not_lose_lines()
+    {
+        using var f = new AgentFixture();
+        var other = new AgentLog(f.Log.Directory);
+        var empty = System.Text.Json.JsonDocument.Parse("{}").RootElement;
+        await Task.WhenAll(Enumerable.Range(0, 2).Select(w => Task.Run(() =>
+        {
+            for (int i = 0; i < 200; i++) (w == 0 ? f.Log : other).Append("prueba", "orden", empty, false, "ok", 0);
+        })));
+        string[] lines = f.LogLines();
+        Assert.Equal(400, lines.Length);
+        Assert.All(lines, line => Assert.EndsWith("}", line, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_step_the_person_undid_and_redid_is_hers_again()
     {
         using var f = new AgentFixture();
@@ -210,7 +308,8 @@ public class AgentSecurityTests
         f.Raw("{\"v\":1,\"op\":\"" + new string('o', 5000) + "\",\"args\":{" + many + "}}");
         string line = Assert.Single(f.LogLines());
         Assert.InRange(line.Length, 1, 2000);
-        Assert.Contains("recortado", line, StringComparison.Ordinal);
+        Assert.Contains("\"len\":", line, StringComparison.Ordinal);
+        Assert.Contains("\"sha256\":", line, StringComparison.Ordinal);
     }
 
     [Theory]

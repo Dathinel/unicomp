@@ -21,7 +21,7 @@ public sealed record AgentPipeOptions(string Name, string TokenHash)
 /// vez y un saludo con token antes de cualquier orden. Es el único sitio de la app que crea una tubería para agentes, y solo
 /// lo hace <see cref="StartIfEnabled"/> con el interruptor encendido.
 /// </summary>
-public sealed class AgentPipe : IDisposable
+public sealed partial class AgentPipe : IDisposable
 {
     public const string Prefix = "unicomp-agente-";
     public const string TokenVariable = "UNICOMP_AGENTE_TOKEN";
@@ -33,7 +33,7 @@ public sealed class AgentPipe : IDisposable
     private readonly Action<string> _notice;
     private readonly Action<string> _rejected;
     private readonly CancellationTokenSource _stop = new();
-    private readonly NamedPipeServerStream _server;
+    private NamedPipeServerStream _server;
 
     private AgentPipe(AgentPipeOptions options, NamedPipeServerStream server, Func<string, Task<string>> execute, Action<string> notice, Action<string> rejected)
     {
@@ -100,10 +100,22 @@ public sealed class AgentPipe : IDisposable
         {
             while (true)
             {
-                await _server.WaitForConnectionAsync(_stop.Token).ConfigureAwait(false);
-                bool authorized = await ServeAsync(_server).ConfigureAwait(false);
-                await DrainAsync().ConfigureAwait(false);
-                _server.Disconnect();
+                bool authorized = false;
+                try
+                {
+                    await _server.WaitForConnectionAsync(_stop.Token).ConfigureAwait(false);
+                    authorized = await ServeAsync(_server).ConfigureAwait(false);
+                    await DrainAsync().ConfigureAwait(false);
+                    _server.Disconnect();
+                }
+                catch (IOException) when (!_stop.IsCancellationRequested)
+                {
+                    // Un cliente entró y se fue antes de que se escuchara: esa instancia ya no sirve ni desconectándola. Si entre tanto
+                    // alguien ocupa el nombre, Create falla y la puerta se cierra con aviso.
+                    await _server.DisposeAsync().ConfigureAwait(false);
+                    _server = Create(_options.Name);
+                }
+
                 failures = authorized ? 0 : failures + 1;
                 if (failures >= _options.MaxFailures)
                 {
@@ -141,7 +153,15 @@ public sealed class AgentPipe : IDisposable
             authorized = Authorized(await ReadAsync(reader, _options.Hello).ConfigureAwait(false));
             if (!authorized)
             {
-                _rejected("unauthorized");
+                try
+                {
+                    _rejected("unauthorized");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    // Sin registro, el rechazo se responde igual y la puerta sigue.
+                }
+
                 await WriteAsync(writer, "{\"v\":1,\"ok\":false,\"error\":{\"code\":\"unauthorized\",\"message\":\"Falta el token de la puerta o no es el vigente.\"}}").ConfigureAwait(false);
                 return false;
             }
@@ -248,7 +268,10 @@ public sealed class AgentPipe : IDisposable
         }
 
         using var reader = new StreamReader(client, Utf8, false, 4096, leaveOpen: true);
-        using var writer = new StreamWriter(client, Utf8, 4096, leaveOpen: true) { NewLine = "\n", AutoFlush = true };
+        // Sin using: con la tubería ya rota, cerrar el escritor lanzaría y taparía el gate_closed. AutoFlush no deja nada por vaciar.
+#pragma warning disable CA2000
+        var writer = new StreamWriter(client, Utf8, 4096, leaveOpen: true) { NewLine = "\n", AutoFlush = true };
+#pragma warning restore CA2000
         var hello = new ArrayBufferWriter<byte>();
         using (var w = new Utf8JsonWriter(hello))
         {

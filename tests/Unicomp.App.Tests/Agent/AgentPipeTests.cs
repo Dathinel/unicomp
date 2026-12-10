@@ -194,6 +194,50 @@ public sealed class AgentPipeTests
     }
 
     [Fact]
+    public async Task A_client_that_comes_and_goes_before_listening_does_not_kill_the_gate()
+    {
+        using var gate = Start();
+        // Dos y no más: cada uno cuenta como saludo fallido y al tercero la puerta se cierra 30 s.
+        for (int i = 0; i < 2; i++)
+        {
+            using var fleeting = new NamedPipeClientStream(".", _name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            await fleeting.ConnectAsync(2000);
+        }
+
+        await Task.Delay(1500);
+        Assert.Equal(0, (await ConnectAsync(_token, "{\"v\":1,\"op\":\"project.info\"}\n")).Exit);
+        Assert.DoesNotContain(_notices, n => n.Contains("se cerró", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task When_the_app_cuts_the_connection_the_client_says_gate_closed()
+    {
+        using var server = new NamedPipeServerStream(_name + "-falsa", PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        var serving = Task.Run(async () =>
+        {
+            await server.WaitForConnectionAsync();
+            using var reader = new StreamReader(server, Encoding.UTF8, false, 4096, leaveOpen: true);
+            await reader.ReadLineAsync();
+            await server.WriteAsync(Encoding.UTF8.GetBytes("{\"v\":1,\"ok\":true}\n"));
+            await reader.ReadLineAsync();
+            server.Disconnect();
+        });
+        var closed = await Assert.ThrowsAsync<AgentException>(() => AgentPipe.ConnectAsync(_name + "-falsa", _token, new StringReader("{\"v\":1,\"op\":\"project.info\"}\n"), TextWriter.Null, 2000));
+        Assert.Equal("gate_closed", closed.Code);
+        await serving;
+    }
+
+    [Fact]
+    public async Task A_log_that_cannot_be_written_does_not_leave_the_refusal_unanswered()
+    {
+        using var gate = AgentPipe.StartIfEnabled(true, Options, _ => Task.FromResult("{\"v\":1,\"ok\":true,\"result\":{}}"), _notices.Enqueue, _ => throw new UnauthorizedAccessException("registro"), false);
+        var (exit, output) = await ConnectAsync("malo", "");
+        Assert.Equal(2, exit);
+        Assert.Contains("unauthorized", output, StringComparison.Ordinal);
+        Assert.Equal(0, (await ConnectAsync(_token, "{\"v\":1,\"op\":\"project.info\"}\n")).Exit);
+    }
+
+    [Fact]
     public async Task Between_clients_the_name_is_never_free()
     {
         using var gate = Start();

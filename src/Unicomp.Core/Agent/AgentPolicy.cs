@@ -61,10 +61,17 @@ public sealed class AgentPolicy(IEnumerable<string> folders, IEnumerable<string>
         if (_forbidden.Any(f => full.Equals(f, StringComparison.OrdinalIgnoreCase) || Inside(full, f))) throw AgentException.Path("denied", path);
         string[] below = full[root.Length..].TrimStart('\\').Split('\\');
         // «~»: un nombre corto 8.3 (VEDADA~1) llegaría a una carpeta vedada sin que el texto coincida.
-        if (below.Any(s => s.Equals(".git", StringComparison.OrdinalIgnoreCase) || s.Contains('~', StringComparison.Ordinal))) throw AgentException.Path("denied", path);
+        if (below.Any(s => s.Equals(".git", StringComparison.OrdinalIgnoreCase) || LooksShortName(s))) throw AgentException.Path("denied", path);
         if (extensions.Length > 0 && !extensions.Contains(System.IO.Path.GetExtension(full), StringComparer.OrdinalIgnoreCase)) throw AgentException.Path("extension", path);
         CheckReparse(root, below, path);
         return full;
+    }
+
+    // Un nombre corto 8.3 cabe en 12 caracteres y lleva «~» seguido de una cifra (VEDADA~1): «práctica~final» no lo es.
+    private static bool LooksShortName(string segment)
+    {
+        int at = segment.IndexOf('~', StringComparison.Ordinal);
+        return segment.Length <= 12 && at >= 0 && at + 1 < segment.Length && char.IsAsciiDigit(segment[at + 1]);
     }
 
     // La carpeta autorizada vale tal cual la eligió la persona; por debajo, un enlace o una unión podría sacar la escritura fuera.
@@ -142,7 +149,7 @@ public sealed class AgentLog(string directory, TimeProvider? time = null)
             lock (_gate)
             {
                 System.IO.Directory.CreateDirectory(Directory);
-                using var probe = new FileStream(FileOf(_time.GetLocalNow()), FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+                using var probe = OpenForAppend();
                 Prune();
             }
         }
@@ -153,6 +160,22 @@ public sealed class AgentLog(string directory, TimeProvider? time = null)
     }
 
     private const int MaxArgsBytes = 16 * 1024;
+
+    // La app con la puerta y un --cli pueden escribir el mismo día: un escritor a la vez, con una espera corta, para no pisarse la línea.
+    private FileStream OpenForAppend()
+    {
+        for (int attempt = 0; ; attempt++)
+        {
+            try
+            {
+                return new FileStream(FileOf(_time.GetLocalNow()), FileMode.Append, FileAccess.Write, FileShare.Read);
+            }
+            catch (IOException) when (attempt < 50)
+            {
+                Thread.Sleep(10);
+            }
+        }
+    }
 
     public void Append(string origin, string order, JsonElement args, bool dryRun, string code, long milliseconds)
     {
@@ -178,7 +201,15 @@ public sealed class AgentLog(string directory, TimeProvider? time = null)
             w.WriteString("op", order.Length > LongText ? order[..LongText] : order);
             w.WritePropertyName("args");
             if (redacted.WrittenCount is > 0 and <= MaxArgsBytes) w.WriteRawValue(redacted.WrittenSpan, skipInputValidation: true);
-            else w.WriteStringValue(redacted.WrittenCount == 0 ? "ilegible" : "recortado");
+            else if (redacted.WrittenCount == 0) w.WriteStringValue("ilegible");
+            else
+            {
+                // Demasiado largo para el registro: queda su tamaño y su huella, como los textos largos.
+                w.WriteStartObject();
+                w.WriteNumber("len", redacted.WrittenCount);
+                w.WriteString("sha256", Convert.ToHexStringLower(SHA256.HashData(redacted.WrittenSpan)));
+                w.WriteEndObject();
+            }
             w.WriteBoolean("dryRun", dryRun);
             w.WriteString("code", code);
             w.WriteNumber("ms", milliseconds);
@@ -188,8 +219,7 @@ public sealed class AgentLog(string directory, TimeProvider? time = null)
         lock (_gate)
         {
             System.IO.Directory.CreateDirectory(Directory);
-            // La app con la puerta y un --cli pueden escribir a la vez en el mismo día.
-            using var stream = new FileStream(FileOf(_time.GetLocalNow()), FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+            using var stream = OpenForAppend();
             stream.Write(buffer.WrittenSpan);
             stream.WriteByte((byte)'\n');
         }

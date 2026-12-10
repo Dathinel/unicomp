@@ -50,7 +50,8 @@ public sealed class ModuleMcuTests : IDisposable
         var output = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
         string framework = output.Name, configuration = output.Parent!.Name;
         string root = output.Parent!.Parent!.Parent!.Parent!.FullName;
-        string exe = Path.Combine(root, "Unicomp.FakeMcuModule", "bin", configuration, framework, McuModuleLocator.Esp32Exe);
+        // El módulo falso no usa Windows: su carpeta de salida no lleva el sufijo de plataforma de estas pruebas.
+        string exe = Path.Combine(root, "Unicomp.FakeMcuModule", "bin", configuration, framework.Split('-')[0], McuModuleLocator.Esp32Exe);
         Assert.True(File.Exists(exe), $"Falta el módulo falso en {exe}");
         return exe;
     }

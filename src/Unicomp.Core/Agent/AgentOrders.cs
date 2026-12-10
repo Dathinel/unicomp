@@ -152,9 +152,9 @@ public static partial class AgentOrders
     {
         if (!call.Has(name)) return null;
         JsonElement value = call.Args.GetProperty(name);
-        if (value.ValueKind == JsonValueKind.Number && value.GetDouble() is var number && double.IsFinite(number)) return number;
+        if (value.ValueKind == JsonValueKind.Number && value.GetDouble() is var number && double.IsFinite(number) && number > 0) return number;
         if (value.ValueKind == JsonValueKind.String && UnitValue.TryParse(value.GetString(), out double parsed) && double.IsFinite(parsed)) return parsed;
-        throw new AgentException("bad_args", $"«{name}» debe ser un número o un texto con unidad («4k7»).");
+        throw new AgentException("bad_args", $"«{name}» debe ser un número positivo o un texto con unidad («4k7»).");
     }
 
     internal static string Existing(EditorSession session, string reference) =>
@@ -323,11 +323,11 @@ public static partial class AgentOrders
             {
                 // Un paso de la persona: con la siguiente edición ya no podría rehacerlo. Lo propio ya deshecho se queda deshecho.
                 if (done > 0) break;
-                await call.AuthorizeAsync("deshacer pasos que no hizo el agente", [history.UndoLabel ?? ""]).ConfigureAwait(true);
+                await call.AuthorizeAsync($"deshacer hasta {count} pasos que no hizo el agente, empezando por", [history.UndoLabel ?? ""]).ConfigureAwait(true);
                 allowed = true;
             }
 
-            if (dispatcher.OwnsTop(history)) dispatcher.ForgetOwn();
+            if (!call.DryRun) dispatcher.ForgetOwn(history);
             call.Session.Undo();
         }
 
@@ -340,8 +340,10 @@ public static partial class AgentOrders
         var history = call.Session.Views.History;
         for (; done < count && history.CanRedo; done++)
         {
+            object? before = history.Top;
             call.Session.Redo();
-            if (!call.DryRun) dispatcher.Own(history);
+            if (ReferenceEquals(history.Top, before)) break;
+            if (!call.DryRun) dispatcher.OwnRedone(history);
         }
 
         call.Result.WriteNumber("done", done);
