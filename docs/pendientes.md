@@ -57,6 +57,13 @@ Lo que queda abierto, por tema. Cada punto se quita al cerrarlo y lo cerrado va 
 33. (Baja) **Dos operaciones largas a la vez** (esfuerzos y Ctrl+R) se alternan en el InfoBar cada 400 ms y la primera en acabar lo esconde hasta el siguiente tic de la otra: una pila de operaciones en `ProgressPresenter`.
 34. ~~(Baja) **Depurador:** cancelar tras el rearmado deja el gdbstub del micro abierto hasta el siguiente rearmado; si el micro deja de emularse al rearmar se esperan 2 × `OpenTimeout` y el error es genérico.~~ Hecho el 9-dic (`475bd1c`): la espera termina y el gdbstub se cierra al cancelar.
 
+### Del cierre del 9-dic (API para agentes y unión de ramas)
+
+35. (Media) **Nueve pruebas fallan también solas en `main`, ya antes del 9-dic.** Las 5 de `NgspiceBehaviorTests.Opamp_con_los_parametros_del_LM358_seguidor_con_30k` («Cannot start process because a file name has not been provided»: esa prueba no encuentra ngspice aunque el resto de `Ngspice` sí) y las 4 de `EstacionFirmwareTests` (falta `.entorno\qemu-esp32\modulo-scl` y, con `modulo`, F1_4 y «Sin pull-ups» dan el resultado contrario al esperado).
+36. (Media) **La autoprueba de ventana se para en la Pico W con MicroPython** («sin "scan []" o sin el LED de la placa a los 180 s», 9-dic, con Rodaje compilando a la vez). Repetirla con el equipo libre antes de darla por rota; lo anterior de la autoprueba pasó.
+37. (Media) **`project.save` con `path` por la API no usa la escritura atómica ni la recomprobación de `AgentPolicy.Write`**: pasa por el Guardar de la ventana (`DocumentSession.SaveAsync`), que escribe en sitio. Arreglarlo cambia también el Guardar de la persona; va con su propia prueba.
+38. (Baja) **API para agentes, por hacer:** `escenarios.ps1 -Puerta`, MCP por la puerta, `export.report`, `dryRun` de `project.new/open`, registro con el disco lleno (la orden ya se ejecutó), y cerrar por las buenas la app lanzada con `--fondo` (no atiende la petición de cierre de ventana: hubo que matarla en la prueba del 9-dic).
+
 ## Comportamientos diferidos
 
 Piezas que se colocan, se cablean y se alimentan como módulos inertes, pero cuyo comportamiento pide diseño propio. Los behaviors que sí se simulan están en `modelos.md`.

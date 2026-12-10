@@ -877,3 +877,16 @@ Equipo de desarrollo con la otra sesión trabajando a la vez, `DOTNET_PROCESSOR_
 **Wi-Fi estación:** la estación escanea y ve **una sola red**, la del montaje («RedDelMontaje»), se asocia (`WL_CONNECTED`) y recibe `192.168.4.15` de SLIRP; con otra red en `WiFi.begin` el escaneo sigue enseñando solo la del montaje y el estado queda en 6 (`WL_DISCONNECTED`).
 
 **Pruebas sin QEMU:** 18 en `Unicomp.Core.Tests.Radio` (concentrador: latencia exacta, pérdida fija dentro de ±4σ para p = 0,05, 0,2 y 0,5 con 4000 tramas, determinismo con la semilla, modelo log-distancia; nRF24: registros de la hoja, FIFO, ACK, MAX_RT con `ARC_CNT` y `PLOS_CNT`, IRQ, sin ACK, ACK con carga, nunca un duplicado con ACK perdido en 120 semillas, tiempos en el aire de la hoja).
+
+## API para agentes (9-dic, `main` 52b8814): `--cli project.info` en 0,22 s sin ventana; los seis escenarios, 2,9 s en paralelo
+
+Exe AOT de 54,0 MB (44,5 MB antes de A3, que enlaza Rodaje.Core, Media, Playback y FFmpeg). Equipo con Rodaje compilando a la vez.
+
+| Qué | Cifra |
+|---|---|
+| `Unicomp.exe --cli project.info` (3 corridas) | 213–218 ms, salida 0, JSON por la salida estándar; no escribe `ajustes.json`; una línea de registro por llamada |
+| `--mcp`: `initialize` | 200 ms; `tools/list` da 35 herramientas; 45 MB; sin `Microsoft.UI.Xaml.dll` cargado ni ventana |
+| `build\escenarios.ps1 -Paralelo 2` (6 escenarios, 191 pasos) | 6,0 s la primera corrida y 2,9 s la segunda; los seis PASAN las dos veces |
+| App con `--fondo`, interruptor apagado | 0 tuberías `unicomp-agente-*`; `--conectar` responde `gate_closed` |
+| App con `--fondo`, interruptor encendido | 1 tubería al segundo de arrancar; `--cli --conectar project.info` en 87 ms; añadir, `--simular`, exportar a la carpeta autorizada y deshacer lo propio, bien; token malo o ausente, `unauthorized`; el registro (7 líneas) no contiene el token |
+| Pruebas | Filtro de la API: 255 del núcleo y 292 de la App. Suite completa de `main` (4753561): núcleo 3744 superadas y 7 fallidas, App 1056 y 12; de los 19 fallos, 9 son los de `pendientes.md` punto 35 y 10 se arreglaron en 8539a3f (ya pasan) |

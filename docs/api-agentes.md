@@ -411,6 +411,15 @@ Se avanza con la opción recomendada, provisional.
 8. **Registro.** Guarda 30 días, con los argumentos completos salvo textos largos. ¿Vale?
 9. **Nombres.** Banderas en español (`--lote`, `--carpeta`, `--simular`, `--confirmar`, `--conectar`, `--fondo`), variable `UNICOMP_AGENTE_TOKEN`, y decisión D-020 en `docs\decisiones.md`.
 
+## 9. Revisiones independientes (9-dic)
+
+Dos pasadas de agentes distintos del que escribió el código, cada hallazgo con un verificador que intentó refutarlo.
+
+- **Primera (36 hallazgos confirmados), arreglada en `eec7bb9` y `1d88f16`.** Lo grave: `edit.undo` deshacía el trabajo de la persona; un `NaN` dejaba el montaje sin poder guardarse; la tubería soltaba el nombre entre clientes; `--cli --conectar <orden>` mandaba «--conectar» como orden; `--simular` se ignoraba con `--conectar`.
+- **Segunda (13 confirmados, 1 refutado), arreglada en `8539a3f`.** Lo grave: el giro que la persona tiene a medias se confirmaba dentro de `edit.undo` y se deshacía como si fuera del agente.
+- **Sin arreglar, con motivo** (`docs\pendientes.md`, puntos 37 y 38): `project.save` con `path` escribe por el Guardar de la ventana, sin temporal ni recomprobación; con el disco lleno una orden ya ejecutada queda sin línea de registro; `dryRun` no ensaya `project.new/open`.
+- **Probado solo a mano o sin probar:** el segundo usuario de Windows (AG-5 de `pruebas-a-mano.md`); la ventana entre comprobar una ruta y escribirla, que solo se cierra operando por handle.
+
 ## Anexo: comparación de las tres propuestas y supuestos comprobados
 
 Puntuación de 0 a 10.
