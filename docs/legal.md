@@ -54,9 +54,11 @@ Manifold (Apache-2.0) y Clipper2 (BSL-1.0) solo piden conservar sus avisos y la 
 
 ## Código compartido con Rodaje
 
+El protocolo de módulos (`Rodaje.Modules.Protocol`, 8 archivos) viene de [Sala](https://github.com/Dathinel/sala), anidado en `externo/rodaje/externo/sala`, bajo MIT y del mismo titular: Copyright (c) 2026 Dathinel. MIT es compatible con GPLv3; hay que conservar su aviso de copyright y permiso, en `externo/rodaje/externo/sala/LICENSE`. Sala no es un submódulo propio de Unicomp.
+
 Unicomp enlaza archivos desde el submódulo `externo/rodaje` con `<Compile Include=… Link=…>` en vez de copiarlos (regla de la raíz, `docs/diseno.md` §3.10 y pregunta 3 de §6, cerrada en D-009). Rodaje lleva términos adicionales de la Sección 7; como el titular es el mismo, esos términos no se trasladan a Unicomp y ese código se publica aquí bajo la GPL-3.0-only simple. Es una decisión del titular, no una laguna: si entrara código de un tercero con términos de la Sección 7, habría que conservarlos sobre ese material.
 
-El submódulo apunta al repositorio público `https://github.com/Dathinel/rodaje` y se fija a un commit concreto; quien clone Unicomp necesita `git submodule update --init --depth 1` para compilar.
+El submódulo apunta al repositorio público `https://github.com/Dathinel/rodaje` y se fija a un commit concreto; quien clone Unicomp necesita `git submodule update --init --recursive --depth 1` para compilar. La recursión trae Sala dentro de Rodaje (`externo/rodaje/externo/sala`), de donde se enlaza el protocolo de módulos.
 
 ## Datos personales y rastreo
 

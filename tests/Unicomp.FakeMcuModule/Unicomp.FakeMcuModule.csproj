@@ -14,13 +14,14 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\MessageChannel.cs" Link="Protocol\MessageChannel.cs" />
-    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\Messages.cs" Link="Protocol\Messages.cs" />
-    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleClient.cs" Link="Protocol\ModuleClient.cs" />
-    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleExceptions.cs" Link="Protocol\ModuleExceptions.cs" />
-    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleHost.cs" Link="Protocol\ModuleHost.cs" />
-    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleProcess.cs" Link="Protocol\ModuleProcess.cs" />
-    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\SharedMemoryRegion.cs" Link="Protocol\SharedMemoryRegion.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\MessageChannel.cs" Link="Protocol\MessageChannel.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\Messages.cs" Link="Protocol\Messages.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\ModuleClient.cs" Link="Protocol\ModuleClient.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\ModuleExceptions.cs" Link="Protocol\ModuleExceptions.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\ModuleHost.cs" Link="Protocol\ModuleHost.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\ModuleProcess.cs" Link="Protocol\ModuleProcess.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\SharedMemoryRegion.cs" Link="Protocol\SharedMemoryRegion.cs" />
+    <Compile Include="..\..\externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\UnixRuntime.cs" Link="Protocol\UnixRuntime.cs" />
   </ItemGroup>
 
   <ItemGroup>

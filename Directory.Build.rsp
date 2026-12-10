@@ -1,0 +1,3 @@
+# Sin lockfiles al compilar desde Unicomp: los de externo\rodaje están hechos con su SDK (global.json propio) y el nuestro
+# los reescribía al restaurar (Microsoft.NET.ILLink.Tasks de otra versión), dejando el submódulo modificado.
+-p:RestorePackagesWithLockFile=false

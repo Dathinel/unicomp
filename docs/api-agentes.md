@@ -475,7 +475,7 @@ Puntuación de 0 a 10.
 - **Informe.** `MainWindow.Report.cs:65-84` arma el `ReportModel` con `_settings`, `ResolvedComments()` (de `MainWindow.Team.cs:134`) y las capturas del banco. `WarningTexts` ya está en el núcleo (`src\Unicomp.Core\Warnings\WarningTexts.cs`).
 - **Acciones.** `MainWindow.Actions.cs`: `Execute` en 277, `switch` en 309-571, 124 casos.
 - **Exportadores de la ventana.** `MainWindow.Files.cs:297, 457, 489, 521` son una línea a un escritor del núcleo.
-- **Tuberías y rutas.** `externo\rodaje\src\Rodaje.Modules.Protocol\MessageChannel.cs:25, 32, 51` serializa solo `ModuleMessage`. `SafePaths.IsInside` e `IsReservedName` están en `externo\rodaje\src\Rodaje.Packages\SafePaths.cs:46, 71`, que el núcleo ya referencia.
+- **Tuberías y rutas.** `externo\rodaje\externo\sala\src\Rodaje.Modules.Protocol\MessageChannel.cs:25–26, 66, 134` serializa solo `ModuleMessage`. `SafePaths.IsInside` e `IsReservedName` están en `externo\rodaje\src\Rodaje.Packages\SafePaths.cs:46, 85`, que el núcleo ya referencia.
 - **Identificadores.** `ComponentUid.New` es `Guid.NewGuid` (`src\Unicomp.Core\Circuit\Circuit.cs:22`). `Feature` es `sealed record Feature(string Id, string Kind)` sin polimorfismo (`Cad\Part\PartDefinition.cs:130`).
 - **Ramas que tocan los mismos archivos.**
   - `codex/uce3`: `Program.cs`, `DocumentSession.cs`, `MainWindow.Report.cs`.

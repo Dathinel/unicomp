@@ -337,6 +337,19 @@ Dos portátiles en casas distintas están detrás de routers con NAT y no se ven
 - Los comentarios y tareas viven en el proyecto; exportar a fabricación o al informe no los incluye salvo que se pida.
 - En la sala (E5) no hay servidor que guarde nada: el proyecto vive en los equipos de los miembros, y el relé, si se usa, solo pasa datos cifrados. Lo único que se comparte de la persona es el alias, el color y la clave pública de su instancia.
 
+### 8.9 Criterios que siguen sin evidencia
+
+Actualización del inventario de `integracion/sala:docs/estado-colaboracion.md` (18-nov), contrastada con main a 10-dic. E1 y E2 están completas; E3 y E4 están unidas (`codex/uce3`), al igual que A1 y A3. Véanse las entradas «E1 y E2», «E3 y E4», «Ronda A1» y «Ronda A3» de `CHANGELOG.md`; sus encabezados históricos de revisión no describen el estado actual de integración. Extraer el protocolo a Sala no acredita la colaboración en red.
+
+- **Rodaje 1a–6:** sigue sin evidencia aquí el criterio de 10 000 secuencias aleatorias con huella compartida igual, saneado de rutas y deshacer equivalente al historial local (1a); 10 000 mensajes entre dos procesos en dos equipos (1b); tres equipos durante 30 min, misma huella cada minuto y latencia de aceptación inferior a 30 ms p95 (1c). Después: seguridad hostil, relés (menos de 250 ms p95), proxy con audio, traspaso y render/caché del anfitrión (fases 2–6).
+- **Unicomp E3:** hay 30 casos (cinco dominios por seis escenarios) en `tests/Unicomp.Core.Tests/Collab/MergeRoundsTests.cs`, comprobaciones de corto eléctrico y GPIO incompatible en `ProjectMergeRoundsTests.cs`, y un `git merge` real de la estación en `GitRoundsTests.cs`. Esos criterios tienen pruebas en main; no se mantienen como pendientes por el inventario antiguo. Las cifras filtradas de E3/E4 están en `CHANGELOG.md` (179 superadas); sigue pendiente el repaso con ratón de la interfaz.
+- **Unicomp E5:** siguen pendientes E5.3 (tres equipos editando simultáneamente durante 30 min, huellas iguales cada minuto), E5.4 (corte del anfitrión con operaciones pendientes y convergencia al volver) y E5.5 (ninguna entrada hostil escribe fuera del proyecto). Ni las pruebas de unión local ni las del protocolo de módulos acreditan esos escenarios; no hay cifras de red real en `docs/experimentos.md`.
+- **A3:** `tests/Unicomp.App.Tests/AnimationRenderStationTests.cs` exporta la estación a PNG, MP4 y `.rodaje`, comprueba 60 cuadros con `ffprobe` y reabre el proyecto con el serializador, con marcadores, rótulos y medios existentes. `tests/Unicomp.Core.Tests/Animation/AnimationRodajeTests.cs` comprueba el formato. Quedan abrir el proyecto en Rodaje y comprobar visualmente los títulos editables, cortes y medios relativos, y acreditar 1080p30 durante 30 s (900 cuadros) y ProRes 4444/AV1 reales, como detalla «Resultado de A3». La muestra de 60 cuadros no acredita los 900; `docs/experimentos.md` no aporta esa medición.
+- **X0:** API en C consumida por un prototipo Qt y prueba de arquitectura, todavía sin acreditar.
+- La aceptación de red real necesita los equipos de Daniel (casa, universidad, datos móviles) y las pruebas visuales necesitan repaso con ratón; no se deben sustituir por simulaciones locales.
+
+Sin push, merge, release ni subida de Unicomp hasta aprobación de Daniel.
+
 ---
 
 # Parte 3. Mac y Linux

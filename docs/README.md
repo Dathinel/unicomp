@@ -28,4 +28,4 @@ Histórico (no se actualiza):
 - `revision-raton-1-nov.md`: el primer repaso con ratón, que dio origen a la fase 4.
 - `historico/investigacion.md`: la investigación previa (64 KB); solo para consultar, no se carga en sesión.
 
-Fuera de `docs/`: `externo/rodaje` es Rodaje como submódulo superficial fijado a un commit (`.gitmodules`, `shallow = true`). Tras clonar hay que hacer `git submodule update --init --depth 1`: la App y sus pruebas enlazan archivos desde ahí, así que `Probar.bat` y `Unicomp.bat` lo necesitan.
+Fuera de `docs/`: `externo/rodaje` es Rodaje como submódulo superficial fijado a un commit (`.gitmodules`, `shallow = true`). Tras clonar hay que hacer `git submodule update --init --recursive --depth 1`: la recursión trae Sala dentro de Rodaje (`externo/rodaje/externo/sala`), de donde se enlaza el protocolo de módulos. La App y sus pruebas necesitan esos archivos para `Probar.bat` y `Unicomp.bat`.
