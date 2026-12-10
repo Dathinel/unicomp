@@ -615,8 +615,16 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     }
 
     /// <summary>Avanza de forma síncrona (pruebas y autoprueba) y devuelve la instantánea.</summary>
-    public SimulationSnapshot Advance(double seconds)
+    public SimulationSnapshot Advance(double seconds) => Advance(seconds, null);
+
+    /// <summary>
+    /// Lo mismo con tope de tiempo de pared para el candado (la marcha): pasado <paramref name="wallBudget"/> el tramo se corta donde
+    /// vaya y el siguiente sigue de ahí. Con un paso diminuto (un valor absurdo en Preferencias) un tramo eran decenas de miles de pasos
+    /// con el candado tomado y la interfaz, que lo pide para el osciloscopio, dejaba de atender (modo caos, semilla 101).
+    /// </summary>
+    public SimulationSnapshot Advance(double seconds, TimeSpan? wallBudget)
     {
+        long deadline = wallBudget is { } budget ? Stopwatch.GetTimestamp() + (long)(budget.TotalSeconds * Stopwatch.Frequency) : long.MaxValue;
         WaitMicros();
         lock (_gate)
         {
@@ -692,7 +700,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 }
             }
             else
-                for (int i = 0; i < steps && found is null; i++) StepOnce(Step);
+                for (int i = 0; i < steps && found is null && (i % 64 != 63 || Stopwatch.GetTimestamp() < deadline); i++) StepOnce(Step);
             if (found is not null)
             {
                 _short = found;
@@ -1134,6 +1142,9 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         }
     }
 
+    // Lo que la marcha tiene el candado en cada tramo, como mucho: la interfaz espera eso para leer el osciloscopio.
+    private static readonly TimeSpan LoopBudget = TimeSpan.FromMilliseconds(50);
+
     private void LoopCore()
     {
         var clock = Stopwatch.StartNew();
@@ -1149,7 +1160,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             // Con micros el tramo dura unos 50 ms de pared a la velocidad medida (las corridas no dependen de él): la interfaz espera
             // como mucho eso por el candado, también a ×0,15.
             double chunk = cosim && _speed is { Ratio: > 0 and var ratio } ? Math.Clamp(ratio * ChunkSeconds, Step, ChunkSeconds) : ChunkSeconds;
-            Advance(Math.Min(due - have, chunk));
+            Advance(Math.Min(due - have, chunk), LoopBudget);
             // Con micros el hilo va siempre por detrás y volvería a tomar el candado enseguida: la interfaz (estímulos, monitor) no
             // entraría nunca. Un milisegundo entre tramos le deja paso.
             if (cosim) Thread.Sleep(1);

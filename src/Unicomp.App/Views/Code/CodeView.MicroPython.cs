@@ -384,20 +384,20 @@ internal sealed partial class CodeView
         {
             if (FileDialogs.Open(WindowHandle, "Archivo para subir al micro", ".py", s.Settings.Current.LastExportFolder) is not { } path) return;
             byte[] data = File.ReadAllBytes(path);
-            if (await Work($"Subiendo {Path.GetFileName(path)}", fs => fs.Put(Full(Path.GetFileName(path)), data, f => DispatcherQueue.TryEnqueue(() => bar.Value = f)))) await Reload(quiet: true);
+            if (await Work($"Subiendo {Path.GetFileName(path)}", fs => fs.Put(Full(Path.GetFileName(path)), data, f => DispatcherQueue.TryEnqueue(Unicomp.App.Shell.UiTimers.Guard(() => bar.Value = f))))) await Reload(quiet: true);
         };
         uploadOpen.Click += async (_, _) =>
         {
             if (_editor.File is not { } file) return;
             string text = file.Document.Text;
-            if (await Work($"Subiendo {file.Name}", fs => fs.Put(Full(file.Name), text, f => DispatcherQueue.TryEnqueue(() => bar.Value = f)))) await Reload(quiet: true);
+            if (await Work($"Subiendo {file.Name}", fs => fs.Put(Full(file.Name), text, f => DispatcherQueue.TryEnqueue(Unicomp.App.Shell.UiTimers.Guard(() => bar.Value = f))))) await Reload(quiet: true);
         };
         download.Click += async (_, _) =>
         {
             if (Selected() is not { IsDirectory: false } f) return;
             if (FileDialogs.Save(WindowHandle, "Guardar el archivo del micro", f.Name, Path.GetExtension(f.Name), s.Settings.Current.LastExportFolder, ("Todos", "*.*")) is not { } path) return;
             // Se baja entero y comprobado antes de escribir nada en el disco: uno dañado no deja un archivo a medias.
-            await Work($"Bajando {f.Name}", fs => File.WriteAllBytes(path, fs.Get(Full(f.Name), p => DispatcherQueue.TryEnqueue(() => bar.Value = p))));
+            await Work($"Bajando {f.Name}", fs => File.WriteAllBytes(path, fs.Get(Full(f.Name), p => DispatcherQueue.TryEnqueue(Unicomp.App.Shell.UiTimers.Guard(() => bar.Value = p)))));
         };
         delete.Click += async (_, _) =>
         {
@@ -518,20 +518,20 @@ internal sealed partial class CodeView
 
         _jedi = server;
         var queue = DispatcherQueue;
-        server.Client.Diagnostics += (file, list) => queue.TryEnqueue(() =>
+        server.Client.Diagnostics += (file, list) => queue.TryEnqueue(Unicomp.App.Shell.UiTimers.Guard(() =>
         {
             foreach (var m in _micros.Values)
                 foreach (var f in m.Files.Where(f => f.SameFile(file))) f.SetDiagnostics("jedi", list);
             RefreshProblems();
-        });
-        server.Client.Closed += _ => queue.TryEnqueue(() =>
+        }));
+        server.Client.Closed += _ => queue.TryEnqueue(Unicomp.App.Shell.UiTimers.Guard(() =>
         {
             if (!ReferenceEquals(_jedi, server)) return;
             _hub.Lsp = null;
             _jedi = null;
             _serverKey = null;
             _languageText.Text = "Autocompletado: el servidor de Python se cerró";
-        });
+        }));
         foreach (var f in c.Files) server.Client.Open(f.Path, f.Document);
         _hub.Lsp = server.Client;
         _languageText.Text = $"Autocompletado: Jedi con los stubs de MicroPython ({server.StartupTime.TotalSeconds:0.0} s en arrancar)";

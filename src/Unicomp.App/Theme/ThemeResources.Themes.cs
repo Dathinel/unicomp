@@ -71,14 +71,14 @@ internal static partial class ThemeResources
         ArgumentNullException.ThrowIfNull(dispatcher);
         ArgumentNullException.ThrowIfNull(settings);
         _windows ??= new UISettings();
-        _windows.ColorValuesChanged += (_, _) => dispatcher.TryEnqueue(() =>
+        _windows.ColorValuesChanged += (_, _) => dispatcher.TryEnqueue(Unicomp.App.Shell.UiTimers.Guard(() =>
         {
             AppSettings current = settings();
             if (Follower.ShouldReapply(current.Theme, WindowsIsLight(), WindowsHighContrast()))
             {
                 ApplyCurrent(current);
             }
-        });
+        }));
     }
 
     /// <summary>Windows está en modo claro (fondo de las apps claro).</summary>

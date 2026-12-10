@@ -68,7 +68,7 @@ internal sealed partial class MainWindow
         // Si la ventana se cierra antes de tiempo, el bucle no vuelve: la salida queda en 4.
         Program.ExitCode = 4;
         Closed += (_, _) => chaos.WindowClosed();
-        var start = DispatcherQueue.CreateTimer();
+        var start = UiTimers.Create(DispatcherQueue);
         start.Interval = TimeSpan.FromMilliseconds(500);
         start.Tick += (_, _) =>
         {
@@ -148,12 +148,6 @@ internal sealed partial class MainWindow
             _closed = true;
             if (!_finished) log.Line($"{Step}\tCIERRE\tla ventana se cerró antes de tiempo");
             ChaosMark("ventana cerrada");
-            if (!_finished) return;
-            // Desmontar WinUI tras cerrar la ventana de fondo termina siempre en 0xC000027B sin informe (abierto en docs\caos.md; pasa
-            // también con 0 pasos): con todo ya soltado (Dispose corrió antes), se sale como la autoprueba para no tapar lo demás.
-            ChaosMark("salida directa");
-            log.Dispose();
-            Environment.Exit(Program.ExitCode);
         }
 
         /// <summary>Cada aviso del InfoBar: tiene que decir la causa en español.</summary>
@@ -234,6 +228,7 @@ internal sealed partial class MainWindow
             {
                 Doing = $"cierre: deshacer/rehacer {i + 1} de 30";
                 w._router.Invoke(i % 3 == 2 ? "edit.redo" : "edit.undo");
+                await Task.Delay(_random.Next(0, 34));
             }
 
             Note("30 deshacer/rehacer");
@@ -286,6 +281,7 @@ internal sealed partial class MainWindow
 
         private async Task PrepareAsync()
         {
+            var clock = Stopwatch.StartNew();
             string folder = Path.Combine(root, "proyecto");
             Directory.CreateDirectory(folder);
             string? path = options.Project switch
@@ -295,11 +291,12 @@ internal sealed partial class MainWindow
                 var given => CopyProject(given, folder),
             };
             if (path is not null && options.Project != ChaosOptions.Station) await w.OpenFileAsync(path);
+            log.Line(string.Create(CultureInfo.InvariantCulture, $"caos: proyecto abierto en {clock.Elapsed.TotalSeconds:0.0} s"));
             byte[] template = path is null ? EmptyProject()
                 : UnicompFolder.IsFolderPath(path) ? FolderBytes(path)
                 : File.ReadAllBytes(path);
             _corpus = ChaosCorpus.Generate(_corpusFolder, template, Session.Views.Catalog, options.Seed);
-            log.Line($"caos: proyecto {(path is null ? "vacío" : Path.GetFileName(path))}, corpus de {_corpus.Count} archivos");
+            log.Line(string.Create(CultureInfo.InvariantCulture, $"caos: proyecto {(path is null ? "vacío" : Path.GetFileName(path))} listo en {clock.Elapsed.TotalSeconds:0.0} s, corpus de {_corpus.Count} archivos"));
             _started = DateTime.UtcNow;
             w.Refresh();
         }
@@ -461,7 +458,9 @@ internal sealed partial class MainWindow
             Invoke(actions[_random.Next(actions.Count)].Id);
         }
 
-        private void UndoBurst()
+        // Como la repetición del teclado (unas 30 por segundo): entre una y otra la interfaz atiende, que es lo que vigila el vigilante.
+        // Todas seguidas en el mismo turno de la cola eran una ráfaga que nadie puede teclear.
+        private async Task UndoBurst()
         {
             int count = _random.Next(5, 51);
             bool keys = _random.Next(2) == 0;
@@ -472,6 +471,7 @@ internal sealed partial class MainWindow
                 Doing = $"ráfaga de deshacer/rehacer, {i + 1} de {count}";
                 if (keys) w._keyboard?.Press(KeyChord.Parse(undo ? "Ctrl+Z" : "Ctrl+Y"));
                 else w._router.Invoke(undo ? "edit.undo" : "edit.redo");
+                await Task.Delay(_random.Next(0, 34));
             }
         }
 
@@ -509,6 +509,7 @@ internal sealed partial class MainWindow
 
         private void Drag3D(bool clicks)
         {
+            Doing = "arrastre en el 3D";
             var view = w.Canvas.Assembly;
             var path = RandomPath(view.ViewportSize, clicks);
             bool right = _random.Next(8) == 0, extend = _random.Next(6) == 0;
@@ -519,6 +520,7 @@ internal sealed partial class MainWindow
 
         private void DragSchematic(bool clicks)
         {
+            Doing = "arrastre en el esquema";
             var view = w.Canvas.Schematic;
             var path = RandomPath(new Size(view.ActualWidth, view.ActualHeight), clicks);
             bool right = _random.Next(8) == 0, ctrl = _random.Next(6) == 0;

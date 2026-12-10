@@ -51,10 +51,10 @@ internal sealed partial class PartView : UserControl, IEditorView
     {
         _services = services;
         (_materials, _, _) = MechanicsPanel.Load(EditorServices.LibraryDirectory, EditorServices.LibraryLocations);
-        _previewTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _previewTimer = Shell.UiTimers.Create(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
         _previewTimer.Interval = TimeSpan.FromMilliseconds(150);
         _previewTimer.IsRepeating = false;
-        _previewTimer.Tick += (_, _) => StartPreview();
+        _previewTimer.Tick += Shell.UiTimers.Guarded(() => StartPreview());
     }
 
     /// <summary>Los botones de la barra (para que la ventana les ponga la pista con su tecla).</summary>

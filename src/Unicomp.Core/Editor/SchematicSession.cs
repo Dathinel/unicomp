@@ -291,9 +291,11 @@ public sealed class SchematicSession(EditorSession editor)
     public void SelectRectangle(Point2 a, Point2 b)
     {
         var (min, max) = Box(a, b);
+        // Las redes del esquema una vez por selección, no una por símbolo (con 1500 piezas era cuadrático: modo caos, semilla 102).
+        var nets = Shapes;
         _selection = Views.Schematic.Symbols.Where(s =>
         {
-            var (lo, hi) = Bounds(s);
+            var (lo, hi) = nets.Shape(s).Bounds(s);
             return lo.X >= min.X && hi.X <= max.X && lo.Y >= min.Y && hi.Y <= max.Y;
         }).Select(s => s.Reference).Distinct().ToList();
         _selectedReference = _selection.Count > 0 ? _selection[^1] : null;
@@ -473,7 +475,6 @@ public sealed class SchematicSession(EditorSession editor)
         return true;
     }
 
-    private (Point2 Min, Point2 Max) Bounds(SymbolPlacement s) => Shapes.Shape(s).Bounds(s);
 
     private static (Point2 Min, Point2 Max) Box(Point2 a, Point2 b) =>
         (new Point2(MathF.Min(a.X, b.X), MathF.Min(a.Y, b.Y)), new Point2(MathF.Max(a.X, b.X), MathF.Max(a.Y, b.Y)));

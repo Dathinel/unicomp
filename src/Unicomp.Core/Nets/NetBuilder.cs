@@ -24,7 +24,13 @@ public sealed class NetBuilder(BoardSet? board, PinIdentity? identity = null)
         {
             var p = identity?.Of(named) ?? named;
             var key = p.ToString();
-            if (_pins.TryAdd(key, p)) _byRoot = null;
+            // Un pin nuevo aún no está unido a nada: va a su raíz en el índice sin tirarlo (tirarlo en cada consulta era cuadrático:
+            // la tabla de conexiones de 1500 piezas tardaba más de 100 s, modo caos, semilla 102).
+            if (_pins.TryAdd(key, p) && _byRoot is not null)
+            {
+                var root = _uf.Find(key);
+                if (_byRoot.TryGetValue(root, out var list)) list.Add(p); else _byRoot[root] = [p];
+            }
             return key;
         }
         var h = t.Hole!.Value;

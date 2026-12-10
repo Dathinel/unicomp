@@ -45,7 +45,9 @@ public sealed partial class ArduinoCli
         }
 
         foreach (string a in new[] { "upload", "-p", port, "--fqbn", fqbn, "--verbose", folder }) start.ArgumentList.Add(a);
+        using var temp = ProcessTemp.Give(start, "cli");
         using var process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo lanzar arduino-cli.");
+        temp.Process = process;
         if (OperatingSystem.IsWindows()) Job.TryAssign(process);
         var log = new StringBuilder();
         var connectingSince = (DateTime?)null;

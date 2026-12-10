@@ -30,7 +30,7 @@ internal sealed partial class MechanicsView
 
     private void AttachPhysics()
     {
-        _physicsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000.0 / 60) };
+        _physicsTimer = Shell.UiTimers.Track(new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000.0 / 60) });
         _physicsTimer.Tick += (_, _) => PhysicsTick();
     }
 

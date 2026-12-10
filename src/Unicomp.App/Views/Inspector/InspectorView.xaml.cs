@@ -786,8 +786,11 @@ internal sealed partial class InspectorView : UserControl, IEditorView
 
     private void ShowText(TextBox box, string text)
     {
+        (text, bool editable) = box == AssemblyNotesBox || box == NotesBox ? InspectorFields.NotesForBox(text) : (text, true);
         _shown[box] = text;
-        box.Text = text;
+        box.IsReadOnly = !editable;
+        // Ponerlo de nuevo igual vuelve a maquetarlo entero, en cada Refresh.
+        if (box.Text != text) box.Text = text;
     }
 
     private static void Show(UIElement element, bool visible) => element.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;

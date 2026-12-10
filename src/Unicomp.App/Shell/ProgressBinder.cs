@@ -28,11 +28,11 @@ internal sealed partial class ProgressBinder : IDisposable
         _cancel = cancel;
         bar.Visibility = line.Visibility = Visibility.Visible;
         if (cancel is not null) cancel.Click += OnCancel;
-        _timer = DispatcherQueue.GetForCurrentThread()?.CreateTimer();
+        _timer = (DispatcherQueue.GetForCurrentThread() is { } uiQueue ? UiTimers.Create(uiQueue) : null);
         if (_timer is not null)
         {
             _timer.Interval = TimeSpan.FromMilliseconds(400);
-            _timer.Tick += (_, _) => Update();
+            _timer.Tick += UiTimers.Guarded(() => Update());
             _timer.Start();
         }
 

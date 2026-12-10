@@ -1,4 +1,4 @@
-using Unicomp.App.Views.Inspector.Logic;
+﻿using Unicomp.App.Views.Inspector.Logic;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Geometry;
 
@@ -86,5 +86,20 @@ public sealed class InspectorFieldsTests
         Assert.False(InspectorFields.ShareMagnitude([led]));
         Assert.False(InspectorFields.ShareMagnitude([]));
         Assert.Equal("Colocando R7: mueve el ratón sobre la protoboard, R gira, clic clava, Esc cancela.", InspectorFields.PlacingHint("R7"));
+    }
+
+    /// <summary>
+    /// Modo caos, semilla 102 (paso 943): abrir un montaje con 2 MB de notas dejaba la interfaz más de 20 s poniéndolas en el cuadro
+    /// del inspector. Unas notas así se enseñan con un aviso y sin editar (se conservan tal cual al guardar); las normales, enteras.
+    /// </summary>
+    [Fact]
+    public void Las_notas_enormes_no_van_al_cuadro_de_texto()
+    {
+        var (shown, editable) = InspectorFields.NotesForBox(new string('ñ', 2_000_000));
+        Assert.False(editable);
+        Assert.True(shown.Length < 300, shown);
+        Assert.Contains("2", shown, StringComparison.Ordinal);
+        Assert.Equal(("Medí 3,3 V en el riel.", true), InspectorFields.NotesForBox("Medí 3,3 V en el riel."));
+        Assert.True(InspectorFields.NotesForBox(new string('a', InspectorFields.MaxEditableNotes)).Editable);
     }
 }

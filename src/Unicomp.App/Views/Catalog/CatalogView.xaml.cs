@@ -241,11 +241,11 @@ internal sealed partial class CatalogView : UserControl, IEditorView
     {
         Settings.AddRecentComponent(definition.Id);
         // La celda pulsada puede estar en Recientes: se rehace la sección cuando el clic ya terminó.
-        DispatcherQueue.TryEnqueue(() =>
+        DispatcherQueue.TryEnqueue(Unicomp.App.Shell.UiTimers.Guard(() =>
         {
             FillSection(CatalogSections.Recent);
             ApplyFilter();
-        });
+        }));
         Picked?.Invoke(definition);
     }
 

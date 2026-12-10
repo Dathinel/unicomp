@@ -43,9 +43,9 @@ internal sealed partial class MainWindow
 
     private void SetUpCameraAudio()
     {
-        _cameraTimer = DispatcherQueue.CreateTimer();
+        _cameraTimer = UiTimers.Create(DispatcherQueue);
         _cameraTimer.Interval = TimeSpan.FromMilliseconds(100);
-        _cameraTimer.Tick += (_, _) => OnCameraTick();
+        _cameraTimer.Tick += UiTimers.Guarded(() => OnCameraTick());
         _cameraTimer.Start();
     }
 

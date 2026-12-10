@@ -33,12 +33,12 @@ internal sealed class ProgressPresenter
     {
         ArgumentNullException.ThrowIfNull(work);
         using var progress = new OperationProgress(title, plan, _history, null, canCancel, outer);
-        var timer = DispatcherQueue.GetForCurrentThread()?.CreateTimer();
+        var timer = (DispatcherQueue.GetForCurrentThread() is { } uiQueue ? UiTimers.Create(uiQueue) : null);
         void Show() => _shell.ShowProgress(LongActionStatus.From(progress.Snapshot(), progress.Cancel));
         if (timer is not null)
         {
             timer.Interval = Tick;
-            timer.Tick += (_, _) => Show();
+            timer.Tick += UiTimers.Guarded(() => Show());
             timer.Start();
         }
 

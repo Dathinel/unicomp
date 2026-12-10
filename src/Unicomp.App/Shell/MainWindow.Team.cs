@@ -92,9 +92,9 @@ internal sealed partial class MainWindow
             if (path is not null) AutoVersion("Al exportar a fabricación");
             return path;
         };
-        _lockTimer = DispatcherQueue.CreateTimer();
+        _lockTimer = UiTimers.Create(DispatcherQueue);
         _lockTimer.Interval = ProjectLock.Beat;
-        _lockTimer.Tick += (_, _) => BeatLock();
+        _lockTimer.Tick += UiTimers.Guarded(() => BeatLock());
         _lockTimer.Start();
     }
 
