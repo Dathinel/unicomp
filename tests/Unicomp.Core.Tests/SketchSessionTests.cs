@@ -318,7 +318,8 @@ public sealed class SketchSessionTests
         Assert.Contains("\"cad\"", v3, StringComparison.Ordinal);
         var migrated = AssemblyJson.Read(v3);
         Assert.Null(migrated.Cad);
-        Assert.Equal(json, AssemblyJson.Write(migrated));
+        // Un v3 no guardaba cuándo se creó cada operación.
+        Assert.Equal(System.Text.RegularExpressions.Regex.Replace(json, "\\s*\"createdAt\": \"[^\"]*\",", ""), AssemblyJson.Write(migrated));
     }
 
     [Fact]

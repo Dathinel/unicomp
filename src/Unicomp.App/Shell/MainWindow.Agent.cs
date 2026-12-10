@@ -17,6 +17,7 @@ internal sealed partial class MainWindow
 {
     private AgentPipe? _agentGate;
     private string? _agentGateKey;
+    private AgentDispatcher? _agentDispatcher;
 
     /// <summary>Abre, cierra o reabre la puerta según los ajustes: al arrancar y al guardar Preferencias.</summary>
     private void ApplyAgentGate()
@@ -24,7 +25,8 @@ internal sealed partial class MainWindow
         var settings = _settings.Current;
         var folders = settings.AgentFolders ?? [];
         string key = $"{settings.AgentGate}|{settings.AgentTokenHash}|{string.Join('|', folders)}";
-        if (key == _agentGateKey) return;
+        // Una puerta que murió por un fallo se reabre al guardar Preferencias, aunque nada haya cambiado.
+        if (key == _agentGateKey && _agentGate?.Completion.IsCompleted != true) return;
         _agentGateKey = key;
         _agentGate?.Dispose();
         _agentGate = null;
@@ -61,7 +63,12 @@ internal sealed partial class MainWindow
                 if (outcome != SaveOutcome.Saved) throw new AgentException("invalid_state", "No se guardó: el montaje cambió o la carpeta la tiene otra instancia.");
                 Refresh($"Guardado {Path.GetFileName(target)} (agente).");
             },
-        }, session.Views.Catalog);
+        }, session.Views.Catalog)
+        {
+            // Cambiar una carpeta o el token no hace olvidar qué montaje abrió el agente.
+            OpenedPath = _agentDispatcher?.OpenedPath,
+        };
+        _agentDispatcher = dispatcher;
 
         _agentGate = AgentPipe.StartIfEnabled(_settings.Current.AgentGate,
             new AgentPipeOptions(AgentPipe.NameFor(AppDataPaths.Root), settings.AgentTokenHash ?? ""),
