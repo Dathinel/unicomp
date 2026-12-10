@@ -1159,7 +1159,7 @@ Bajos atendidos: `.unicomp-union/` va en el `.gitignore` que escribe Unicomp (ta
 
 Una quinta revisión de lectura (sobre `c7816e8`) no encontró altos ni medios. Bajos que quedan: en un repositorio cuyo `.gitignore` no traía `.unicomp-union/`, el primer guardado lo añade y «Traer cambios» pide confirmarlo una vez; una comprobación automática que se queda vieja tras reabrir avisa «No se ejecutó Git» de sobra (la nueva sí corre); `antes-de-abandonar/` no se limpia sola.
 
-### 10.10 Resultado de A3 (23-nov; acreditación del 9-dic, `codex/uca3`)
+### 10.11 Resultado de A3 (23-nov; acreditación del 9-dic, `codex/uca3`)
 
 Implementación y correcciones ya registradas en la rama; `main` está unido en `9e998e6`. Esta acreditación deja sus cambios sin commit para revisión y confirmación de Claude. Worktree actual: `C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca3`. El submódulo permanece en `564236a`, sin cambios de fuentes.
 
