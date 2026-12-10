@@ -5,6 +5,19 @@ namespace Unicomp.Core.Tests.Agent;
 
 public class AgentStdioTests
 {
+    [Fact]
+    public async Task An_oversized_json_line_is_bounded_and_the_next_line_is_intact()
+    {
+        string json = "{\"text\":\"" + new string('a', 2 * 1024 * 1024 - 11) + "\"}";
+        using var parsed = JsonDocument.Parse(json);
+        using var input = new StringReader(json + "\n{\"v\":1,\"op\":\"status\"}\n");
+        string? line = await AgentStdio.ReadLineAsync(input);
+        Assert.NotNull(line);
+        Assert.Equal(AgentDispatcher.MaxLineBytes + 1, line.Length);
+        Assert.Equal("{\"v\":1,\"op\":\"status\"}", await AgentStdio.ReadLineAsync(input));
+        Assert.Null(await AgentStdio.ReadLineAsync(input));
+    }
+
     [Theory]
     [InlineData("--cli project.info --conectar")]
     [InlineData("--cli --conectar project.info")]

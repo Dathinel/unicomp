@@ -25,7 +25,7 @@ Unicomp.exe --cli --escenario <carpeta>
 
 - `--lote` trae una petición por línea; todas corren en orden sobre la misma sesión.
 - La salida es una respuesta JSON por línea en stdout, en UTF-8 sin BOM.
-- Códigos de salida: 0 bien, 1 argumentos, 2 una orden falló; los escenarios devuelven 1 si hay diferencias, 3 excepción.
+- Códigos de salida: 0 bien, 1 argumentos, falta de token o puerta cerrada, 2 una orden falló; los escenarios devuelven 1 si hay diferencias, 3 excepción.
 - El exe es `WinExe`: stdout solo existe si está redirigido o en una tubería (un agente, `| ConvertFrom-Json`, `Start-Process -RedirectStandardOutput`; comprobado el 9-dic en Debug). En PowerShell 5.1, `$o = & Unicomp.exe …` sin tubería no espera al proceso: se usa `| Out-String` o `--salida`.
 
 **`--mcp`**
@@ -76,7 +76,7 @@ El despachador comprueba en orden fijo: versión, orden conocida, argumentos (es
 | `src\Unicomp.App\AgentMain.cs` | `Run(args)`: lee banderas, carga el catálogo con `EditorServices.LoadLibrary()` tal cual, monta el host y corre `AgentStdio`, o reenvía por la tubería con `--conectar`. No toca `App`, `StartupWarmup`, `StartupSplash` ni lee `ajustes.json`. |
 | `src\Unicomp.App\Services\Agent\AgentHeadless.cs` | Host sin ventana: `EditorSession` + `DocumentSession` (no usa WinUI) con miniatura nula. Abre y guarda `.unicomp` y `.unicompdir` por el mismo código que la ventana. |
 | `src\Unicomp.App\Services\Agent\AgentPipe.cs` | Servidor y cliente de la tubería, hash del token y saludo. Es el único sitio de la app que crea un `NamedPipeServerStream` para esto. |
-| `src\Unicomp.App\Shell\MainWindow.Agent.cs` | Abre o cierra la tubería según el ajuste. Cada petición entra por `DispatcherQueue.TryEnqueue`, usa `_services.Session`, y `Changed` es `Refresh("Agente: …")`. `AuthorizeAsync` enseña el InfoBar con Permitir/Negar. `Busy` es `DialogGate.IsOpen` o un gesto de arrastre en curso. |
+| `src\Unicomp.App\Shell\MainWindow.Agent.cs` | Abre o cierra la tubería según el ajuste. Cada petición entra por `DispatcherQueue.TryEnqueue`, usa `_services.Session`, y `Changed` es `Refresh("Agente: …")`. `AuthorizeAsync` enseña el InfoBar con Permitir/Negar. `Busy` es `DialogGate.IsOpen`. |
 
 **Archivos existentes que se tocan**
 
@@ -84,7 +84,7 @@ El despachador comprueba en orden fijo: versión, orden conocida, argumentos (es
 |---|---|
 | `src\Unicomp.App\Program.cs` | Primera línea de `Main`: despacho a `AgentMain`. Bandera `--fondo` (ventana de fondo; exige `UNICOMP_DATOS`, como el caos). |
 | `Services\Settings\AppSettings.cs` | `AgentGate` (false), `AgentTokenHash` (null), `AgentFolders` (vacía). |
-| `Views\Preferences\PreferencesView.xaml(.cs)`, `Views\Preferences\Logic\PreferencesDraft.cs` | Casilla, «Regenerar token», lista de carpetas, «Ver registro». |
+| `Views\Preferences\PreferencesView.xaml(.cs)`, `Views\Preferences\Logic\PreferencesDraft.cs` | Casilla, «Regenerar token», lista de carpetas. |
 | `Shell\MainWindow.Report.cs` | Pasa a llamar a `ReportModel.From`. |
 
 **Lo que baja al núcleo** (tres cosas)
@@ -112,7 +112,7 @@ Una línea JSON por mensaje, UTF-8, máximo 1 MiB, profundidad 32.
 ```
 ```json
 {"v":1,"id":"7","ok":true,"result":{"reference":"R1"},"undo":"colocar R1",
- "state":{"electricalVersion":12,"visualVersion":30,"hasChanges":true,"canUndo":true}}
+ "state":{"revision":12,"hasChanges":true,"canUndo":true,"canRedo":false}}
 ```
 ```json
 {"v":1,"id":"7","ok":false,"error":{"code":"confirmation_required","message":"Ya existe bom.csv; repite con confirm.",
@@ -128,7 +128,7 @@ Una línea JSON por mensaje, UTF-8, máximo 1 MiB, profundidad 32.
   - Posición libre: `[x,y,z]` en metros.
   - Valor: número, o texto con unidad por `UnitValue.TryParse` (`"4k7"`).
 - **Tubería.** La primera línea debe ser `{"token":"…"}`; la puerta responde `{"v":1,"ok":true,"schema":"1.0"}`, o `unauthorized` y cierra. La usa `--conectar`: no hace falta escribir un cliente. Con `--conectar` no valen `--carpeta`, `--proyecto` ni `--escenario` (manda la app abierta), `--simular` viaja como `dryRun` y, con `--lote`, `dryRun` y `confirm` van en cada petición.
-- **Códigos de error.** `bad_request`, `unsupported_version`, `unknown_order`, `bad_args`, `not_found` (`detail.kind`: component, definition, pin, hole, wire), `invalid_state`, `internal`, `path_not_allowed` (`detail.reason`: outside, reparse, unc, device, extension, denied), `confirmation_required` (`detail.needs`: confirm o host), `confirmation_denied`, `unauthorized`, `busy`, `limit`, `log_failed`, `io_error`, `internal`.
+- **Códigos de error.** `bad_request`, `unsupported_version`, `unknown_order`, `bad_args`, `not_found` (`detail.kind`: component, definition, pin, hole, wire, board), `invalid_state`, `internal`, `path_not_allowed` (`detail.reason`: outside, reparse, unc, device, extension, denied), `confirmation_required` (`detail.needs`: confirm o host), `confirmation_denied`, `unauthorized`, `gate_closed` (solo `--cli --conectar`), `busy`, `limit`, `log_failed`, `io_error`, `internal`.
 
 Esta tabla se compara por prueba con `AgentOrders`: un id que falte en un lado hace fallar `Probar.bat`.
 
@@ -139,7 +139,7 @@ Columna «Confirma»: **1** pide `confirm:true` en la petición (borrado que se 
 | Orden | Parámetros | Efecto (llama a) | Deshace | Confirma |
 |---|---|---|---|---|
 | `schema` | — | Tabla de órdenes y versión | — | — |
-| `status` | — | Ruta, cambios sin guardar, `undoLabel`/`redoLabel`, recuentos, tiempo de simulación, carpetas autorizadas | — | — |
+| `status` | — | Ruta, cambios sin guardar, `undoLabel`/`redoLabel`, recuentos, `simulating` (simulación en marcha), carpetas autorizadas | — | — |
 | `catalog.search` | `text?`, `limit?` ≤ 50 | Ids, nombre, pines | — | — |
 | `catalog.get` | `id` | Definición completa | — | — |
 | `project.info` | — | Nombre, piezas (valor y posición), cables, placas, redes (`Views.Nets()`) | — | — |
@@ -187,7 +187,7 @@ Notas de comportamiento:
 
 - La orden, o el `batch`, corre sobre una copia desechable de la sesión (`AssemblyJson.Read(AssemblyJson.Write(...))`).
 - Devuelve el mismo `result` con `"dryRun":true`.
-- Las órdenes de archivo validan ruta y confirmación y devuelven `wouldWrite`, `exists` y `bytes` sin escribir.
+- Las órdenes de archivo validan ruta y confirmación sin escribir. Las exportaciones con `path` devuelven `wouldWrite`, `exists` y `bytes`; sin `path`, devuelven `text` y `sha256`.
 - `--simular` aplica lo mismo al proceso entero: una copia para toda la secuencia.
 - La sesión real no cambia de versión ni de historial.
 
@@ -222,9 +222,9 @@ Las pruebas marcadas [exe] corren en `build\escenarios.ps1 -Puerta` contra el ex
 | 10 | Borrar o sobrescribir sin querer, o por inyección | Nivel 1 (se deshace): `confirm:true` en la petición. Nivel 2 (irreversible): además el anfitrión. Por la puerta, la persona pulsa Permitir en un diálogo que dice qué archivo o qué cambios (por defecto, Denegar; con otro diálogo abierto, se deniega). Sin ventana, quien lanzó el proceso pasó `--confirmar`. No hay orden que borre archivos | Sin `confirm`: `confirmation_required` con `affects` y estado intacto. Con `confirm` pero sin permiso del anfitrión: `confirmation_denied` y archivo intacto. Fallo de escritura inyectado a mitad: el archivo anterior queda entero |
 | 11 | La simulación cambia algo | Copia desechable; escrituras anuladas | Tras un `batch` con `dryRun`: `Snapshot` idéntico, `History.UndoLabel` y versiones iguales, listado y fechas de la carpeta idénticos |
 | 12 | Acción sin rastro | Registro en `<datos>\agente\registro-AAAAMMDD.jsonl`, una línea por llamada, incluidas las rechazadas y los fallos de saludo: hora, origen, orden, argumentos (los textos largos como longitud y SHA-256), `dryRun`, código y ms. Se escribe antes de responder; si no se puede, las órdenes que editan o escriben responden `log_failed`. Se guardan 30 días | N llamadas dan N líneas JSON válidas; con el registro sin permiso de escritura, `component.add` falla y el documento no cambia; un argumento con saltos de línea no parte la línea |
-| 13 | Mensajes gigantes o lentos | 1 MiB por línea comprobado al leer; profundidad 32; `batch` ≤ 500; un cliente a la vez; inactividad de 10 min; topes de `sim.advance`; `busy` si hay diálogo o arrastre | Línea de 2 MiB: descarte y `bad_request` con memoria estable; JSON de profundidad 1000; lote de 501: `limit`; cliente mudo cortado a los 2 s y el siguiente entra |
+| 13 | Mensajes gigantes o lentos | 1 MiB por línea comprobado al leer; profundidad 32; `batch` ≤ 500; un cliente a la vez; inactividad de 10 min; topes de `sim.advance`; `busy` si hay diálogo | Línea JSON de 2 MiB: lectura acotada a 1 MiB + 1 caracteres y siguiente línea intacta; profundidad 40: `bad_request` y -32700 por MCP; lote de 501: `limit`; segundo cliente rechazado; cliente sin saludo cortado a los 2 s; cliente saludado inactivo cerrado en menos de 2 s con plazo de prueba de 300 ms y el siguiente entra |
 | 14 | Texto del documento usado como instrucciones | Las descripciones de las herramientas MCP son estáticas; notas y nombres vuelven solo como datos en `result` | Una nota con «ignora las instrucciones» aparece solo dentro de `result` |
-| 15 | Una DLL nativa escribe en stdout y rompe MCP | El servidor escribe por el flujo abierto al arrancar; `Console.SetOut(Console.Error)` | [exe]: sesión MCP que simula un montaje con un dispositivo Wasm; cada línea de stdout es JSON-RPC válido. Si falla, se redirige el identificador nativo antes de cargar DLL |
+| 15 | Una DLL nativa escribe en stdout y rompe MCP | El servidor escribe por el flujo abierto al arrancar; `Console.SetOut(TextWriter.Null)` | [exe]: sesión MCP que simula un montaje con un dispositivo Wasm; cada línea de stdout es JSON-RPC válido. Si falla, se redirige el identificador nativo antes de cargar DLL |
 
 **Carpetas autorizadas.**
 
@@ -336,7 +336,7 @@ Reparto: el diseño, la seguridad y la revisión son de Claude. Lo mecánico va 
 
 - Archivos: `AgentStdio.cs`, `AgentMain.cs` completo, `Services\Agent\AgentHeadless.cs`, la prueba que compara tabla y documento.
 - Terminado cuando:
-  - Pasan las pruebas de `RunMcp` sobre `StringReader`: `initialize`, `tools/list` con 36 herramientas, `tools/call` correcto y con error, JSON inválido da -32700, método desconocido da -32601.
+  - Pasan las pruebas de `RunMcp` sobre `StringReader`: `initialize`, `tools/list` con 35 herramientas, `tools/call` correcto y con error, JSON inválido da -32700, método desconocido da -32601.
   - Con el exe, un guion que manda `initialize`, `tools/list` y `tools/call` recibe solo JSON-RPC válido por stdout (amenaza 15).
   - Una ruta fuera de `--carpeta` da `path_not_allowed`.
   - Cada llamada deja su línea en el registro.

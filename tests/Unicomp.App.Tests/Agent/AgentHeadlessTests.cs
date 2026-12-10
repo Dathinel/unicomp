@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Unicomp.App.Services.Agent;
+using Unicomp.App.Services.Shortcuts;
 using Unicomp.Core.Agent;
 using Unicomp.Core.Catalog;
 
@@ -20,6 +21,18 @@ public sealed class AgentHeadlessTests : IDisposable
     private static string Code(JsonElement r) => r.GetProperty("ok").GetBoolean() ? "ok" : r.GetProperty("error").GetProperty("code").GetString()!;
 
     private string Json(string name) => Path.Combine(Work, name).Replace("\\", "\\\\", StringComparison.Ordinal);
+
+    public static IEnumerable<object[]> NonOrderShortcuts => ShortcutCatalog.All
+        .Where(shortcut => AgentOrders.All.All(order => order.Name != shortcut.Id))
+        .Select(shortcut => new object[] { shortcut.Id });
+
+    [Theory]
+    [MemberData(nameof(NonOrderShortcuts))]
+    public void A_shortcut_outside_the_order_table_cannot_run(string id)
+    {
+        using var host = new AgentHeadless(Catalog, new AgentHeadlessOptions([]), Data);
+        Assert.Equal("unknown_order", Code(Send(host, id)));
+    }
 
     [Fact]
     public void Without_a_folder_no_file_is_read_or_written_and_the_log_goes_to_the_data_folder()

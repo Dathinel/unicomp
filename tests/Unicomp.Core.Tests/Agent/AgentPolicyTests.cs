@@ -144,6 +144,45 @@ public sealed class AgentPolicyTests : IDisposable
     }
 
     [Fact]
+    public void A_failure_before_the_move_preserves_the_file_and_removes_the_temporary()
+    {
+        string path = Path.Combine(_folder, "bom.csv");
+        File.WriteAllText(path, "anterior");
+        _policy.BeforeMove = () => throw new IOException("Fallo antes de mover.");
+        Assert.Throws<IOException>(() => _policy.Write(path, "nuevo"u8, overwrite: true));
+        Assert.Equal("anterior", File.ReadAllText(path));
+        Assert.Empty(Directory.EnumerateFiles(_folder, "*.tmp", SearchOption.AllDirectories));
+    }
+
+    [Fact]
+    public void A_folder_replaced_by_a_junction_before_the_move_is_refused()
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(_folder, "union")).FullName;
+        string moved = Path.Combine(_folder, "original");
+        string path = Path.Combine(folder, "bom.csv");
+        File.WriteAllText(path, "anterior");
+        _policy.BeforeMove = () =>
+        {
+            Directory.Move(folder, moved);
+            Junction();
+        };
+        var ex = Assert.Throws<AgentException>(() => _policy.Write(path, "nuevo"u8, overwrite: true));
+        Assert.Equal("path_not_allowed", ex.Code);
+        var buffer = new System.Buffers.ArrayBufferWriter<byte>();
+        using (var writer = new System.Text.Json.Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            ex.Detail!(writer);
+            writer.WriteEndObject();
+        }
+
+        using var detail = System.Text.Json.JsonDocument.Parse(buffer.WrittenMemory);
+        Assert.Equal("reparse", detail.RootElement.GetProperty("reason").GetString());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(_outside));
+        Assert.Equal("anterior", File.ReadAllText(Path.Combine(moved, "bom.csv")));
+    }
+
+    [Fact]
     public void The_log_keeps_thirty_days_and_never_a_token()
     {
         string directory = Path.Combine(_root, "registro");

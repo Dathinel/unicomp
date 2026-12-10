@@ -1,9 +1,13 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
+using System.Text.Json;
 using Unicomp.App.Services.Agent;
 using Unicomp.Core.Agent;
+using Unicomp.Core.Catalog;
 
 namespace Unicomp.App.Tests.Agent;
 
@@ -42,6 +46,81 @@ public sealed class AgentPipeTests
         var clock = Stopwatch.StartNew();
         while (!condition() && clock.ElapsedMilliseconds < 5000) await Task.Delay(20);
         Assert.True(condition());
+    }
+
+    [Fact]
+    public async Task The_pipe_owner_and_every_access_rule_are_only_the_current_user()
+    {
+        Assert.True(OperatingSystem.IsWindows());
+        if (!OperatingSystem.IsWindows()) return;
+        using var gate = Start();
+        using var client = new NamedPipeClientStream(".", _name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await client.ConnectAsync(2000);
+        using var identity = WindowsIdentity.GetCurrent();
+        var security = client.GetAccessControl();
+        Assert.Equal(identity.Owner, security.GetOwner(typeof(SecurityIdentifier)));
+        var rules = security.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<PipeAccessRule>().ToArray();
+        Assert.NotEmpty(rules);
+        foreach (var rule in rules) Assert.Equal(identity.Owner, rule.IdentityReference);
+    }
+
+    [Fact]
+    public async Task An_authorized_client_keeps_a_second_client_out()
+    {
+        using var gate = Start();
+        using var client = new NamedPipeClientStream(".", _name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await client.ConnectAsync(2000);
+        using var reader = new StreamReader(client, Encoding.UTF8);
+        await client.WriteAsync(Encoding.UTF8.GetBytes($"{{\"token\":\"{_token}\"}}\n"));
+        Assert.Contains("\"ok\":true", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(2)), StringComparison.Ordinal);
+        var ex = await Assert.ThrowsAsync<AgentException>(() => AgentPipe.ConnectAsync(_name, _token, new StringReader(""), TextWriter.Null, 200));
+        Assert.Equal("gate_closed", ex.Code);
+    }
+
+    [Fact]
+    public async Task An_authorized_idle_client_is_closed_and_the_next_one_gets_in()
+    {
+        using var gate = Start(options: Options with { Idle = TimeSpan.FromMilliseconds(300) });
+        using var client = new NamedPipeClientStream(".", _name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        await client.ConnectAsync(2000);
+        using var reader = new StreamReader(client, Encoding.UTF8);
+        await client.WriteAsync(Encoding.UTF8.GetBytes($"{{\"token\":\"{_token}\"}}\n"));
+        Assert.Contains("\"ok\":true", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(2)), StringComparison.Ordinal);
+        var clock = Stopwatch.StartNew();
+        Assert.Null(await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2));
+        Assert.Equal(0, (await ConnectAsync(_token, "{\"v\":1,\"op\":\"status\"}\n")).Exit);
+    }
+
+    [Fact]
+    public async Task Good_and_bad_hellos_leave_no_token_in_the_real_log()
+    {
+        string folder = Directory.CreateTempSubdirectory("unicomp-puerta-registro-").FullName;
+        try
+        {
+            string data = Path.Combine(folder, "datos");
+            var catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
+            using var host = new AgentHeadless(catalog, new AgentHeadlessOptions([]), data);
+            var log = new AgentLog(Path.Combine(data, "agente"));
+            using var args = JsonDocument.Parse("{}");
+            using var gate = AgentPipe.StartIfEnabled(true, Options, line => host.Dispatcher.ExecuteAsync(line, "puerta"),
+                _notices.Enqueue, code => log.Append("puerta", "hello", args.RootElement, false, code, 0), false);
+            Assert.Equal(0, (await ConnectAsync(_token, "{\"v\":1,\"op\":\"status\"}\n")).Exit);
+            string badToken = AgentPipe.NewToken();
+            Assert.Equal(2, (await ConnectAsync(badToken, "")).Exit);
+            string[] lines = Directory.EnumerateFiles(log.Directory).SelectMany(File.ReadAllLines).ToArray();
+            Assert.Equal(2, lines.Length);
+            Assert.Equal(["ok", "unauthorized"], lines.Select(line => JsonDocument.Parse(line).RootElement.GetProperty("code").GetString()));
+            Assert.All(lines, line =>
+            {
+                Assert.DoesNotContain(_token, line, StringComparison.Ordinal);
+                Assert.DoesNotContain(badToken, line, StringComparison.Ordinal);
+            });
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
     }
 
     [Fact]
@@ -260,6 +339,7 @@ public sealed class AgentPipeTests
         Assert.Equal(["AgentPipe.cs"], sources.Where(s => s.Text.Contains("NamedPipeServerStream", StringComparison.Ordinal)).Select(s => s.Name));
         Assert.Equal(["MainWindow.Agent.cs"], sources.Where(s => s.Text.Contains("AgentPipe.StartIfEnabled(", StringComparison.Ordinal)).Select(s => s.Name));
         Assert.Contains("AgentPipe.StartIfEnabled(_settings.Current.AgentGate,", sources.Single(s => s.Name == "MainWindow.Agent.cs").Text, StringComparison.Ordinal);
+        Assert.True(sources.Single(s => s.Name == "AgentPipe.cs").Text.Split("CurrentUserOnly", StringSplitOptions.None).Length - 1 >= 2);
         // Ninguna orden toca el interruptor, el token ni las carpetas.
         Assert.DoesNotContain(sources, s => s.Name.StartsWith("Agent", StringComparison.Ordinal) && s.Name != "AgentPipe.cs" && s.Text.Contains("AgentGate", StringComparison.Ordinal));
     }

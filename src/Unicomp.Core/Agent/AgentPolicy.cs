@@ -29,6 +29,7 @@ public sealed class AgentPolicy(IEnumerable<string> folders, IEnumerable<string>
     private readonly string[] _forbidden = [.. (forbidden ?? []).Select(Normalize)];
 
     public IReadOnlyList<string> Folders => _folders;
+    internal Action? BeforeMove { get; set; }
 
     // Propio y no SafePaths.IsInside: la raíz de una unidad («D:\») ya acaba en barra.
     private static bool Inside(string full, string folder) => full.StartsWith(folder.EndsWith('\\') ? folder : folder + '\\', StringComparison.OrdinalIgnoreCase);
@@ -103,11 +104,13 @@ public sealed class AgentPolicy(IEnumerable<string> folders, IEnumerable<string>
         string temporary = full + "." + Guid.NewGuid().ToString("N")[..8] + ".tmp";
         try
         {
+            Resolve(fullPath);
             using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
                 stream.Write(content);
             }
 
+            BeforeMove?.Invoke();
             // Entre la comprobación y la escritura alguien pudo cambiar el destino por una unión.
             Resolve(fullPath);
             File.Move(temporary, full, overwrite: true);

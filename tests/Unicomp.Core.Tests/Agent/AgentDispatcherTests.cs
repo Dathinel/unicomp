@@ -123,13 +123,16 @@ public class AgentDispatcherTests
     }
 
     [Fact]
-    public void A_line_over_one_mebibyte_or_too_deep_is_refused()
+    public async Task A_line_over_one_mebibyte_or_too_deep_is_refused()
     {
         using var f = new AgentFixture();
         string big = """{"v":1,"op":"schema","args":{"x":" """.TrimEnd() + new string('a', AgentDispatcher.MaxLineBytes) + "\"}}";
         Assert.Equal("bad_request", AgentFixture.Code(f.Raw(big)));
-        string deep = """{"v":1,"op":"schema","args":""" + new string('[', 1000) + new string(']', 1000) + "}";
+        string deep = """{"v":1,"op":"schema","args":""" + new string('[', 40) + new string(']', 40) + "}";
         Assert.Equal("bad_request", AgentFixture.Code(f.Raw(deep)));
+        string mcp = """{"jsonrpc":"2.0","id":1,"method":"ping","params":""" + new string('[', 40) + new string(']', 40) + "}";
+        using var response = JsonDocument.Parse((await AgentStdio.McpAsync(f.Dispatcher, mcp, "1.0"))!);
+        Assert.Equal(-32700, response.RootElement.GetProperty("error").GetProperty("code").GetInt32());
     }
 
     [Fact]
@@ -318,15 +321,17 @@ public class AgentDispatcherTests
         f.Send("component.add", Led);
         f.Send("shell.run");
         f.Raw("no es json");
+        f.Send("project.setInfo", """{"notes":"corta\nlínea"}""");
         f.Send("component.add", $$"""{"definition":"Resistencia_330","hole":"e20","reference":"{{new string('n', 300)}}\nlínea"}""");
         string[] lines = f.LogLines();
-        Assert.Equal(4, lines.Length);
+        Assert.Equal(5, lines.Length);
         var parsed = lines.Select(l => JsonDocument.Parse(l).RootElement).ToArray();
-        Assert.Equal(["ok", "unknown_order", "bad_request", "bad_args"], parsed.Select(p => p.GetProperty("code").GetString()));
+        Assert.Equal(["ok", "unknown_order", "bad_request", "ok", "bad_args"], parsed.Select(p => p.GetProperty("code").GetString()));
+        Assert.Equal("corta\nlínea", parsed[3].GetProperty("args").GetProperty("notes").GetString());
         Assert.Equal("component.add", parsed[0].GetProperty("op").GetString());
         Assert.Equal("prueba", parsed[0].GetProperty("origin").GetString());
         // Un texto largo queda como longitud y huella, y sus saltos de línea no parten la línea del registro.
-        Assert.Equal(306, parsed[3].GetProperty("args").GetProperty("reference").GetProperty("len").GetInt32());
+        Assert.Equal(306, parsed[4].GetProperty("args").GetProperty("reference").GetProperty("len").GetInt32());
     }
 
     [Fact]
@@ -361,6 +366,7 @@ public class AgentDispatcherTests
             Assert.DoesNotContain("Process.Start", text, StringComparison.Ordinal);
             Assert.DoesNotContain("ProcessStartInfo", text, StringComparison.Ordinal);
             Assert.DoesNotContain("AppSettings", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("SettingsStore", text, StringComparison.Ordinal);
             Assert.DoesNotContain("File.Delete(full", text, StringComparison.Ordinal);
             Assert.DoesNotContain("Directory.Delete", text, StringComparison.Ordinal);
         }
