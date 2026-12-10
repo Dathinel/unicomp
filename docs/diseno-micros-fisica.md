@@ -2895,18 +2895,176 @@ Las decisiones del diseño se tomaron sin preguntar; las desviaciones van abajo 
 | 11 | OVR del SPI no se borraba | leyendo DR y luego SR |
 | 12 | BTF seguía a 1 tras STOP al transmitir | se borra |
 | 13 | `[..40]` podía lanzar con un PID corto | sin recortar |
-| 14 | El I2C3 de la Nucleo llevaba las señales del I2C2 | sin señal (la frontera conoce dos buses) |
+| 14 | El I2C3 de la Nucleo llevaba las señales del I2C2 | inicialmente se dejó sin señal; F11b amplía la frontera a tres buses y lo conecta al circuito |
 | 15, 16 | Dos comentarios decían «SVD» y la nota de la Nucleo 150 mA | cabeceras CMSIS y 120 mA |
 
 **Desviaciones y pendientes:**
 
 - **Renode en lugar de su consola de control:** el diseño pedía la consola por puerto; se usó un puente en C# que Renode compila, porque una orden por paso (`RunFor` y leer los registros por la consola) costaba más que la emulación. La consola sigue disponible para quien la quiera (`-P`).
 - **Renode copia en ODR el nivel que llega a una entrada (F1)** y deja CRL/CRH a 0 al reiniciar: el puente pone 0x44444444 al arrancar y tras RESET, y `Stm32Pins` no cambia el pull de una entrada cuando ODR coincide con IDR (shortcut: pasar de pull-down a pull-up con la entrada ya alta no se ve).
-- **No emulado** (lo dice la guía): el USB de la Blue Pill y el OTG del F401 (Serial va por la USART), CAN, RTC, perro guardián, el DMA y la secuencia de varios canales del ADC, SPI e I²C esclavos, el I2C3 de la Nucleo contra el montaje, el 1-Wire por software (OneWire necesita tiempos de µs que el paso cerrado con Renode no da en el hilo de la CPU) y la conversión de `analogRead(ATEMP)` en la Nucleo, que el núcleo no llega a pedir (da 0; el canal 18 sí da 0,76 V). Los relojes de los temporizadores se dan por los del núcleo de Arduino (shortcut en `Stm32Pins.TimerClockHz`).
+- **No emulado** (lo dice la guía): el USB de la Blue Pill y el OTG del F401 (Serial va por la USART), CAN, RTC, perro guardián, el DMA y la secuencia de varios canales del ADC, SPI e I²C esclavos. El 1-Wire por software queda cubierto por el cierre descrito al final de F11b. F11b conecta I2C3 al montaje y permite `analogRead(ATEMP)` en la Nucleo mediante el alias del HAL descrito abajo. Los relojes de los temporizadores se dan por los del núcleo de Arduino (shortcut en `Stm32Pins.TimerClockHz`).
 - **Velocidad por debajo del tiempo real** (×0,4–0,55): es la de Renode con un CPU que nunca duerme; no se puede arreglar desde Unicomp sin tocar Renode.
 - **Renode no se empaqueta todavía:** está en `.entorno\renode`; si se empaqueta, su `licenses\` y la fuente de tlib (LGPL-2.1) van en la misma release (`docs\legal.md`).
 
 **Cierre de F11 (23-nov):** `dotnet build Unicomp.slnx -warnaserror -m:2` sin advertencias. Suite completa tras los arreglos de la revisión (251f31b): **Core 3156 superadas y 1 omitida** a propósito; **App 582 superadas y 1 omitida** (la placa real de MicroPython). `build\app.ps1 -Autoprueba` en verde (544 s; el tope sube a 1500 s), con «stm32: Blue Pill compilada y cargada con Ctrl+R en 39.5 s (Renode arrancó en 6.5 s, 369 MB); PA0 = 1.650 V → 511 en 160 líneas por Serial; AHT20 por Wire «62.50 31.25»; LED de PB12 cambió 5 veces cada 0,5 s y el de PC13 se pinta en el 3D; 215.9 M instrucciones, ×0.60 del tiempo real con el MNA; Nucleo F401RE: AnalogReadSerial cargado en 37.2 s, A0 = 1.055 V → 327 en 15 líneas por el ST-LINK, ×0.14 del tiempo real» (los 1,5 s de la Nucleo llevan dentro el arranque de Renode) y «stm32-depurador: F5 con arm-none-eabi-gdb contra el gdbstub de Renode, parado en loop (autoprueba_stm32.ino:13) a los 6.7 s con lecturas = 0; mundo quieto en t = 0.040137 s; 1 paso(s) hasta la línea 14 con lecturas = 1». La primera autoprueba falló en la línea `micro` (la estación): la primera versión de la huella sin pines hacia arriba cambiaba la de los headers machos; arreglado con `footprintSkip` y la biblioteca exportada de nuevo (las huellas de las 244 piezas de antes, iguales a las de `main`).
 
-**Pendiente de F11** (con su razón): la velocidad por debajo del tiempo real (es la de Renode con un CPU que no duerme); el 1-Wire por software (Renode no da tiempos de µs al hilo del mundo dentro de una corrida); `analogRead(ATEMP)` del núcleo en la Nucleo (no llega a convertir); el I2C3 de la Nucleo contra el montaje (la frontera conoce dos buses); USB, CAN, RTC y perro guardián (no los trae ni el modelo de Renode de estas placas ni el puente); empaquetar Renode (decisión de Daniel, pregunta 2 del §10).
+**Pendiente de F11 tras F11b y el cierre de 1-Wire** (con su razón): la velocidad por debajo del tiempo real (es la de Renode con un CPU que no duerme); USB, CAN, RTC y perro guardián (no los trae ni el modelo de Renode de estas placas ni el puente); empaquetar Renode (decisión de Daniel, pregunta 2 del §10). ATEMP e I2C3 de la Nucleo quedan cubiertos por pruebas ejecutadas en F11b: cuenta 943 a 12 bits y ACK del AHT20 por PC9/PA8, respectivamente.
 
+### Revisión F11b (23-nov, `codex/ucf11b`)
+
+Los diez hallazgos del informe de revisión tienen reproducciones en `Stm32RevisionTests`. La primera ejecución, antes de sus arreglos, terminó con **12 casos fallidos, ninguno superado ni omitido** (el hallazgo 7 tiene tres casos, CMS=1/2/3). Registro local: `artifacts/f11/f11-antes.trx`.
+
+| # | Fallo observado antes | Arreglo |
+|---|---|---|
+| 1 | Un cliente TCP ajeno, con el saludo público de ocho bytes, quedaba aceptado | Protocolo 2: secreto aleatorio de 32 bytes por sesión, pasado al hijo por argumento del monitor; no se escribe en el `.resc`. Saludo de tamaño exacto, versión, familia y comparación del secreto en tiempo constante. Un único plazo desde el lanzamiento cubre la conexión y cada lectura del saludo; un cliente inválido hace fallar el arranque |
+| 2 | Tras vencer el plazo, el PID seguía vivo antes de `Dispose` | La salida por fallo cierra el socket y el listener y termina el árbol del proceso, esperando su salida; también se usa si falla el constructor después de crear el hijo |
+| 3 | Los dos caracteres recibidos observaban el GPIO alto; al aislar la entrega en bloque, un byte iniciado con RE apagado reaparecía tras reabrirlo (`offonb`) | Cada byte UART entra como evento separado a intervalos de una trama 8N1. La cola conserva los eventos posteriores al objetivo y ordena los bytes con los demás flancos; el caso de RE termina en `offon` |
+| 4 | `Wire.begin()` seguido de una transacción devolvía 2 (NACK) | El puente refresca los puertos antes de las llamadas. I²C lleva una ruta explícita (SDA/SCL) con la configuración vigente, sin esperar a publicar las salidas de la corrida. El respaldo 21/22 solo se aplica al ESP32 |
+| 5 | Después del pulso de I2C1RST, CR1/SR1 seguían en 1/1 | RCC_APB1RSTR/APB2RSTR reinician los periféricos modelados correspondientes; se restauran también CRL/CRH de GPIO |
+| 6 | PA15/PB3 no tenían descriptor de TIM2 | Decodificación de los remapeos de TIM1–TIM4 y conexiones de la plataforma a sus destinos alternativos, seleccionados por AFIO; MAPR se trata como registro global |
+| 7 | CMS=1/2/3 publicaban 1 ms | El período centrado usa `2·ARR` cuentas y el alto `2·CCR`, limitados por ARR; con PSC=71 y ARR=999 son 1,998 ms |
+| 8 | El descriptor forzado alto dejaba el estado eléctrico bajo | Un PWM inactivo aplica `IdleLevel` al pin de salida periférica del circuito |
+| 9 | SPI enviaba `[0x12, 0x34]` con DFF y LSBFIRST | En 16 bits, LSBFIRST envía primero el byte bajo y coloca cada respuesta en su posición correspondiente |
+| 10 | La segunda escritura de ADON dejaba EOC=0 | Se conserva CR2 anterior: ADON ya encendido, reescrito sin cambiar otros bits, inicia la conversión; permanece la vía SWSTART |
+
+La extensión de ruta I²C usa el bit 31 de `b` como presencia, SDA+1 en 8–15 y SCL+1 en 16–23; el dato conserva los bits 0–7. Cero significa pin ausente. Es una extensión entre el motor STM32 y el circuito dentro del proceso, sin cambiar el layout de los módulos externos. El tercer bus usa las señales 253/254, distintas de las de los buses 0 y 1.
+
+**Cobertura específica de UART:** el primer caso con GPIO detecta la aplicación anticipada de entradas futuras. Restaurar solo la entrega en bloque no lo hace fallar, porque el receptor de Renode ya espacia internamente los caracteres. Se añadió `H03_UART_no_anticipa_bytes_con_el_receptor_desactivado`: apaga RE entre los inicios de los dos bytes y lo reabre después. Su primera ejecución, con la entrega antigua únicamente en la copia del puente usada por las pruebas, falló con `offonb` frente a `offon`; restaurado el puente corregido, pasan los dos casos UART. Registros locales: `artifacts/f11/f11-uart-receptor-antes.trx` y `f11-uart-corregido.trx`.
+
+**Validación de cierre F11b:** `build/probar.ps1 -Filtro Stm32 -SinRestaurar -Procesos 2`: **Core 42 y App 4 superadas**, sin fallos ni omisiones. Los filtros `CosimStationTests`, `CosimCoordinatorTests`, `CosimSerialTests`, `LedDePlacaTests`, `BuiltInDeviceTests` y `PullUpOhmmeterTests` pasan **68 casos de Core**, sin fallos ni omisiones; no tienen casos coincidentes en App. Ambos builds de la solución terminaron con **0 advertencias y 0 errores**. Después se añadió la regresión específica de RE: el proyecto Core.Tests volvió a compilar con `-warnaserror`, sin advertencias, y el filtro `H03_UART_` pasó sus **2 casos** (uno ya incluido en los 42 anteriores y el nuevo). Son **115 casos distintos superados**. Las ejecuciones usan `DOTNET_PROCESSOR_COUNT=2`, `-m:2`, `UNICOMP_ENTORNO` compartido y TEMP/TMP en `D:\tmp-integracion\codex-f11`; no se ejecutaron la suite completa, la autoprueba ni una publicación Native AOT. La integración completa queda para Claude.
+
+**ATEMP en la Nucleo:** la nota anterior «el núcleo no llega a convertir» era incorrecta. La traza de `analogRead(ATEMP)` del núcleo 3.1.0 escribe `SQR3=0x10`, `ADC_CCR=0x810000` y `ADC_CR2=0x40000401`: canal 16, TSVREFE y SWSTART. El [HAL oficial de ST, `stm32f4xx_hal_adc_ex.h`](https://github.com/STMicroelectronics/stm32f4xx-hal-driver/blob/master/Inc/stm32f4xx_hal_adc_ex.h) define `ADC_CHANNEL_TEMPSENSOR=ADC_CHANNEL_16` para STM32F401xC/xE, frente al IN18 de la figura 38 de RM0368 §11.9. Se conserva el canal 18 y se admite el 16 como alias de compatibilidad **solo con TSVREFE habilitado**. Esto permite probar el programa sin modificarlo; no pretende resolver mediante simulación esa discrepancia documental ni sustituye una medición en placa física.
+
+**Diagnóstico previo del 1-Wire por software:** reducir `QuantumSeconds` no resolvía el pendiente. `PostBusPinsWide` descartaba la máscara 1-Wire y la frontera dejaba de reenviar sus flancos eléctricos al activar las llamadas. Las salidas de cada corrida se entregaban al mundo al terminarla: faltaba un camino síncrono entre las escrituras del maestro y las lecturas GPIO siguientes.
+
+### Cierre del 1-Wire por software (23-nov, `codex/ucf11b`, base `caeed2a`)
+
+**Prueba primero:** los dos casos iniciales de `Stm32OneWireTests` fallaron con la implementación original: DallasTemperature escribió `presencia: 0`, `sensores: 0` y `-127.0000`; el programa de tiempos observó un único flanco a 0,13 µs y leyó dos ceros. Registro: `artifacts/f11/f11-onewire-antes.trx` (2 fallidos, 0 superados, 0 omitidos).
+
+**Implementación:** protocolo del puente 3, con un mensaje `W` de máscara de 64 GPIO y sello temporal; conserva la autenticación y rechaza versiones anteriores. Renode aplica la máscara en su instante dentro de la cola de entradas. Los hooks de escritura GPIO calculan la bajada/liberación desde CRL/CRH y ODR/BSRR/BRR en F1, y MODER y ODR/BSRR en F4. Cada cambio efectivo produce una llamada síncrona `CallOneWire`: evento 0 al bajar y evento 1 al liberar, con la duración del bajo en nanosegundos. `RenodeMcu.Await` sirve esa llamada durante `RunFor`, antes de que la CPU ejecute su próxima lectura.
+
+Renode guarda por pin el inicio y el fin de la respuesta: el bit 0 la habilita; los campos 8–19 y 20–31 expresan demora y duración en microsegundos. Cada lectura IDR resuelve el bajo del maestro y ese intervalo con el tiempo virtual del acceso. La liberación del maestro no elimina un cero todavía activo. No se usa `OnGPIO` para inyectar la respuesta, porque el F1 de Renode copiaría esa entrada en ODR. Los GPIO ajenos a la máscara conservan su lectura normal; desactivar un pin borra sus intervalos. No se redujo `QuantumSeconds` ni se esperó al fin de la corrida.
+
+**Prueba de aceptación:** Blue Pill, DS18B20 con VDD a 3V3, GND a GND, DQ a PB12 y pull-up de 4,7 kΩ a 3V3. El ejemplo `guias/firmware/f11_onewire_ds18b20/f11_onewire_ds18b20.ino` usa OneWire 2.3.8 y DallasTemperature 4.0.6 instaladas, con el núcleo STM32 3.1.0. La primera ejecución corregida ya produjo `presencia: 1`, `sensores: 1` y dos líneas `25.0000`, sin avisos del montaje. No fue necesario sustituir las bibliotecas por un bit-bang propio. Esa prueba, con el ELF ya compilado y el equipo cargado, tardó 76,6 s de pared para 2 s simulados, incluyendo arranque y MNA: el sondeo de conversión de DallasTemperature genera muchas llamadas síncronas; las cifras de velocidad de Blink no describen esta carga.
+
+**Cobertura temporal:** los programas de PC13 (GPIO 45, mitad alta de la máscara) leen IDR y usan DWT durante una sola corrida de 50 ms. Comprueban los límites de la presencia a 30/150 µs, la lectura de cero y uno, el fin del cero a 30 µs y que la respuesta no modifique ODR. Cubren Blue Pill, Nucleo y salida de drenador abierto. Otro caso desactiva la máscara a los 20 ms, conserva PC14 fuera del bus y comprueba que los flancos posteriores no generen llamadas. La primera instrumentación medía desde el retorno de `pinMode`; se corrigió para tomar como origen la escritura de liberación. La duración del bajo del maestro incluye el retorno de las funciones del HAL y se contrasta también con la diferencia exacta entre los sellos de las llamadas.
+
+**Tiempos observados en la validación final**, en µs respecto a la referencia DWT del sketch tomada después de escribir el GPIO (tolerancia de medida ±1 µs):
+
+| Caso | Baja de presencia | Fin de presencia | Fin del cero leído | Bits |
+|---|---:|---:|---:|---|
+| Blue Pill, salida/entrada | 30,12 | 150,12 | 29,00 | 0, 1 |
+| Blue Pill, drenador abierto | 30,12 | 150,12 | 29,12 | 0, 1 |
+| Nucleo F401RE, salida/entrada | 30,00 | 150,00 | 29,25 | 0, 1 |
+
+El intervalo del protocolo para el cero es de 30 µs desde la bajada; la lectura DWT posterior a la escritura aporta el desplazamiento de la medida. Las tres pruebas se ejecutaron con el cuanto predeterminado de 100 µs, dentro de una única corrida de 50 ms. La lectura con DallasTemperature volvió a dar dos líneas `25.0000` en el filtro final (114,7 s de pared para los 2 s simulados, bajo la carga concurrente de esa ejecución).
+
+**Alcance:** soporte de 1-Wire por software mediante lecturas GPIO, con pull-up ideal en la vía de llamadas. Las respuestas no disparan EXTI ni crean pulsos eléctricos del sensor en el MNA; no se modela la subida RC ni se acredita alimentación parásita. La validación usa alimentación externa y resistencia. USB, CAN, RTC, perro guardián, DMA/secuencia multicanal del ADC y SPI/I²C esclavos siguen fuera de este encargo.
+
+**Entorno de pruebas:** `DOTNET_PROCESSOR_COUNT=2`, `-m:2`, TEMP/TMP en `D:\tmp-integracion\codex-f11`, sin restaurar paquetes. `Stm32Bench` fija también `--build-path` y la caché de Arduino dentro de ese TEMP. La primera invocación se interrumpió al detectar que arduino-cli usaba su carpeta habitual para el build; esa interrupción no se contó como fallo funcional. Las pruebas rojas documentadas corresponden a la ejecución posterior con las rutas explícitas. No se modifica `build/probar.ps1`.
+
+**Validación de cierre:** build de `Unicomp.slnx` con SDK 10.0.401, `--no-restore -warnaserror -m:2 -p:UseSharedCompilation=false -nodeReuse:false`: **0 advertencias, 0 errores**, 4 min 26,56 s. Registro: `artifacts/f11/f11-onewire-build.log`.
+
+| Proyecto | Filtro | Superadas | Fallidas | Omitidas | Duración |
+|---|---|---:|---:|---:|---|
+| Core.Tests | `FullyQualifiedName~Stm32\|FullyQualifiedName~Cosim` | 145 | 0 | 0 | 12 min 40 s |
+| App.Tests | el mismo | 4 | 0 | 0 | 2 min 13 s |
+
+Son **149 casos distintos**. En Core, 48 coinciden con `Stm32` y 106 con `Cosim`; 9 pertenecen a ambos filtros y se ejecutaron una sola vez. Las cinco pruebas nuevas de `Stm32OneWireTests` están incluidas en esos 145. Registros: `artifacts/f11/f11-onewire-core-filtradas.trx` y `artifacts/f11/f11-onewire-app-filtradas.trx`.
+
+Comandos de comprobación, con el SDK local y las variables de entorno anteriores:
+
+```powershell
+& $dotnet build Unicomp.slnx --no-restore -warnaserror -m:2 -p:UseSharedCompilation=false -nodeReuse:false
+& $dotnet test tests/Unicomp.Core.Tests/Unicomp.Core.Tests.csproj --no-build --no-restore -m:2 --filter 'FullyQualifiedName~Stm32|FullyQualifiedName~Cosim'
+& $dotnet test tests/Unicomp.App.Tests/Unicomp.App.Tests.csproj --no-build --no-restore -m:2 --filter 'FullyQualifiedName~Stm32|FullyQualifiedName~Cosim'
+```
+
+No se ejecutaron la suite completa, la autoprueba ni una publicación Native AOT. `build/probar.ps1` conserva el mismo hash que en `caeed2a`. La rama y HEAD permanecen en `codex/ucf11b` / `caeed2a`, sin commit, push, merge, rebase ni cambio de rama. Comprobación final: **0 procesos de Renode vivos**; se retiraron los auxiliares de inspección y se conservaron los registros de pruebas y build. El cierre del 1-Wire queda listo para revisión de Claude; las limitaciones enumeradas arriba siguen vigentes.
+
+**Referencias:** [ST RM0008](https://www.st.com/resource/en/reference_manual/cd00171190.pdf), registros RCC_APB1RSTR/APB2RSTR, AFIO_MAPR y tablas de remapeo de TIM1–TIM4, TIMx_CR1.CMS y diagramas de PWM centrado, modos forzados OCxM, SPI_CR1.DFF/LSBFIRST y ADC_CR2.ADON; [ST RM0368](https://www.st.com/resource/en/reference_manual/rm0368-stm32f401xbc-and-stm32f401xde-advanced-armbased-32bit-mcus-stmicroelectronics.pdf), ADC y §11.9 (sensor de temperatura del F401 en ADC1_IN18). El F401 de estas placas se contrasta con RM0368, no con los registros de otra variante F4.
+
+
+### Correcciones N1–N5 de la revisión de F11b (23-nov, `codex/ucf11b`, base `ad04c7c`)
+
+Se atendió la revisión `codex-ucrevf11c-20261123-153328/final.txt`. Cada hallazgo tuvo una prueba ejecutada y fallida antes de modificar su implementación.
+
+| Hallazgo | Reproducción antes del arreglo | Corrección y cobertura |
+|---|---|---|
+| **N1. Secreto en argumentos** | `N1_El_secreto_no_aparece_en_argumentos_ni_archivos` encontró `unicompSession` en `ArgumentList`. | El padre entrega los 32 bytes aleatorios como hexadecimal en la variable heredada `UNICOMP_SESSION`. El puente la lee y la borra de su entorno. Los argumentos y `arranque.resc` no contienen el secreto. La prueba comprueba también los archivos de la corrida y la autenticación del puente real; las pruebas anteriores conservan el rechazo de secreto, familia y versión incorrectos. |
+| **N2. Bloques UART intercalados** | `N2_UART_conserva_el_orden_entre_bloques_sin_TX_previo`: receptor a 9600, sin TX previo, 256 «A» y luego «Z»; la «Z» apareció en la posición 24. | El puente conserva un instante libre por UART. Cada bloque comienza como pronto al terminar los bytes ya reservados, con la velocidad de Renode, manteniendo la entrega por byte y las entradas GPIO intermedias. |
+| **N3. PWM → I²C en RP2040** | `N3_Rp2040_retirar_PWM_conserva_el_reposo_I2c` observó GP4 bajo tras cambiar GP4/GP5 de PWM a I²C mediante los registros reales de RP2040. | La retirada de PWM no aplica su nivel de reposo sobre un pin que ya lleva una señal I²C o UART. La prueba recorre `RpGpio`/`RpPwm`, `CircuitMcuPort`, MNA y el ACK del AHT20. La salida forzada alta de STM32 conserva su prueba H08. |
+| **N4. Estado I²C compartido** | Cuatro casos: BMP280 devolvía `0xF5` donde se esperaba `0x20` (STM32 y RP2040); el AVR recibía un STOP ajeno pendiente; otros START cerraban prematuramente el registro de transacciones. | `I2cBus` mantiene destinatario, fallo, esclavos direccionados, texto y tiempo de inicio por bus. El cambio está en la frontera común a todas las familias. Las pruebas intercalan tres buses, escrituras y lecturas de sensores distintos, STOP, reinicio, NACK y eventos con bus inválido, sin afectar las otras transacciones. |
+| **N5. Último byte con ACK** | `N5_Stm32_envia_NACK_al_Avr_en_el_ultimo_byte`: el byte leído era `0x5A`, pero el AVR veía `0xB8` en vez de `0xC0`. | El STM32 calcula ACK/POS/STOP antes de la llamada y transmite 0 para ACK o 1 para NACK. La prueba cruza Renode, `I2cBus` y `AvrTwi`; se amplió con una lectura de dos bytes con POS para exigir `0xC0`, `0xB8`, `0xC0` entre las dos transacciones. |
+
+**Evidencia roja:** `artifacts/f11/f11-n1-n5-antes.trx` contiene las reproducciones de N1, N2 y N3. Los primeros intentos de N4 y N5 en ese archivo tenían errores de preparación (PB11 no expuesto en la Nucleo y falta de configuración GPIO del I²C); no se usan como evidencia funcional. Corregidos los montajes, `artifacts/f11/f11-n4-n5-antes.trx` contiene los cuatro fallos válidos de N4 y el fallo ACK/NACK de N5. Las ejecuciones iniciales incluyeron también casos anteriores que coincidían con esos prefijos.
+
+**1-Wire:** el cierre anterior está incorporado en `ad04c7c`; no se rehízo ni se encontró una implementación a medias. Permanecen sus límites documentados: pull-up ideal en la vía de llamadas, sin EXTI ni pulsos eléctricos del sensor en MNA, sin subida RC ni acreditación de alimentación parásita. La aceptación anterior usa alimentación externa y resistencia.
+
+**Entorno:** SDK 10.0.401, `DOTNET_PROCESSOR_COUNT=2`, `-m:2`, TEMP/TMP en `D:\tmp-integracion\codex-f11`, sin restaurar paquetes, compilador compartido ni reutilización de nodos MSBuild. `AvrBench` y `Rp2040Bench` fijan ahora `--jobs 2`, `--build-path` y la caché de Arduino dentro de ese TEMP, como ya hacía `Stm32Bench`. No se modifica `build/probar.ps1`.
+
+**Ajuste del test durante la validación:** el caso de reinicio del esclavo AVR esperaba `0xA8` sin atender antes `0xA0`. Se corrigió la prueba para comprobar ambos estados y borrar TWINT entre ellos; no se cambió el producto para saltarse esa secuencia. Se conserva el resultado inicial y se revalida el caso corregido.
+
+**Validación final:** el build de `Unicomp.slnx` con `--no-restore -warnaserror -m:2 -p:UseSharedCompilation=false -nodeReuse:false` terminó con **0 advertencias y 0 errores**. El primer build tardó 6 min 12,61 s (`artifacts/f11/f11-n1-n5-build.log`); el build final, después del ajuste del test, 2 min 4,02 s (`f11-n1-n5-build-final.log`). El producto no cambió entre la ejecución filtrada de Core y la revalidación: solo se ajustó la secuencia esperada del test del AVR.
+
+| Ejecución | Superadas | Fallidas | Omitidas | Registro en `artifacts/f11/` |
+|---|---:|---:|---:|---|
+| Core: unión de `Stm32`, `Cosim`, `Rp2040` y `Avr` | 328 | 1 | 0 | `f11-n1-n5-core-filtradas.trx` |
+| Core: revalidación de `Stm32CosimF11BusTests`, incluido el test corregido | 5 | 0 | 0 | `f11-n3-n4-cierre.trx` |
+| App: la misma unión de cuatro filtros | 12 | 0 | 0 | `f11-n1-n5-app-filtradas.trx` |
+
+Son **341 casos distintos superados al cierre: 329 Core y 12 App**. Los cinco casos de revalidación pertenecen a los 329 y no se suman otra vez. La única caída de la ejecución filtrada fue la expectativa incompleta de `0xA0`/`0xA8` del test nuevo, corregida y revalidada; no se presenta esa primera corrida como íntegramente verde. Las ocho regresiones nuevas de N1–N5 pasan. Los cinco casos de `Stm32OneWireTests` y H08 (salida forzada alta) están incluidos. No hubo omisiones. Core tardó 37,83 min y App 4,64 min, incluyendo compilaciones de firmware; no se ejecutó la suite completa, autoprueba ni publicación Native AOT.
+
+Comandos usados, con `UNICOMP_ENTORNO` apuntando al SDK y herramientas ya instalados:
+
+```powershell
+$env:DOTNET_PROCESSOR_COUNT = '2'
+$env:TEMP = $env:TMP = 'D:\tmp-integracion\codex-f11'
+$dotnet = Join-Path $env:UNICOMP_ENTORNO 'dotnet\dotnet.exe'
+$filtro = 'FullyQualifiedName~Stm32|FullyQualifiedName~Cosim|FullyQualifiedName~Rp2040|FullyQualifiedName~Avr'
+& $dotnet build Unicomp.slnx --no-restore -warnaserror -m:2 -p:UseSharedCompilation=false -nodeReuse:false
+& $dotnet test tests/Unicomp.Core.Tests/Unicomp.Core.Tests.csproj --no-build --no-restore -m:2 -nodeReuse:false --filter $filtro
+& $dotnet test tests/Unicomp.Core.Tests/Unicomp.Core.Tests.csproj --no-build --no-restore -m:2 -nodeReuse:false --filter 'FullyQualifiedName~Stm32CosimF11BusTests'
+& $dotnet test tests/Unicomp.App.Tests/Unicomp.App.Tests.csproj --no-build --no-restore -m:2 -nodeReuse:false --filter $filtro
+```
+
+**Archivos fuente y documentación modificados (9):** `native/renode/unicomp_puente.cs`; `src/Unicomp.Core/Stm32/RenodeMcu.cs`; `src/Unicomp.Core/Cosim/CircuitMcuPort.cs`; `src/Unicomp.Core/Cosim/I2cBus.cs`; `tests/Unicomp.Core.Tests/Stm32/Stm32RevisionTests.cs`; `tests/Unicomp.Core.Tests/Stm32/F11BusFixture.cs` (nuevo); `tests/Unicomp.Core.Tests/Avr/AvrBench.cs`; `tests/Unicomp.Core.Tests/Rp2040/Rp2040Bench.cs`; este documento. Los registros nuevos están en `artifacts/f11/`; se conservó el contenido previo de `artifacts/`.
+
+**Entrega:** rama `codex/ucf11b`, HEAD `ad04c7c`; sin commit, push, merge, rebase ni cambio de rama. `build/probar.ps1` no tiene diferencias. La comprobación final no encontró procesos de Renode ni procesos de pruebas, compilación o depuración ligados a este worktree o su TEMP; no se abrieron interfaces gráficas. N1–N5 quedan listos para la revisión y confirmación de Claude.
+
+### Correcciones N6–N7 de la revisión de F11b (23-nov, `codex/ucf11b`, base `fd91cce`)
+
+Revisión de partida: `mesa-agentes/datos/trabajos/codex-ucrevf11d-20261123-173538/final.txt`. Cambios de producción limitados a la frontera PWM y a la restauración GPIO del RCC F1.
+
+| Hallazgo | Reproducción observada antes del arreglo | Corrección y comprobación posterior |
+|---|---|---|
+| **N6. Reposo LEDC del ESP32** | Los ocho casos de `N6_LEDC_al_parar_aplica_el_nuevo_reposo_sin_PIN_STATE` fallaron: el MNA mantuvo 0 V al pedir reposo alto y 3,3 V al pedir reposo bajo. Cubren las señales 71, 78, 79 y 86, en ambos sentidos, después de un PWM del 25 %. | `CircuitMcuPort.ApplyPwm` admite aplicar el reposo a las señales LEDC 71–86 únicamente en ESP32, además de `SimpleGpio`. Los ocho casos pasan. La retirada de PWM sigue respetando los pines reasignados a I²C/UART; N3 de RP2040 y H08 de STM32 pasan en la tanda específica. |
+| **N7. RCC conserva el bajo de 1-Wire** | `N7_RCC_libera_OneWire_del_puerto_reiniciado_y_conserva_el_otro` mantuvo PB12 bajo durante 500 µs y reinició GPIOB por `RCC_APB2RSTR.IOPBRST`. Después de 220 µs sin escribir GPIOB, IDR seguía devolviendo `libre: 0`, con un único flanco. | RCC restaura CRL/CRH a través de `SystemBus.WriteDoubleWord`, de modo que los hooks existentes comunican la liberación al dispositivo y terminan el pulso en ese instante. La misma prueba pasa: `libre: 1`, PC13 de otro puerto sigue en `otro: 0`, y la presencia cambia a los **30,12 y 150,12 µs**. También comprueba el orden de las cuatro llamadas y que sus duraciones coincidan con los sellos temporales. |
+
+**Prueba adicional de la estación:** `N6_Estacion_LEDC_del_ESP32_pasa_de_PWM_a_reposo_alto_y_bajo` compila una copia temporal de `estacion_meteo.ino`, conserva su programa y añade LEDC de alta velocidad en G25. Usa el montaje de la guía, QEMU y el módulo ESP32. Escribe directamente `LEDC_HSCH0_CONF0_REG` para detener el canal sin cambiar su matriz GPIO, y comprueba PWM → reposo alto → PWM → reposo bajo, además de la lectura del sensor y la ausencia de errores de bus o cierre del micro. Esta prueba complementaria también pasó con la DLL anterior: **no se presenta como reproducción roja**. La evidencia roja de N6 son los ocho casos de frontera sin un nuevo `PIN_STATE`.
+
+**Evidencias antes/después:** `artifacts/f11/f11-n6-n7-core-antes.trx` contiene **9 fallos funcionales válidos** (8 N6 y 1 N7); `f11-n6-n7-core-despues.trx`, **11 casos superados**, sin omisiones (los nueve nuevos, N3 y H08). Los intentos iniciales de compilación del test con un `using` incompleto no cuentan como reproducciones. `f11-n6-estacion-antes.trx` corresponde al primer ensayo mediante `ledc_stop()`; `f11-n6-estacion-conf0-antes.trx`, al ensayo definitivo por registro, ambos verdes. Para ese segundo ensayo se recompiló solo App.Tests con `-p:BuildProjectReferences=false`, conservando la DLL original de Core (SHA-256 `EFC360FAE50D5A8A02C5E4734F2D8F89B015A8294B2B2F8504D1E53CB0C1058E`).
+
+**Compilación de cierre:** `Unicomp.slnx` con `--no-restore -warnaserror -m:2 -p:UseSharedCompilation=false -nodeReuse:false`: **0 advertencias, 0 errores**, 3 min 17,54 s. Registro: `artifacts/f11/f11-n6-n7-build-final.log`.
+
+| Validación filtrada de cierre | Superadas | Fallos | Omitidas | Registro en `artifacts/f11/` |
+|---|---:|---:|---:|---|
+| Core: `Stm32`, `Cosim`, `Esp32`, `Estacion`, `Rp2040`, `Avr` | 532 | 0 | 0 | `f11-n6-n7-core-filtradas.trx` |
+| App: el mismo filtro | 34 | 0 | 0 | `f11-n6-n7-app-filtradas.trx` |
+
+Son **566 casos distintos superados**; los once de la tanda específica ya están incluidos en Core y no se vuelven a sumar. Core registró 8 min 41 s y App 34,10 min. Las ocho pruebas de `EstacionFirmwareTests` pasan, incluida la nueva de LEDC, que midió **0,828 V → 3,300 V → 0,828 V → 0,000 V**. El filtro también cubrió DallasTemperature/DS18B20 en ESP32 y STM32, los dos grupos de canales LEDC en la frontera, N3, H08, depuración, radio y las compilaciones de firmware que coinciden con esos nombres.
+
+Entorno usado: `UNICOMP_ENTORNO=D:\Proyectos\Programas de uso libre\Unicomp\.claude\worktrees\codex-ucf11b\.entorno`, `DOTNET_PROCESSOR_COUNT=2`, `TEMP=TMP=D:\tmp-integracion\codex-f11`; SDK 10.0.401, caché NuGet y `DOTNET_CLI_HOME` bajo el entorno indicado. Compilación compartida y reutilización de nodos desactivadas. No se ejecutaron simultáneamente dos comandos `dotnet test`.
+
+Comandos de cierre (el script de evidencia fija esas variables y conserva los logs/TRX):
+
+```powershell
+$filtro = 'FullyQualifiedName~Stm32|FullyQualifiedName~Cosim|FullyQualifiedName~Esp32|FullyQualifiedName~Estacion|FullyQualifiedName~Rp2040|FullyQualifiedName~Avr'
+& ./artifacts/f11/run-n6-n7.ps1 -Action build -Name f11-n6-n7-build-final
+& ./artifacts/f11/run-n6-n7.ps1 -Action test -Project tests/Unicomp.Core.Tests/Unicomp.Core.Tests.csproj -Filter $filtro -Name f11-n6-n7-core-filtradas
+& ./artifacts/f11/run-n6-n7.ps1 -Action test -Project tests/Unicomp.App.Tests/Unicomp.App.Tests.csproj -Filter $filtro -Name f11-n6-n7-app-filtradas
+```
+
+**Archivos de código, pruebas y documentación modificados (6):** `src/Unicomp.Core/Cosim/CircuitMcuPort.cs`; `native/renode/unicomp_puente.cs`; `tests/Unicomp.Core.Tests/Cosim/Esp32PwmTests.cs` (nuevo); `tests/Unicomp.Core.Tests/Stm32/Stm32OneWireTests.cs`; `tests/Unicomp.App.Tests/Micros/EstacionFirmwareTests.cs`; este documento. Los registros y el script de ejecución nuevos quedan en `artifacts/f11/`, conservando el contenido anterior.
+
+**Estado de entrega:** rama `codex/ucf11b`, HEAD `fd91cce`, sin commit, push, merge, rebase ni cambio de rama. `git diff --check` no encontró errores de espacios y `build/probar.ps1` no tiene diferencias. La comprobación de procesos ligados al worktree, su TEMP o el host de pruebas terminó con **0 procesos restantes** (`f11-n6-n7-procesos-final.txt`). No se abrieron interfaces gráficas ni se ejecutaron suite completa, autoprueba o publicación Native AOT. Pendiente: revisión y confirmación de Claude.

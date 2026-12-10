@@ -1,7 +1,7 @@
 // El puente de Unicomp dentro de Renode (ronda F11, diseno-micros-fisica.md §2.1 y «Resultado de F11»). Renode lo compila al
 // cargarlo («include @unicomp_puente.cs»). Lleva el micro en paso cerrado con el mundo por un socket TCP a 127.0.0.1: Unicomp manda
 // las entradas con su sello y el instante hasta el que corre; aquí se corre con RunFor y se devuelven las fotos de los puertos y de
-// los temporizadores, la UART y las llamadas síncronas (I²C, SPI y ADC), que Unicomp atiende en el acto. Lo eléctrico (qué modo
+// los temporizadores, la UART y las llamadas síncronas (I²C, SPI, 1-Wire y ADC), que Unicomp atiende en el acto. Lo eléctrico (qué modo
 // tiene cada pin, qué PWM sale) lo decodifica Unicomp; aquí solo se leen registros. También van aquí los modelos que Renode no trae
 // para estas placas: el RCC del F1, el ADC (F1 y F4), el I²C v1 y el SPI v1 por llamadas.
 // Licencia: GPLv3 como el resto de Unicomp; corre dentro de Renode (MIT) como un script del usuario.
@@ -24,12 +24,12 @@ namespace Antmicro.Renode.Peripherals.Unicomp
     /// <summary>El puente: un receptor de los pines de los puertos (número = puerto·16 + pin) y el socket con Unicomp.</summary>
     public sealed class Puente : IDoubleWordPeripheral, IKnownSize, IGPIOReceiver
     {
-        public const int Version = 1;
+        public const int Version = 3;
         public static Puente Instancia;
         public event Action ReintentarBuses;
 
         // Mensajes (u8 tipo, u32 largo, carga). Hacia Unicomp: H hola, G foto de un puerto, T foto de un temporizador, U byte de UART,
-        // C llamada, D corrida hecha, B parado por el depurador, K sigue, N aviso. Desde Unicomp: P pin, S UART, E reinicio, R correr, A respuesta, Q salir.
+        // C llamada, D corrida hecha, B parado por el depurador, K sigue, N aviso. Desde Unicomp: P pin, S UART, E reinicio, W máscara 1-Wire, R correr, A respuesta, Q salir.
         private readonly IMachine _machine;
         private readonly object _escritura = new object();
         private TcpClient _cliente;
@@ -40,6 +40,7 @@ namespace Antmicro.Renode.Peripherals.Unicomp
         private ulong[] _temporizadores = new ulong[0];
         private uint[][] _fotosPuerto, _fotosTemporizador;
         private readonly List<IUART> _uarts = new List<IUART>();
+        private readonly List<ulong> _rxLibre = new List<ulong>();
         private readonly List<IGPIOReceiver> _entradas = new List<IGPIOReceiver>();
         private bool _parado, _enReinicio;
         private Thread _vigia;
@@ -54,13 +55,21 @@ namespace Antmicro.Renode.Peripherals.Unicomp
         public long Size => 4;
         public uint ReadDoubleWord(long offset) => Version;
         public void WriteDoubleWord(long offset, uint value) { }
-        public void Reset() { }
+        public void Reset()
+        {
+            _oneWireLow = 0;
+            Array.Clear(_oneWireSince, 0, _oneWireSince.Length);
+            Array.Clear(_oneWireStart, 0, _oneWireStart.Length);
+            Array.Clear(_oneWireEnd, 0, _oneWireEnd.Length);
+        }
 
         private ulong Ahora => _machine.ElapsedVirtualTime.TimeElapsed.TotalNanoseconds;
 
         /// <summary>Llamado desde el script: serie 1 (F1) o 4 (F4), las UART en el orden del monitor y el puerto de Unicomp.</summary>
         public void Conectar(int puerto, int serie, string uarts)
         {
+            string secreto = Environment.GetEnvironmentVariable("UNICOMP_SESSION") ?? "";
+            Environment.SetEnvironmentVariable("UNICOMP_SESSION", null);
             _serie = serie;
             _puertos = serie == 1
                 ? new ulong[] { 0x40010800, 0x40010C00, 0x40011000, 0x40011400 }
@@ -83,9 +92,11 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                 int indice = _uarts.Count;
                 u.CharReceived += b => UartTx(indice, b);
                 _uarts.Add(u);
+                _rxLibre.Add(0);
             }
             _cpu = _machine.SystemBus.GetCPUs().First();
             ReinicioDePuertos();
+            InstalarOneWire();
             _cliente = new TcpClient();
             _cliente.NoDelay = true;
             _cliente.Connect("127.0.0.1", puerto);
@@ -94,6 +105,8 @@ namespace Antmicro.Renode.Peripherals.Unicomp
             var w = new BinaryWriter(hola);
             w.Write(Version);
             w.Write(serie);
+            if (secreto.Length != 64) throw new ArgumentException("secreto de sesión inválido");
+            for (int i = 0; i < 64; i += 2) w.Write(Convert.ToByte(secreto.Substring(i, 2), 16));
             Enviar((byte)'H', hola.ToArray());
             new Thread(Control) { IsBackground = true, Name = "Unicomp" }.Start();
             _vigia = new Thread(Vigia) { IsBackground = true, Name = "Unicomp vigía" };
@@ -140,6 +153,8 @@ namespace Antmicro.Renode.Peripherals.Unicomp
         public uint Llamar(uint tipo, uint a, uint b)
         {
             if (_red == null) return tipo == 1 ? 1u : 0xFFu;
+            if (tipo == 1 || tipo == 2)
+                for (int i = 0; i < _puertos.Length; i++) FotoPuerto(i, true);
             var carga = new byte[20];
             BitConverter.GetBytes(Ahora).CopyTo(carga, 0);
             BitConverter.GetBytes(tipo).CopyTo(carga, 8);
@@ -225,6 +240,97 @@ namespace Antmicro.Renode.Peripherals.Unicomp
             Enviar(tipo, carga);
         }
 
+        // ---------------------------------------------------------------- 1-Wire por software
+
+        private ulong _oneWireMask, _oneWireLow;
+        private readonly ulong[] _oneWireSince = new ulong[64];
+        private readonly ulong[] _oneWireStart = new ulong[64];
+        private readonly ulong[] _oneWireEnd = new ulong[64];
+
+        private void InstalarOneWire()
+        {
+            for (int i = 0; i < _entradas.Count; i++)
+            {
+                var peripheral = _entradas[i] as IBusPeripheral;
+                if (peripheral == null) continue;
+                int port = i;
+                _machine.SystemBus.SetHookBeforePeripheralWrite<uint>(peripheral,
+                    (value, offset) => EscribirOneWire(port, value, offset), null);
+                _machine.SystemBus.SetHookAfterPeripheralRead<uint>(peripheral,
+                    (value, offset) => LeerOneWire(port, value, offset), null);
+            }
+        }
+
+        private void MascaraOneWire(ulong mask)
+        {
+            ulong changed = _oneWireMask ^ mask;
+            _oneWireMask = mask;
+            _oneWireLow &= ~changed;
+            for (int g = 0; g < 64; g++)
+                if ((changed & (1UL << g)) != 0)
+                    _oneWireSince[g] = _oneWireStart[g] = _oneWireEnd[g] = 0;
+        }
+
+        private uint EscribirOneWire(int port, uint value, long offset)
+        {
+            uint mask = (uint)(_oneWireMask >> (16 * port)) & 0xFFFF;
+            if (mask == 0) return value;
+            // El hook es anterior a la escritura: aplicar a la foto únicamente el registro que está por cambiar.
+            // No se inyecta la respuesta con OnGPIO: el F1 copiaría esa entrada al latch ODR del maestro.
+            bool config = _serie == 1 ? offset == 0 || offset == 4 : offset == 0;
+            long odrOffset = _serie == 1 ? 0x0C : 0x14;
+            long bsrrOffset = _serie == 1 ? 0x10 : 0x18;
+            bool brr = _serie == 1 && offset == 0x14;
+            if (!config && offset != odrOffset && offset != bsrrOffset && !brr) return value;
+            var regs = LeerPuerto(port);
+            int odrIndex = _serie == 1 ? 3 : 4;
+            if (config) regs[offset == 0 ? 0 : 1] = value;
+            else if (offset == odrOffset) regs[odrIndex] = value;
+            else if (brr) regs[odrIndex] &= ~value;
+            else regs[odrIndex] = (regs[odrIndex] & ~(value >> 16)) | (value & 0xFFFF);
+
+            ulong now = Ahora;
+            for (int pin = 0; pin < 16; pin++)
+            {
+                if ((mask & (1u << pin)) == 0) continue;
+                int g = port * 16 + pin;
+                uint mode = _serie == 1 ? (regs[pin / 8] >> (4 * (pin % 8))) & 15 : (regs[0] >> (2 * pin)) & 3;
+                bool output = _serie == 1 ? (mode & 3) != 0 && (mode & 8) == 0 : mode == 1;
+                bool low = output && (regs[odrIndex] & (1u << pin)) == 0;
+                ulong bit = 1UL << g;
+                if (low == ((_oneWireLow & bit) != 0)) continue;
+                _oneWireLow ^= bit;
+                uint response;
+                if (low)
+                {
+                    _oneWireSince[g] = now;
+                    response = Llamar(3, (uint)g, 0);
+                }
+                else response = Llamar(3, (uint)g | 1u << 8, (uint)Math.Min(now - _oneWireSince[g], uint.MaxValue));
+                if ((response & 1) == 0) continue;
+                _oneWireStart[g] = now + ((response >> 8) & 0xFFF) * 1000UL;
+                _oneWireEnd[g] = _oneWireStart[g] + ((response >> 20) & 0xFFF) * 1000UL;
+            }
+            return value;
+        }
+
+        private uint LeerOneWire(int port, uint value, long offset)
+        {
+            if (offset != (_serie == 1 ? 8 : 0x10)) return value;
+            uint mask = (uint)(_oneWireMask >> (16 * port)) & 0xFFFF;
+            if (mask == 0) return value;
+            ulong now = Ahora;
+            for (int pin = 0; pin < 16; pin++)
+            {
+                uint bit = 1u << pin;
+                if ((mask & bit) == 0) continue;
+                int g = port * 16 + pin;
+                bool low = (_oneWireLow & (1UL << g)) != 0 || (now >= _oneWireStart[g] && now < _oneWireEnd[g]);
+                value = low ? value & ~bit : value | bit;
+            }
+            return value;
+        }
+
         // ---------------------------------------------------------------- corridas
 
         private ulong _niveles, _paradaBaja, _paradaSube;
@@ -256,6 +362,12 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                     var m = Recibir(out tipo);
                     switch ((char)tipo)
                     {
+                        case 'W':
+                        {
+                            ulong t = BitConverter.ToUInt64(m, 0), mask = BitConverter.ToUInt64(m, 8);
+                            _pendientes.Add(Tuple.Create(t, (Action)(() => MascaraOneWire(mask))));
+                            break;
+                        }
                         case 'P':
                         {
                             ulong t = BitConverter.ToUInt64(m, 0);
@@ -267,8 +379,16 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                         {
                             ulong t = BitConverter.ToUInt64(m, 0);
                             int uart = m[8];
-                            var bytes = m.Skip(9).ToArray();
-                            _pendientes.Add(Tuple.Create(t, (Action)(() => { if (uart < _uarts.Count) foreach (var b in bytes) _uarts[uart].WriteChar(b); })));
+                            if (uart >= _uarts.Count || m.Length == 9) break;
+                            t = Math.Max(t, _rxLibre[uart]);
+                            uint baud = _uarts[uart].BaudRate;
+                            ulong frame = baud == 0 ? 0 : (10_000_000_000UL + baud - 1) / baud;
+                            for (int i = 9; i < m.Length; i++)
+                            {
+                                byte value = m[i];
+                                _pendientes.Add(Tuple.Create(t + (ulong)(i - 9) * frame, (Action)(() => _uarts[uart].WriteChar(value))));
+                            }
+                            _rxLibre[uart] = t + (ulong)(m.Length - 9) * frame;
                             break;
                         }
                         case 'E':
@@ -283,12 +403,12 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                             ulong objetivo = BitConverter.ToUInt64(m, 0);
                             _corriendo = true;
                             ReintentarBuses?.Invoke();
-                            foreach (var p in _pendientes.OrderBy(x => x.Item1).ToList())
+                            foreach (var p in _pendientes.Where(x => x.Item1 <= objetivo).OrderBy(x => x.Item1).ToList())
                             {
                                 if (p.Item1 > Ahora && p.Item1 <= objetivo) emulacion.RunFor(TimeInterval.FromNanoseconds(p.Item1 - Ahora));
                                 p.Item2();
+                                _pendientes.Remove(p);
                             }
-                            _pendientes.Clear();
                             if (objetivo > Ahora) emulacion.RunFor(TimeInterval.FromNanoseconds(objetivo - Ahora));
                             _corriendo = false;
                             for (int i = 0; i < _puertos.Length; i++) FotoPuerto(i, true);
@@ -407,8 +527,9 @@ namespace Antmicro.Renode.Peripherals.Unicomp
     public sealed class Stm32F1Rcc : IDoubleWordPeripheral, IKnownSize
     {
         private readonly uint[] _r = new uint[16];
+        private readonly IMachine _machine;
 
-        public Stm32F1Rcc() { Reset(); }
+        public Stm32F1Rcc(IMachine machine) { _machine = machine; Reset(); }
 
         public long Size => 0x400;
 
@@ -441,6 +562,10 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                 case 1:
                     value = (value & ~0xCu) | ((value & 3) << 2);
                     break;
+                case 3:
+                case 4:
+                    ResetPeripherals(i == 3, value & ~_r[i]);
+                    break;
                 case 8:
                     value = (value & ~2u) | ((value & 1) << 1);
                     break;
@@ -449,6 +574,31 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                     break;
             }
             _r[i] = value;
+        }
+
+        // RM0008 §7.3.5/6: RCC_APB2RSTR y RCC_APB1RSTR, para los periféricos presentes en la plataforma.
+        private void ResetPeripherals(bool apb2, uint bits)
+        {
+            var names = apb2
+                ? new Dictionary<int, string> { {0, "afio"}, {2, "gpioPortA"}, {3, "gpioPortB"}, {4, "gpioPortC"}, {5, "gpioPortD"},
+                    {6, "gpioPortE"}, {7, "gpioPortF"}, {8, "gpioPortG"}, {9, "adc1"}, {10, "adc2"}, {11, "timer1"}, {12, "spi1"}, {14, "usart1"} }
+                : new Dictionary<int, string> { {0, "timer2"}, {1, "timer3"}, {2, "timer4"}, {14, "spi2"}, {17, "usart2"}, {18, "usart3"},
+                    {21, "i2c1"}, {22, "i2c2"} };
+            foreach (var pair in names)
+            {
+                if ((bits & (1u << pair.Key)) == 0) continue;
+                IPeripheral peripheral;
+                if (!_machine.TryGetByName("sysbus." + pair.Value, out peripheral)) continue;
+                peripheral.Reset();
+                // El modelo GPIO del F1 necesita restaurar también CRL/CRH (RM0008 §9.2.1).
+                if (apb2 && pair.Key >= 2 && pair.Key <= 8)
+                {
+                    // Pasar por los hooks GPIO comunica también la liberación del maestro 1-Wire.
+                    ulong address = 0x40010800UL + (uint)(pair.Key - 2) * 0x400;
+                    _machine.SystemBus.WriteDoubleWord(address, 0x44444444);
+                    _machine.SystemBus.WriteDoubleWord(address + 4, 0x44444444);
+                }
+            }
         }
     }
 
@@ -505,6 +655,7 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                 Irq();
                 return;
             }
+            uint previous = _r[i];
             _r[i] = value;
             if (i != 2) return;
             bool adon = (value & 1) != 0;
@@ -514,7 +665,9 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                 _r[2] &= ~(0xCu);
                 bool sw = (value & (1u << 22)) != 0 && (value & (1u << 20)) != 0 && ((value >> 17) & 7) == 7;
                 _r[2] &= ~(1u << 22);
-                if (adon && sw) Convertir();
+                // RM0008 §11.12.3: escribir ADON otra vez inicia si no cambia ningún otro bit de CR2.
+                bool secondAdon = (previous & 1) != 0 && previous == value;
+                if (adon && (sw || secondAdon)) Convertir();
             }
             else
             {
@@ -532,6 +685,10 @@ namespace Antmicro.Renode.Peripherals.Unicomp
         private void Convertir()
         {
             int canal = (int)(_r[0x0D] & 0x1F);
+            // Compatibilidad explícita: el HAL de ST para STM32F401xE usa TEMPSENSOR=16,
+            // mientras RM0368 §11.9 figura 38 señala IN18. Mantener IN18 y aceptar el alias
+            // que usa analogRead(ATEMP), solo con TSVREFE habilitado en ADC_CCR.
+            if (_serie == 4 && canal == 16 && (_r[0xC1] & (1u << 23)) != 0) canal = 18;
             uint cuenta = Puente.Instancia?.Llamar(0x100, (uint)canal, 0) ?? 0;
             if (_serie == 4)
             {
@@ -837,7 +994,9 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                     if ((_cr1 & 0x44) != 0x44) return;
                     uint Byte(uint b) => (Puente.Instancia?.Llamar(2, (uint)_bus, b & 0xFF) ?? 0xFF) & 0xFF;
                     bool dieciseis = (_cr1 & (1u << 11)) != 0;
-                    _dr = dieciseis ? (Byte(value >> 8) << 8) | Byte(value) : Byte(value);
+                    // RM0008 §25.5.1, SPI_CR1.LSBFIRST: el primer byte ocupa los bits bajos en una trama LSB de 16 bits.
+                    bool lsb = (_cr1 & (1u << 7)) != 0;
+                    _dr = !dieciseis ? Byte(value) : lsb ? Byte(value) | (Byte(value >> 8) << 8) : (Byte(value >> 8) << 8) | Byte(value);
                     if ((_sr & 1) != 0) _sr |= 1u << 6;
                     _sr |= 3;
                     Irq();

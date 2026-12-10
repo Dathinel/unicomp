@@ -18,6 +18,13 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - **Cola de render…:** copia del montaje por trabajo, avance y miniatura, pausar y reanudar; procesa también los trabajos añadidos mientras renderiza. PNG conserva los cuadros válidos y repara los dañados. Los vídeos cancelados limpian sus temporales y conservan el archivo anterior.
 - **Trayectorias** opcionales del explosionado en Mecánica y en la exportación; reproducción fuera de línea de cámaras, piezas, cables y estados de la toma. Incluye LED de placas, pantallas, partes móviles, bandas de resistencias, patas dobladas, referencias, avisos y puntos de corriente.
 - Pruebas y límites de la comprobación consolidados en «Resultado de A3» de `docs/diseno-equipo-animacion-plataformas.md`; guía en `docs/guia/animacion.md`. Sin suite completa ni autoprueba en este encargo.
+### F11b: revisión del puente STM32 con Renode (23-nov, `codex/ucf11b`)
+
+- El puente exige un secreto aleatorio por sesión, versión y familia correctas; el plazo de arranque incluye el saludo y los fallos terminan el proceso Renode.
+- Corregidos los diez hallazgos de la revisión: recepción UART con separación temporal y cola de entradas futuras, ruta I²C vigente desde la primera transacción, resets RCC del F103, remapeos de TIM1–TIM4, PWM centrado y salidas forzadas, orden de bytes SPI de 16 bits con LSBFIRST y conversión ADC por segunda escritura de ADON.
+- I2C3 de la Nucleo llega al circuito por una tercera pareja de señales. `analogRead(ATEMP)` devuelve 943 a 12 bits con VDDA=3,3 V (modelo fijo a 25 °C): alias de compatibilidad para el canal 16 del HAL del F401, habilitado por TSVREFE, conservando el 18 de RM0368.
+- Cada hallazgo se reprodujo antes de arreglarlo: 12 casos fallidos en `Stm32RevisionTests`, sin omisiones. Se añaden controles del saludo incompleto, versión/familia/secreto, remapeos y las dos funciones de la Nucleo. El 1-Wire sigue pendiente: el diseño explica por qué reducir el cuanto no basta y qué falta conectar.
+- Validación: 46 casos del filtro STM32, 68 de cosimulación compartida y una regresión UART adicional, todos superados y sin omisiones; builds con `-warnaserror`, 0 advertencias y 0 errores. La prueba adicional vio fallar la entrega en bloque (`offonb` frente a `offon`) y pasó al restaurar la separación por byte. Suite completa y autoprueba reservadas a la integración de Claude.
 ### F9: décima revisión del emulador AVR (23-nov, `codex/ucf9j`)
 
 - TWI conserva los sellos del maestro: el esclavo no ejecuta su interrupción antes de la petición. En la Mega, configurar Timer1 ya no desconecta el PWM de Timer0 en D13; al dormir, el PWM detenido queda estático y vuelve al despertar.
