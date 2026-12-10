@@ -73,10 +73,25 @@ internal sealed partial class PreferencesView : UserControl
         TeamInitialsBox.Text = s.TeamInitials is { } initials && s.Team is { } team && initials != Core.Collab.TeamIdentity.InitialsOf(team.Alias) ? initials : "";
         int color = Core.Collab.TeamIdentity.Palette.ToList().FindIndex(c => c.Hex == s.TeamColor);
         TeamColorBox.SelectedIndex = s.Team is { } chosen && color >= 0 && s.TeamColor != Core.Collab.TeamIdentity.ColorFor(chosen.Alias) ? color + 1 : 0;
+        AgentGateBox.IsChecked = s.AgentGate;
+        AgentFoldersBox.Text = string.Join('\n', s.AgentFolders);
         UpdateTeam();
         UpdateOpenScadStatus();
         UpdateAccent();
         _loading = false;
+    }
+
+    private void OnAgentGateChecked(object sender, RoutedEventArgs e)
+    {
+        if (!_loading && _draft.AgentTokenHash is null) OnAgentToken(sender, e);
+    }
+
+    /// <summary>El token nuevo invalida el anterior al guardar; en los ajustes solo queda su hash.</summary>
+    private void OnAgentToken(object sender, RoutedEventArgs e)
+    {
+        string token = Services.Agent.AgentPipe.NewToken();
+        _draft.AgentTokenHash = Services.Agent.AgentPipe.HashOf(token);
+        AgentTokenBox.Text = token;
     }
 
     /// <summary>Guardar: lo que muestran los controles a la copia y de ahí a los ajustes vivos; el tema queda aplicado.</summary>
@@ -109,6 +124,8 @@ internal sealed partial class PreferencesView : UserControl
         s.HistoryKeep = double.IsFinite(HistoryKeepBox.Value) ? (int)Math.Round(HistoryKeepBox.Value) : s.HistoryKeep;
         s.TeamInitials = TeamInitialsBox.Text;
         s.TeamColor = TeamColorBox.SelectedIndex > 0 ? Core.Collab.TeamIdentity.Palette[TeamColorBox.SelectedIndex - 1].Hex : null;
+        s.AgentGate = AgentGateBox.IsChecked == true;
+        s.AgentFolders = [.. AgentFoldersBox.Text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)];
         PreferencesDraft.Commit(s, live);
         ThemeResources.ApplyCurrent(live);
     }

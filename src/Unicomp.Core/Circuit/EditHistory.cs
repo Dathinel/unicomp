@@ -20,6 +20,8 @@ public sealed class EditHistory
     public bool CanRedo => _undone.Count > 0;
     /// <summary>Qué deshace el siguiente Deshacer («colocar R1»), o null sin historia.</summary>
     public string? UndoLabel => _done.Count > 0 ? _done[^1].Label : null;
+    /// <summary>El paso que desharía el siguiente Deshacer, por identidad: quien lo empujó puede reconocerlo después.</summary>
+    internal object? Top => _done.Count > 0 ? _done[^1] : null;
     public string? RedoLabel => _undone.TryPeek(out var e) ? e.Label : null;
 
     public void Execute(string label, Action apply, Action revert, long cost = 0)

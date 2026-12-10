@@ -31,6 +31,7 @@ internal sealed partial class MainWindow
         view.Apply();
         ApplyAppearance();
         ApplyAutosaveInterval();
+        ApplyAgentGate();
     }
 
     private IReadOnlyList<string> BoardIds() => Session is { } s

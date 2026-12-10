@@ -2,6 +2,12 @@
 
 ## Sin publicar
 
+### API para agentes (9-dic, `agente/*`, D-020)
+
+- `Unicomp.exe --cli <orden>` y `--cli --lote <archivo>` responden JSON sin abrir ventana; `--mcp` es un servidor MCP por stdio con una herramienta por orden. 35 órdenes del esquema 1.0, las mismas de los menús y con deshacer.
+- Con la app abierta: Preferencias › Agentes enciende una puerta (apagada de fábrica) por tubería local con token; `--cli --conectar` manda las órdenes a la ventana y Ctrl+Z las deshace.
+- Seguridad: tabla cerrada, carpetas autorizadas, confirmación para borrar y sobrescribir, `--simular`, registro de cada llamada. Amenazas y pruebas en `docs\api-agentes.md` §4; guía en `docs\guia\agentes.md`.
+
 ### P0 y P1: biblioteca en paquetes y puertos (23-nov, `codex/ucp0`)
 
 - Ocho paquetes por categoría reproducibles, con licencia y revisión de datos personales, y su contenido extraído para distribuir sin conexión. Catálogo combinado de las raíces incluida, instalada y propia, con versión y procedencia por componente.

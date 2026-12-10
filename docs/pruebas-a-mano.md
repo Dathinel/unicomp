@@ -446,3 +446,12 @@ Montaje de partida: la estación por su guía, guardada con Archivo › Guardar 
 - **E2-6. Colores en el lienzo y deslizador.** Tras E2-1, con «Colorear en el lienzo»: en Montaje la resistencia cambiada y U1 salen en ámbar, una pieza nueva en verde y una borrada en rojo fantasma en su sitio; mueve el deslizador a la izquierda: U1 se desliza a su sitio de la versión. En Esquema, recuadros verde, ámbar y rojo discontinuo. En Mecánica, la pieza con la cota cambiada en ámbar. «Cerrar la comparación» lo quita todo.
 - **E2-7. Restaurar una operación o una sección.** Cambia el radio de «Redondeo 1» y el de «Chaflán 1»; en la lista, «Restaurar» junto al redondeo devuelve solo el redondeo. Cambia el material: su línea dice «Restaurar la pieza entera…» y pregunta. «Restaurar ▾ › Solo el código» devuelve el programa sin tocar el montaje; «Solo la mecánica», las piezas sin tocar el circuito.
 - **E2-8. Código lado a lado.** «Ver» en una línea de código: dos columnas alineadas, la versión a la izquierda con lo quitado en rojo y ahora a la derecha con lo puesto en verde.
+
+## Puerta para agentes (API, 9-dic; para repasar con el ratón)
+
+- **AG-1. Apagada de fábrica.** Preferencias › Agentes: la casilla sale apagada y la lista de carpetas vacía. En PowerShell, `[IO.Directory]::GetFiles('\.\pipe') | Select-String unicomp-agente` no devuelve nada.
+- **AG-2. Encender y copiar el token.** Marca la casilla: aparece un token de 64 caracteres; cópialo, guarda. Vuelve a abrir Preferencias: el token ya no se ve. Con `$env:UNICOMP_AGENTE_TOKEN` puesto, `Unicomp.exe --cli --conectar component.add --args '{"definition":"LED_5mm_Rojo","hole":"e10"}' | Out-String` responde `"ok":true`, el LED aparece en la ventana y Ctrl+Z lo quita.
+- **AG-3. Permiso para lo irreversible.** Con cambios sin guardar, `--cli --conectar project.new --confirmar`: sale el diálogo «Un agente pide permiso» con Denegar por defecto; Denegar deja el montaje como estaba y la orden responde `confirmation_denied`.
+- **AG-4. Token regenerado y apagado.** «Generar un token nuevo» y guardar: el token anterior responde `unauthorized`; tres intentos seguidos cierran la puerta 30 s con aviso. Apagar la casilla y guardar: `--conectar` responde `gate_closed`.
+- **AG-5. Segundo usuario de Windows.** Desde otra cuenta del equipo, con el token correcto, `--cli --conectar project.info` no conecta (`gate_closed`).
+- **AG-6. Registro.** En la carpeta de datos, `agente\registro-AAAAMMDD.jsonl` tiene una línea por cada llamada anterior (también las rechazadas) y en ninguna aparece el token.

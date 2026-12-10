@@ -34,6 +34,11 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (AgentMain.Handles(args))
+        {
+            return AgentMain.Run(args);
+        }
+
         if (args.Length > 0 && args[0] is "--unir" or "--diff")
             return Unicomp.Core.Collab.GitDriver.Run(args, Environment.CurrentDirectory, Console.Out, Console.Error);
         Metrics.Milestone("main");
@@ -60,7 +65,8 @@ internal static class Program
         }
 
         // El caos va siempre de fondo, aunque se pida --visible: mientras alguien usa el equipo no se le pone delante.
-        Background = Chaos is not null || (Capture is not null || args.Contains("--autoprueba", StringComparer.OrdinalIgnoreCase) || args.Contains("--medir", StringComparer.OrdinalIgnoreCase))
+        Background = Chaos is not null || (Capture is not null || args.Contains("--autoprueba", StringComparer.OrdinalIgnoreCase) || args.Contains("--medir", StringComparer.OrdinalIgnoreCase)
+            || args.Contains("--fondo", StringComparer.OrdinalIgnoreCase))
             && !args.Contains("--visible", StringComparer.OrdinalIgnoreCase);
         StartupWarmup.Start();
         try

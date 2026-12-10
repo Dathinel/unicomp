@@ -100,3 +100,4 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 - [Cámara y audio virtuales](camara-audio.md): las webcams del catálogo por MJPEG local para OpenCV (ArUco incluido), «mirar por la cámara», los zumbadores por el altavoz y el micrófono analógico con su fuente de audio.
 - [La radio del montaje](radio.md): el aire común de los micros y los módulos, con tiempo virtual y pérdidas por distancia; ESP-NOW entre dos ESP32, el nRF24 (E01) por SPI y el Wi-Fi en modo estación con la red del montaje.
 - [La biblioteca de componentes y su licencia](biblioteca.md): catálogo de piezas 3D, regeneración con Blender y licencia CC BY 4.0 con permiso añadido para tus diseños.
+- [Agentes](agentes.md): controlar Unicomp desde una IA o un script, sin ventana (--cli, --mcp) o con la app abierta (puerta con token, apagada de fábrica).

@@ -89,6 +89,15 @@
             </StackPanel>
         </TabViewItem>
         <TabViewItem x:Name="ShortcutsTab" Header="Atajos" IsClosable="False" />
+        <TabViewItem Header="Agentes" IsClosable="False">
+            <StackPanel Spacing="12" Padding="12">
+                <CheckBox x:Name="AgentGateBox" Content="Permitir que un agente de IA controle Unicomp mientras está abierto" Checked="OnAgentGateChecked" />
+                <TextBlock Text="Apagado, Unicomp no escucha a nadie. Encendido, abre una tubería local solo para tu usuario de Windows: quien tenga el token puede editar el montaje con las mismas órdenes del menú (todo se deshace con Ctrl+Z) y cada llamada queda en el registro de la carpeta de datos. Sobrescribir un archivo o descartar cambios te lo pregunta antes." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+                <TextBox x:Name="AgentTokenBox" Header="Token (solo se muestra ahora: cópialo a la variable UNICOMP_AGENTE_TOKEN del agente)" IsReadOnly="True" PlaceholderText="Guardado: no se puede volver a ver; genera uno nuevo si lo perdiste" AutomationProperties.Name="Token de la puerta para agentes" />
+                <Button Content="Generar un token nuevo" Click="OnAgentToken" />
+                <TextBox x:Name="AgentFoldersBox" Header="Carpetas donde el agente puede leer y escribir (una por línea)" AcceptsReturn="True" MinHeight="80" PlaceholderText="Vacío: el agente no abre ni escribe archivos" AutomationProperties.Name="Carpetas autorizadas para agentes" />
+            </StackPanel>
+        </TabViewItem>
         <TabViewItem Header="Avanzado" IsClosable="False">
             <StackPanel Spacing="12" Padding="12">
                 <NumberBox x:Name="AutosaveBox" Header="Autoguardado: copia como mucho cada (minutos)" Minimum="1" Maximum="30" SpinButtonPlacementMode="Inline" MinWidth="240" />

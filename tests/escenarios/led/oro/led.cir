@@ -1,0 +1,13 @@
+* Montaje de Unicomp
+* Exportado por Unicomp. Vt = 25,85 mV (300 K) y 1e-12 S de cada nodo a masa, como el motor propio.
+.options temp=26.85 tnom=26.85 gmin=1e-12 rshunt=1e12 reltol=1e-6 abstol=1e-12 vntol=1e-9
+* Fuentes
+V1 V1__V1 0 DC 5
+V_V1__V2 V1__V2 0 DC 5
+* Piezas
+R1 V1__V1 R1_2 330
+D1 R1_2 0 LED_1V8
+* Modelos
+.model LED_1V8 D(IS=1.5153947912010078E-17 N=2) ; Vf = 1.8 V a 20 mA
+.op
+.end

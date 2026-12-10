@@ -157,6 +157,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         ShowInstalledGuides();
         Program.Metrics.Milestone("catalogo_listo");
         StartUpdateCheck();
+        ApplyAgentGate();
     }
 
     /// <summary>La ventana suelta lo que tiene hilo propio (pitidos C3, simulación, autoguardado) y el renderizador; la llama <c>Closed</c>.</summary>
@@ -166,6 +167,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _autosaveTimer?.Stop();
         _liveReadoutTimer.Stop();
         DisposeCameraAudio();
+        _agentGate?.Dispose();
         _sounds.Dispose();
         ChaosMark("simulación");
         _services?.Session.Live.Dispose();

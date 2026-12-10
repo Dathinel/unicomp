@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <None Include="..\escenarios\**\*" Link="escenarios\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- A3: render a texturas D3D sin crear ventanas ni SwapChainPanel. -->
     <Compile Include="..\..\src\Unicomp.App\Gpu\*.cs" Exclude="..\..\src\Unicomp.App\Gpu\SwapChainPanelNative.cs" Link="Gpu\%(Filename)%(Extension)" />
     <EmbeddedResource Include="..\..\src\Unicomp.App\Shaders\*.hlsl" LogicalName="Unicomp.App.Shaders.%(Filename).hlsl" />
