@@ -41,7 +41,7 @@ public static partial class UnicompFolder
 
     // El historial de E2 son .unicomp enteros: no van al repositorio (con Git, las versiones serán commits, E3).
     // El candado y sus cerrojos son de cada equipo; los comentarios (equipo/comentarios.json) sí viajan: son del grupo (§8.5).
-    private const string GitIgnore = ".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n.unicomp-guardar.lock\n*.unicomp-tmp\n.unicomp-pendientes.json\n";
+    private const string GitIgnore = ".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n.unicomp-guardar.lock\n*.unicomp-tmp\n.unicomp-pendientes.json\n.unicomp-union/\n";
     // E3 añadirá aquí merge=unicomp y diff=unicomp.
     private const string GitAttributes = "*.json text eol=lf\n*.ino text eol=lf\n*.py text eol=lf\n*.h text eol=lf\n*.cpp text eol=lf\n*.stl binary\n*.png binary\n*.brep binary\n";
 

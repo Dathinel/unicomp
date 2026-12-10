@@ -107,6 +107,17 @@ internal sealed partial class Assembly3DView
             _renderer.Draw(GpuOf(it.Mesh), WorldOf(it), tint);
         }
 
+        if (Session?.Animation is { Open: true, ShowTrails: true, Model: { } animation })
+        {
+            foreach (var trail in Core.Animation.AnimationTrails.Build(animation, id =>
+                Session.Views.Assembly.Mechanics.Parts.Find(p => p.Id == id)?.Pose.Position.ToNumerics() / 1000 ?? Vector3.Zero))
+            {
+                var points = trail.Points.Select(p => new Core.Geometry.Vector3(p.X, p.Y, p.Z)).ToArray();
+                using var path = _renderer.Upload(Core.Geometry.TubeMesh.Build(new Core.Layout3D.WireRoute(Core.Layout3D.WireShape.Straight, points), 0.0002f, new Vector4(0.65f, 0.65f, 0.65f, 1)));
+                _renderer.Draw(path, Matrix4x4.Identity, NoTint);
+            }
+        }
+
         // La cara bajo el ratón, encima (no en las capturas).
         if (!_exporting && ItemOf(Hovered) is { Ghost: false } hovered && Hovered.Face > 0)
         {

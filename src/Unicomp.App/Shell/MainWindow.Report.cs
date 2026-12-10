@@ -43,6 +43,7 @@ internal sealed partial class MainWindow
 
     private async Task OpenReportCoreAsync(EditorSession session, bool word, Unicomp.Core.Progress.IOperationReporter progress)
     {
+        string? reportFolder = TeamFolder;
         progress.Phase("informe.vistas");
         var views = session.Views;
         var assembly = views.Assembly;
@@ -83,6 +84,8 @@ internal sealed partial class MainWindow
             GuideLine = session.Guide is { } guide ? $"{guide.Title}: {session.GuideProgress?.Done.Count(d => d) ?? 0} de {guide.Steps.Count} pasos cumplidos" : null,
         };
         var view = new ReportView();
+        if (reportFolder is { } folder)
+            view.AuthorshipLoader = new Views.Report.Logic.AuthorshipLoader(() => Unicomp.Core.Collab.ProjectTeam.Authorship(folder));
         view.Show(model, word);
         view.SaveRequested += () => UiTask.Run(SaveReportAsync(session, view));
         view.SaveWordRequested += () => UiTask.Run(SaveWordReportAsync(view));

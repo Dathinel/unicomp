@@ -3,6 +3,7 @@
 namespace Microsoft.UI.Xaml
 {
     internal sealed class XamlRoot;
+    internal enum Visibility { Visible, Collapsed }
 }
 
 namespace Microsoft.UI.Xaml.Controls
@@ -16,7 +17,10 @@ namespace Microsoft.UI.Xaml.Controls
         public static ContentDialog? Active { get; private set; }
         public XamlRoot? XamlRoot { get; set; }
         public string? Title { get; set; }
-        public string? Content { get; set; }
+        public object? Content { get; set; }
+        public bool IsPrimaryButtonEnabled { get; set; }
+        public event EventHandler<ClosingEventArgs>? Closing;
+        public static Func<ContentDialog, ContentDialogResult>? Answer { get; set; }
         public string? PrimaryButtonText { get; set; }
         public string? CloseButtonText { get; set; }
         public ContentDialogButton DefaultButton { get; set; }
@@ -24,14 +28,21 @@ namespace Microsoft.UI.Xaml.Controls
 
         public async Task<ContentDialogResult> ShowAsync()
         {
+            if (Answer is { } answer) return answer(this);
             if (Active is not null) throw new InvalidOperationException("Ya hay otro ContentDialog abierto.");
             Active = this;
             try { return await _answer.Task; }
             finally { Active = null; }
         }
 
-        public void Finish(ContentDialogResult result) => _answer.SetResult(result);
+        public void Finish(ContentDialogResult result)
+        {
+            var args = new ClosingEventArgs();
+            Closing?.Invoke(this, args);
+            if (!args.Cancel) _answer.SetResult(result);
+        }
     }
+    internal sealed class ClosingEventArgs : EventArgs { public bool Cancel { get; set; } }
 }
 
 namespace Unicomp.App.Theme

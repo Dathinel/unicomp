@@ -39,6 +39,8 @@ internal static class Program
             return AgentMain.Run(args);
         }
 
+        if (args.Length > 0 && args[0] is "--unir" or "--diff")
+            return Unicomp.Core.Collab.GitDriver.Run(args, Environment.CurrentDirectory, Console.Out, Console.Error);
         Metrics.Milestone("main");
         Capture = CaptureOptions.Parse(args, out string? captureError);
         if (captureError is not null)

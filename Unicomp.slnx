@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Unicomp.App/Unicomp.App.csproj" />
     <Project Path="src/Unicomp.Core/Unicomp.Core.csproj" />
+    <Project Path="src/Unicomp.Git/Unicomp.Git.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Unicomp.App.Tests/Unicomp.App.Tests.csproj" />

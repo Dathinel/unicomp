@@ -91,6 +91,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     };
     private InputSystemCursor? _hand;
     private PointerGestures _gestures = new(new DragGesture());
+    public bool HandMode { get => _gestures.HandMode; set => _gestures.HandMode = value; }
+    private bool _cameraDrag;
     private readonly Dictionary<string, GpuMesh> _meshes = [];
     // Por modelo: el hash del GLB con el que subió su malla (la misma clave que ThumbnailCache).
     private readonly Dictionary<string, string> _meshHashes = [];
@@ -864,7 +866,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _renderer.DrawBoardLabels(_boardLabels.Plus, BoardLabelWidth, ThemeResources.Vector("WireRedColor"));
         _renderer.DrawBoardLabels(_boardLabels.Minus, BoardLabelWidth, ThemeResources.Vector("WireBlueColor"));
         string? hovered = !_exporting && _pointerPosition is { } pointer ? session.Pick(RayAt(pointer)) : null;
-        var labels = camera.Distance < LabelDistance ? LabelLayout.Pins(session, hovered).ToList() : [];
+        var labels = camera.Distance < LabelDistance ? LabelLayout.Pins(session, hovered, _services!.Settings.Current.ShowPinLabels).ToList() : [];
         // Rótulo con el valor propio sobre las piezas cuyo modelo no lo enseña (un cerámico a 47 nF); las resistencias ya lo dicen con las bandas.
         // Con varias placas, cada una lleva su número junto a un borde libre (el izquierdo si puede): es el prefijo de sus huecos («2:j30»).
         if (session.Board.Boards.Count > 1)
@@ -1124,65 +1126,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         Matrix4x4.CreateRotationY(rotationDegrees * MathF.PI / 180f) * Matrix4x4.CreateTranslation(origin.X, -Breadboard.SurfaceHeight, origin.Z);
 
     /// <summary>Por cada placa: letras a–j a los dos lados de las tiras, números cada cinco columnas sobre la fila j y bajo la a (como las protoboards reales) y «+»/«−» en los extremos de cada riel.</summary>
-    private static (List<(string, Vec3)> Text, List<(string, Vec3)> Plus, List<(string, Vec3)> Minus) BoardLabels(BoardSet boards)
-    {
-        List<(string, Vec3)> text = [], plus = [], minus = [];
-        foreach (var board in boards.Boards)
-        {
-            Vec3 World(float x, float z) => board.ToWorld(new Core.Geometry.Vector3(x, 0, z)).ToNumerics();
-            Core.Geometry.Vector3 Local(string row, int column) => board.LocalPosition(board.At(row, column));
-            float left = Local("a", 1).X - 1.2f * Breadboard.Pitch;
-            float right = Local("a", board.Columns).X + 1.2f * Breadboard.Pitch;
-            foreach (string row in Breadboard.TerminalRows)
-            {
-                float z = Local(row, 1).Z;
-                text.Add((row, World(left, z)));
-                text.Add((row, World(right, z)));
-            }
+    private static (List<(string, Vec3)> Text, List<(string, Vec3)> Plus, List<(string, Vec3)> Minus) BoardLabels(BoardSet boards) => BoardScene.Labels(boards);
 
-            foreach (float z in new[] { Local("j", 1).Z - 0.8f * Breadboard.Pitch, Local("a", 1).Z + 0.8f * Breadboard.Pitch })
-            {
-                for (int c = 1; c <= board.Columns; c = c == 1 ? 5 : c + 5)
-                {
-                    text.Add((c.ToString(CultureInfo.InvariantCulture), World(Local("a", c).X, z)));
-                }
-            }
-
-            foreach (string row in Breadboard.RailRows)
-            {
-                var list = row.EndsWith('+') ? plus : minus;
-                string sign = row.EndsWith('+') ? "+" : "−";
-                float z = Local(row, 1).Z;
-                list.Add((sign, World(Local(row, 1).X - 1.6f * Breadboard.Pitch, z)));
-                list.Add((sign, World(Local(row, board.RailHoles).X + 1.6f * Breadboard.Pitch, z)));
-            }
-        }
-
-        return (text, plus, minus);
-    }
-
-    /// <summary>Línea roja por fuera de cada riel + y azul por dentro de cada riel −, a lo largo de sus huecos, en cada placa.</summary>
-    private static TriangleMesh RailLines(BoardSet boards)
-    {
-        var quads = new List<(TriangleMesh, Vec3)>();
-        foreach (var board in boards.Boards)
-        {
-            float x0 = board.LocalPosition(board.At("top+", 1)).X - Breadboard.Pitch;
-            float x1 = board.LocalPosition(board.At("top+", board.RailHoles)).X + Breadboard.Pitch;
-            bool turned = Breadboard.Quarter(board.RotationDegrees) % 2 == 1;
-            foreach (string row in Breadboard.RailRows)
-            {
-                bool plus = row.EndsWith('+');
-                float z = board.LocalPosition(board.At(row, 1)).Z;
-                float side = (z < 0 ? -1 : 1) * (plus ? 1 : -1);
-                var center = board.ToWorld(new Core.Geometry.Vector3((x0 + x1) / 2, 0, z + side * 0.0017f)).ToNumerics() + new Vec3(0, 0.0002f, 0);
-                quads.Add((Quad(center, turned ? 0.0004f : x1 - x0, turned ? x1 - x0 : 0.0004f, ThemeResources.Vector(plus ? "WireRedColor" : "WireBlueColor")), Vec3.Zero));
-            }
-        }
-
-        return TriangleMesh.Combine(quads);
-    }
-
+    private static TriangleMesh RailLines(BoardSet boards) => BoardScene.Rails(boards, ThemeResources.Vector("WireRedColor"), ThemeResources.Vector("WireBlueColor"));
     /// <summary>Rejilla sutil bajo la protoboard al paso de sus huecos (G la conmuta); la propia protoboard la tapa.</summary>
     private static TriangleMesh GridMesh()
     {
@@ -1266,6 +1212,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         PointerPoint point = e.GetCurrentPoint(Viewport);
         _gestures.Press(Screen(point.Position));
         Viewport.CapturePointer(e.Pointer);
+        _cameraDrag = HandMode || (!ShowingMechanics && e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Shift));
+        if (_cameraDrag) return;
         if (ShowingMechanics) PressMechanics(point, e);
         else if (point.Properties.IsLeftButtonPressed) Session?.PressAt(RayAt(point.Position), Screen(point.Position));
     }
@@ -1279,7 +1227,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         if (ShowingMechanics || path.Count == 0) return false;
         HideHover();
         _gestures.Press(Screen(path[0]));
-        if (!right) Session?.PressAt(RayAt(path[0]), Screen(path[0]));
+        if (!right && !HandMode) Session?.PressAt(RayAt(path[0]), Screen(path[0]));
         for (int i = 1; i < path.Count; i++)
         {
             var (gesture, dx, dy) = _gestures.Move(Screen(path[i]), !right, right, false);
@@ -1288,7 +1236,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
 
         bool dragged = _gestures.Dragged;
         _gestures.Release();
-        ReleaseAt(path[^1], dragged, right ? PointerUpdateKind.RightButtonReleased : PointerUpdateKind.LeftButtonReleased, extend);
+        if (right || !HandMode) ReleaseAt(path[^1], dragged, right ? PointerUpdateKind.RightButtonReleased : PointerUpdateKind.LeftButtonReleased, extend);
         _dirty = true;
         return true;
     }
@@ -1303,8 +1251,10 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _pointerPosition = !point.Properties.IsLeftButtonPressed && !point.Properties.IsRightButtonPressed && !point.Properties.IsMiddleButtonPressed
             && position.X >= 0 && position.Y >= 0 && position.X < Viewport.ActualWidth && position.Y < Viewport.ActualHeight ? position : null;
         bool left = point.Properties.IsLeftButtonPressed, right = point.Properties.IsRightButtonPressed, middle = point.Properties.IsMiddleButtonPressed;
-        var (gesture, dx, dy) = _gestures.Move(Screen(position), left, right, middle);
-        if (ShowingMechanics && left && MoveMechanics(position))
+        var (gesture, dx, dy) = _gestures.Move(Screen(position), left, right, middle,
+            _cameraDrag || (!ShowingMechanics && e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Shift)));
+        if (left && gesture == CameraGesture.Pan && !_cameraDrag) { Session?.Cancel(); _cameraDrag = true; }
+        if (ShowingMechanics && left && !_cameraDrag && MoveMechanics(position))
         {
             _dirty = true;
             return;
@@ -1317,7 +1267,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     /// <summary>El puntero en <paramref name="position"/> tras el gesto: mueve la pieza agarrada, orbita, desplaza o sigue el cursor de la sesión.</summary>
     private void Steer(Point position, bool left, CameraGesture gesture, float dx, float dy)
     {
-        if (left)
+        if (left && gesture != CameraGesture.Pan)
         {
             // Pulsar sobre una pieza clavada y arrastrar la mueve (la sesión decide al superar el umbral); en el vacío, orbita.
             if (!ShowingMechanics && Session is { } s && s.MoveTo(RayAt(position), Screen(position))) _dirty = true;
@@ -1412,6 +1362,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _gestures.Release();
         // Soltar la captura dispara PointerCaptureLost: con el gesto ya cerrado, ese manejador no hace nada.
         Viewport.ReleasePointerCapture(e.Pointer);
+        if (_cameraDrag) { _cameraDrag = false; return; }
         PointerPoint point = e.GetCurrentPoint(Viewport);
         if (ShowingMechanics)
         {

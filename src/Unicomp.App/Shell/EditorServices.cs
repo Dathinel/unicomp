@@ -68,8 +68,7 @@ internal sealed class EditorServices(EditorSession session, SettingsStore settin
     public static string LibraryDirectory { get; } = Directory.Exists(Path.Combine(AppContext.BaseDirectory, "biblioteca"))
         ? Path.Combine(AppContext.BaseDirectory, "biblioteca") : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "biblioteca"));
 
-    public static Rodaje.Packages.PackageLocations LibraryLocations => Rodaje.Packages.PackageLocations.Under(
-        Path.Combine(Services.AppDataPaths.Root, "complementos"), [LibraryDirectory]);
+    public static Rodaje.Packages.PackageLocations LibraryLocations => Services.AppDataPaths.LibraryLocations(LibraryDirectory);
 
     public static Unicomp.Core.Catalog.LibrarySet LoadLibrary() => Unicomp.Core.Catalog.LibrarySet.Load(LibraryLocations,
         File.Exists(CatalogPath) ? Unicomp.Core.Catalog.CatalogJson.ReadFile(CatalogPath) : null);

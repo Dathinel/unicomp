@@ -53,7 +53,27 @@ public sealed partial class McuDebugSession : IDisposable
     /// Se conecta al micro que el anfitrión abrió con su gdbstub (<see cref="ModuleMcuHost.DebugReference"/>). La simulación tiene que
     /// estar corriendo (en su hilo): al conectar, QEMU para la VM en la corrida siguiente, y esa la suelta el mundo.
     /// </summary>
-    public static async Task<McuDebugSession> StartAsync(ModuleMcuHost host, LiveSimulation live, string reference, string elf, string? sketchFolder = null, Unicomp.Core.Progress.IOperationReporter? progress = null, ModuleMcu? previous = null, Core.Avr.AvrMcu? previousAvr = null, Core.Rp2040.Rp2040Mcu? previousRp2040 = null, Core.Stm32.RenodeMcu? previousStm32 = null, CancellationToken cancel = default)
+    public static async Task<McuDebugSession> StartAsync(ModuleMcuHost host, LiveSimulation live, string reference, string elf, string? sketchFolder = null, Unicomp.Core.Progress.IOperationReporter? progress = null, ModuleMcu? previous = null, Core.Avr.AvrMcu? previousAvr = null, Core.Rp2040.Rp2040Mcu? previousRp2040 = null, Core.Stm32.RenodeMcu? previousStm32 = null, Func<bool>? emulated = null, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(live);
+        try
+        {
+            cancel.ThrowIfCancellationRequested();
+            return await StartCoreAsync(host, live, reference, elf, sketchFolder, progress, previous, previousAvr, previousRp2040, previousStm32, emulated, cancel).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            if (host.DebugReference == reference)
+            {
+                host.DebugReference = null;
+                live.Reset();
+            }
+            throw;
+        }
+    }
+
+    private static async Task<McuDebugSession> StartCoreAsync(ModuleMcuHost host, LiveSimulation live, string reference, string elf, string? sketchFolder = null, Unicomp.Core.Progress.IOperationReporter? progress = null, ModuleMcu? previous = null, Core.Avr.AvrMcu? previousAvr = null, Core.Rp2040.Rp2040Mcu? previousRp2040 = null, Core.Stm32.RenodeMcu? previousStm32 = null, Func<bool>? emulated = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(live);
@@ -63,7 +83,7 @@ public sealed partial class McuDebugSession : IDisposable
         {
             string armGdb = ArmGdb.Find(ArduinoToolchain.Detect()?.ConfigFile)
                 ?? throw new InvalidOperationException("Falta arm-none-eabi-gdb: viene con el núcleo STMicroelectronics:stm32 (Herramientas › Gestor de placas).");
-            var stm = await WaitForStm32Async(() => host.Stm32(reference), reference, previousStm32, cancel).ConfigureAwait(false);
+            var stm = await WaitForStm32Async(() => host.Stm32(reference), reference, previousStm32, emulated, cancel).ConfigureAwait(false);
             progress?.Phase("depurar.gdb");
             var (stmSession, stmProcess) = AvrGdb.Start(armGdb, host.Job);
             var stmDebugger = new McuDebugger(stmSession);
@@ -86,7 +106,7 @@ public sealed partial class McuDebugSession : IDisposable
         {
             string armGdb = ArmGdb.Find(ArduinoToolchain.Detect()?.ConfigFile)
                 ?? throw new InvalidOperationException("Falta arm-none-eabi-gdb: viene con el núcleo rp2040:rp2040 de Arduino-Pico (Herramientas › Gestor de placas).");
-            var rp = await WaitForRp2040Async(() => host.Rp2040(reference), reference, previousRp2040, cancel).ConfigureAwait(false);
+            var rp = await WaitForRp2040Async(() => host.Rp2040(reference), reference, previousRp2040, emulated, cancel).ConfigureAwait(false);
             progress?.Phase("depurar.gdb");
             var (rpSession, rpProcess) = AvrGdb.Start(armGdb, host.Job);
             var rpDebugger = new McuDebugger(rpSession);
@@ -108,7 +128,7 @@ public sealed partial class McuDebugSession : IDisposable
         if (host.IsAvr(reference))
         {
             string avrGdb = AvrGdb.Find() ?? throw new InvalidOperationException("Falta avr-gdb (.entorno\\avr-gcc o UNICOMP_AVR_GDB): el núcleo arduino:avr no lo trae.");
-            var avr = await WaitForAvrAsync(() => host.Avr(reference), reference, previousAvr, cancel).ConfigureAwait(false);
+            var avr = await WaitForAvrAsync(() => host.Avr(reference), reference, previousAvr, emulated, cancel).ConfigureAwait(false);
             progress?.Phase("depurar.gdb");
             var (avrSession, avrProcess) = AvrGdb.Start(avrGdb, host.Job);
             var avrDebugger = new McuDebugger(avrSession);
@@ -128,7 +148,7 @@ public sealed partial class McuDebugSession : IDisposable
         }
         string gdbFolder = XtensaGdb.Find(ArduinoToolchain.Detect()?.ConfigFile)
             ?? throw new InvalidOperationException("Falta xtensa-esp-elf-gdb: viene con el núcleo esp32 de Arduino (Herramientas › Gestor de placas › esp32).");
-        var micro = await WaitForMicroAsync(() => host.Micro(reference), reference, previous, cancel).ConfigureAwait(false);
+        var micro = await WaitForMicroAsync(() => host.Micro(reference), reference, previous, emulated, cancel).ConfigureAwait(false);
         await Task.Run(micro.WaitReady, cancel).ConfigureAwait(false);
         if (micro.Fault is { } f) throw new InvalidOperationException(f.Message);
         if (!micro.SupportsDebug) throw new InvalidOperationException("El módulo del ESP32 es anterior al depurador (le falta el parche 0005): recompílalo con build\\compilar-qemu-esp32.ps1.");
@@ -156,12 +176,14 @@ public sealed partial class McuDebugSession : IDisposable
     /// de <c>host.Micro</c> (ya cerrado, con su <see cref="ModuleMcu.Fault"/>, y en un reinicio con el puerto de la sesión anterior) hasta
     /// que el hilo del mundo abre el nuevo, y con la CPU cargada esa ventana dura segundos: no se toma por el micro de ahora.
     /// </summary>
-    public static async Task<ModuleMcu> WaitForMicroAsync(Func<ModuleMcu?> current, string reference, ModuleMcu? previous, CancellationToken cancel = default)
+    public static async Task<ModuleMcu> WaitForMicroAsync(Func<ModuleMcu?> current, string reference, ModuleMcu? previous, Func<bool>? emulated = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(current);
         var clock = Stopwatch.StartNew();
         while (true)
         {
+            cancel.ThrowIfCancellationRequested();
+            if (emulated?.Invoke() == false) throw new InvalidOperationException($"El micro {reference} ya no se emula en el montaje.");
             if (current() is { } micro && !ReferenceEquals(micro, previous))
             {
                 if (micro.Fault is { } fault) throw new InvalidOperationException(fault.Message + (fault.Detail is { } d ? ": " + d : ""));
@@ -174,12 +196,14 @@ public sealed partial class McuDebugSession : IDisposable
     }
 
     /// <summary>El AVR nuevo con su gdbstub (el de antes de rearmar no vale, como en <see cref="WaitForMicroAsync"/>).</summary>
-    public static async Task<Core.Avr.AvrMcu> WaitForAvrAsync(Func<Core.Avr.AvrMcu?> current, string reference, Core.Avr.AvrMcu? previous, CancellationToken cancel = default)
+    public static async Task<Core.Avr.AvrMcu> WaitForAvrAsync(Func<Core.Avr.AvrMcu?> current, string reference, Core.Avr.AvrMcu? previous, Func<bool>? emulated = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(current);
         var clock = Stopwatch.StartNew();
         while (true)
         {
+            cancel.ThrowIfCancellationRequested();
+            if (emulated?.Invoke() == false) throw new InvalidOperationException($"El micro {reference} ya no se emula en el montaje.");
             if (current() is { } micro && !ReferenceEquals(micro, previous))
             {
                 if (micro.Fault is { } fault) throw new InvalidOperationException(fault.Message + (fault.Detail is { } d ? ": " + d : ""));
@@ -192,12 +216,14 @@ public sealed partial class McuDebugSession : IDisposable
     }
 
     /// <summary>El STM32 nuevo con Renode ya conectado y su gdbstub abierto (el de antes de rearmar no vale).</summary>
-    public static async Task<Core.Stm32.RenodeMcu> WaitForStm32Async(Func<Core.Stm32.RenodeMcu?> current, string reference, Core.Stm32.RenodeMcu? previous, CancellationToken cancel = default)
+    public static async Task<Core.Stm32.RenodeMcu> WaitForStm32Async(Func<Core.Stm32.RenodeMcu?> current, string reference, Core.Stm32.RenodeMcu? previous, Func<bool>? emulated = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(current);
         var clock = Stopwatch.StartNew();
         while (true)
         {
+            cancel.ThrowIfCancellationRequested();
+            if (emulated?.Invoke() == false) throw new InvalidOperationException($"El micro {reference} ya no se emula en el montaje.");
             if (current() is { } micro && !ReferenceEquals(micro, previous))
             {
                 if (micro.Fault is { } fault) throw new InvalidOperationException(fault.Message + (fault.Detail is { } d ? ": " + d : ""));
@@ -211,12 +237,14 @@ public sealed partial class McuDebugSession : IDisposable
     }
 
     /// <summary>El RP2040 nuevo con su gdbstub (el de antes de rearmar no vale, como en <see cref="WaitForMicroAsync"/>).</summary>
-    public static async Task<Core.Rp2040.Rp2040Mcu> WaitForRp2040Async(Func<Core.Rp2040.Rp2040Mcu?> current, string reference, Core.Rp2040.Rp2040Mcu? previous, CancellationToken cancel = default)
+    public static async Task<Core.Rp2040.Rp2040Mcu> WaitForRp2040Async(Func<Core.Rp2040.Rp2040Mcu?> current, string reference, Core.Rp2040.Rp2040Mcu? previous, Func<bool>? emulated = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(current);
         var clock = Stopwatch.StartNew();
         while (true)
         {
+            cancel.ThrowIfCancellationRequested();
+            if (emulated?.Invoke() == false) throw new InvalidOperationException($"El micro {reference} ya no se emula en el montaje.");
             if (current() is { } micro && !ReferenceEquals(micro, previous))
             {
                 if (micro.Fault is { } fault) throw new InvalidOperationException(fault.Message + (fault.Detail is { } d ? ": " + d : ""));

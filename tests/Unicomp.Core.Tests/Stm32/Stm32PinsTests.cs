@@ -120,7 +120,7 @@ public sealed class Stm32PinsTests
         // PA8 en AF4 (I2C3_SCL) de drenador abierto.
         pins.Port(0, [2u << 16, 1u << 8, 0, 0, 0, 0, 4]);
         Assert.Equal(Stm32Pins.Role.I2cScl, pins.FunctionOf(8).Role);
-        Assert.Equal(PinState.SimpleGpio, pins.State(8).Signal);
+        Assert.Equal(I2cBus.Signals[2].Scl, pins.State(8).Signal);
     }
 
     [Fact]

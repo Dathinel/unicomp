@@ -65,14 +65,29 @@ public sealed class CollabReviewTests5 : IDisposable
     {
         string folder = Project();
         ProjectComments.Change(folder, f => f.Add(CommentAnchor.Project, "Proyecto", "uno", Ana, DateTimeOffset.Now));
-        var reader = new FileStream(Path.Combine(folder, "equipo", "comentarios.json"), FileMode.Open, FileAccess.Read, FileShare.Read);
-        var release = Task.Run(async () =>
+        using var reader = new FileStream(Path.Combine(folder, "equipo", "comentarios.json"), FileMode.Open, FileAccess.Read, FileShare.Read);
+        using var writing = new ManualResetEventSlim();
+        int released = 0;
+        var release = Task.Factory.StartNew(() =>
         {
-            await Task.Delay(1500);
-            reader.Dispose();
-        });
-        ProjectComments.Change(folder, f => f.Add(CommentAnchor.Project, "Proyecto", "dos", Ana, DateTimeOffset.Now));
-        await release;
+            try
+            {
+                Assert.True(writing.Wait(TimeSpan.FromSeconds(30)));
+                // Un hilo dedicado libera al lector aun cuando el pool esté saturado por las demás pruebas.
+                Thread.Sleep(1500);
+            }
+            finally { Volatile.Write(ref released, 1); reader.Dispose(); }
+        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        try
+        {
+            ProjectComments.Change(folder, f =>
+            {
+                writing.Set();
+                return f.Add(CommentAnchor.Project, "Proyecto", "dos", Ana, DateTimeOffset.Now);
+            });
+            Assert.Equal(1, Volatile.Read(ref released));
+        }
+        finally { writing.Set(); await release; }
         Assert.Equal(2, ProjectComments.Load(folder).Threads.Count);
     }
 }

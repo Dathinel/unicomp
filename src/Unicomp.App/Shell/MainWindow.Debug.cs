@@ -87,7 +87,7 @@ internal sealed partial class MainWindow
         try
         {
             // La carpeta de verdad (la de trabajo, si el sketch va dentro del montaje): micro.Firmware solo es el nombre lógico («codigo/U1/…»).
-            return await McuDebugSession.StartAsync(_micros, session.Live, reference, ArduinoCli.Elf(image), bench.Folder(micro.Firmware), progress, previous, previousAvr, previousRp2040, previousStm32, progress.Cancellation);
+            return await McuDebugSession.StartAsync(_micros, session.Live, reference, ArduinoCli.Elf(image), bench.Folder(micro.Firmware), progress, previous, previousAvr, previousRp2040, previousStm32, emulated: () => _micros.Emulated(session.Views.Circuit, session.Views.Catalog).Contains(reference), cancel: progress.Cancellation);
         }
         catch (Exception e) when (e is InvalidOperationException or TimeoutException or IOException or Unicomp.Core.Debug.MiException or System.ComponentModel.Win32Exception)
         {

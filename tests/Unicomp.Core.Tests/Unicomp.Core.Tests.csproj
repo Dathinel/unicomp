@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Unicomp.Core\Unicomp.Core.csproj" />
+    <ProjectReference Include="..\..\src\Unicomp.Git\Unicomp.Git.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\externo\rodaje\tests\Rodaje.TestServer\Rodaje.TestServer.csproj" />
     <!-- El OpenSCAD falso se compila antes: las pruebas del .scad lo corren como proceso cuando no hay uno de verdad. -->
     <ProjectReference Include="..\Unicomp.FakeOpenScad\Unicomp.FakeOpenScad.csproj" ReferenceOutputAssembly="false" />

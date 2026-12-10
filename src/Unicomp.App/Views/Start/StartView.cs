@@ -108,6 +108,19 @@ internal sealed partial class StartView : UserControl
         var texts = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
         texts.Children.Add(new TextBlock { Text = entry.Name, Style = ThemeResources.Style("BodyTextStyle") });
         texts.Children.Add(new TextBlock { Text = Path.GetDirectoryName(entry.Path) ?? "", Style = ThemeResources.Style("CaptionTextStyle") });
+        if (entry.Exists && Unicomp.Core.Serialization.UnicompFolder.IsProject(entry.Path))
+        {
+            try
+            {
+                var tasks = Unicomp.Core.Collab.ProjectTeam.Tasks(Unicomp.Core.Serialization.UnicompFolder.FolderOf(entry.Path));
+                foreach (var progress in tasks.ByPart().Concat(tasks.ByPerson()))
+                    texts.Children.Add(new TextBlock { Text = progress.ToString(), Style = ThemeResources.Style("CaptionTextStyle") });
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            {
+                texts.Children.Add(new TextBlock { Text = "No se pudo leer el avance: " + e.Message, TextWrapping = TextWrapping.Wrap });
+            }
+        }
         if (entry.Recoverable is { } when)
         {
             texts.Children.Add(new TextBlock { Text = $"Recuperable · copia de las {when:HH:mm}", Style = ThemeResources.Style("CaptionTextStyle"), Foreground = ThemeResources.Brush("WarningBrush") });

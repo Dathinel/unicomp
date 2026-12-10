@@ -8,6 +8,15 @@ namespace Unicomp.App.Tests.Shell;
 /// <summary>Barra de herramientas de diseno.md §3.3 (A6): solo glifos, y cada botón con nombre accesible y pista (del registro por su Tag, fija en el XAML o puesta por su nombre en el código).</summary>
 public sealed class ToolbarTests
 {
+    [Theory]
+    [InlineData("mode.hand")]
+    [InlineData("view.pinLabels")]
+    public void Canvas_actions_have_an_implementation(string id)
+    {
+        string code = File.ReadAllText(Path.Combine(NoLooseColorsTest.AppDirectory(), "Shell", "MainWindow.Actions.cs"));
+        Assert.Contains($"case \"{id}\":", code, StringComparison.Ordinal);
+    }
+
     private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";
     private static readonly Regex ToolStyle = new("Tool(Toggle)?ButtonStyle|ToolTabStyle", RegexOptions.CultureInvariant);
 

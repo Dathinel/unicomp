@@ -7,6 +7,30 @@ namespace Unicomp.App.Tests.Views;
 /// <summary>El umbral de 4 px del lienzo 3D (diseno.md §3.10): un clic con pulso no orbita; el derecho desplaza desde el primer píxel.</summary>
 public sealed class PointerGesturesTests
 {
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public void Shift_or_hand_pans_with_left_button(bool shift, bool hand)
+    {
+        var g = new PointerGestures(new DragGesture()) { HandMode = hand };
+        g.Press(new Point2(10, 10));
+        Assert.Equal((CameraGesture.Pan, 1f, 2f), g.Move(new Point2(11, 12), true, false, false, shift));
+        Assert.Equal(CameraGesture.Pan, g.Move(new Point2(20, 20), true, false, false, shift).Gesture);
+        Assert.True(g.Dragged);
+        g.Release();
+        Assert.Equal(CameraGesture.None, g.Move(new Point2(30, 30), true, false, false, shift).Gesture);
+    }
+
+    [Fact]
+    public void Shift_without_a_button_does_not_pan_and_releasing_shift_restores_orbit()
+    {
+        var g = new PointerGestures(new DragGesture());
+        g.Press(new Point2(0, 0));
+        Assert.Equal(CameraGesture.None, g.Move(new Point2(1, 0), false, false, false, true).Gesture);
+        Assert.Equal(CameraGesture.Pan, g.Move(new Point2(6, 0), true, false, false, true).Gesture);
+        Assert.Equal(CameraGesture.Orbit, g.Move(new Point2(7, 0), true, false, false).Gesture);
+    }
+
     [Fact]
     public void Left_drag_orbits_only_after_the_threshold()
     {

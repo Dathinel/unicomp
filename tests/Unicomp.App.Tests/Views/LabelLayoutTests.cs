@@ -1,10 +1,29 @@
 using System.Numerics;
 using Unicomp.App.Views.Canvas.Logic;
+using Unicomp.Core.Catalog;
+using Unicomp.Core.Editor;
+using Unicomp.Core.Nets;
+using Ray = Unicomp.Core.Geometry.Ray;
 
 namespace Unicomp.App.Tests.Views;
 
 public sealed class LabelLayoutTests
 {
+    [Fact]
+    public void Pin_names_follow_the_visibility_setting()
+    {
+        var catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
+        var session = new EditorSession(catalog);
+        using var live = session.Live;
+        session.BeginPlace("Resistencia_4k7");
+        var at = new Breadboard(BreadboardKind.Points830).Position(new Hole("c", 10));
+        var ray = new Ray(at.ToNumerics() + Vector3.UnitY * 0.1f, -Vector3.UnitY);
+        session.MoveCursor(ray);
+        session.Click(ray);
+        Assert.NotEmpty(LabelLayout.Pins(session, null, show: true));
+        Assert.Empty(LabelLayout.Pins(session, null, show: false));
+    }
+
     [Fact]
     public void Dense_headers_and_references_never_paint_intersecting_rectangles()
     {

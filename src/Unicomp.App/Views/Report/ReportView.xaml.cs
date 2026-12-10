@@ -21,6 +21,7 @@ internal sealed partial class ReportView : UserControl
     public ReportView() => InitializeComponent();
 
     public ReportModel Model => _model;
+    public Logic.AuthorshipLoader? AuthorshipLoader { get; set; }
 
     public event Action? SaveRequested;
     public event Action? SaveWordRequested;
@@ -37,6 +38,8 @@ internal sealed partial class ReportView : UserControl
         NotesBox.Text = model.Notes;
         ConnectionsBox.IsChecked = Has(ReportSections.Connections);
         CommentsBox.IsChecked = Has(ReportSections.Comments);
+        AuthorshipBox.IsChecked = Has(ReportSections.Authorship);
+        AuthorshipBox.Visibility = model.Authorship is null && AuthorshipLoader is null ? Visibility.Collapsed : Visibility.Visible;
         // Sin proyecto en carpeta no hay comentarios que anexar.
         CommentsBox.Visibility = model.Comments is null ? Visibility.Collapsed : Visibility.Visible;
         (TopViewBox.IsChecked, PerspectiveBox.IsChecked, SchematicBox.IsChecked, MaterialsBox.IsChecked, MeasurementsBox.IsChecked) =
@@ -77,10 +80,39 @@ internal sealed partial class ReportView : UserControl
             _ when box == WarningsBox => ReportSections.Warnings,
             _ when box == GuideBox => ReportSections.Guide,
             _ when box == CommentsBox => ReportSections.Comments,
+            _ when box == AuthorshipBox => ReportSections.Authorship,
             _ => ReportSections.Notes,
         };
         _model.Sections = box.IsChecked == true ? _model.Sections | section : _model.Sections & ~section;
+        if (section == ReportSections.Authorship && box.IsChecked == true && _model.Authorship is null && AuthorshipLoader is not null)
+        {
+            _model.Sections &= ~ReportSections.Authorship;
+            UiTask.Run(LoadAuthorshipAsync());
+            return;
+        }
         RebuildPreview();
+    }
+
+    private async Task LoadAuthorshipAsync()
+    {
+        var model = _model;
+        var loader = AuthorshipLoader!;
+        AuthorshipBox.IsEnabled = SaveButton.IsEnabled = SaveWordButton.IsEnabled = false;
+        AuthorshipStatus.Text = "Leyendo el historial…";
+        try
+        {
+            var table = await loader.LoadAsync(true);
+            if (!ReferenceEquals(model, _model)) return;
+            model.Authorship = table;
+            if (table is not null) model.Sections |= ReportSections.Authorship;
+            else AuthorshipBox.IsChecked = false;
+            AuthorshipStatus.Text = loader.Error ?? "";
+            RebuildPreview();
+        }
+        finally
+        {
+            if (ReferenceEquals(model, _model)) AuthorshipBox.IsEnabled = SaveButton.IsEnabled = SaveWordButton.IsEnabled = true;
+        }
     }
 
     private void OnSave(object sender, RoutedEventArgs e) => SaveRequested?.Invoke();
@@ -174,6 +206,12 @@ internal sealed partial class ReportView : UserControl
             Preview.Children.Add(Block(model.Notes.Length > 0 ? model.Notes : "Sin notas.", 12, wrap: true));
         }
 
+        if (s.HasFlag(ReportSections.Authorship))
+        {
+            Section("Quién hizo qué");
+            AddTable(model.Authorship, "No hay partes ni historial declarados.");
+            Preview.Children.Add(Block(Unicomp.Core.Collab.ProjectTeam.AuthorshipNote, 12, wrap: true));
+        }
         if (s.HasFlag(ReportSections.Comments))
         {
             Section("Anexo: comentarios resueltos");
