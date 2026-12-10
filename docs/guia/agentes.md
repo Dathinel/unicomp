@@ -16,6 +16,7 @@ Unicomp.exe --cli --lote pasos.jsonl --carpeta C:\trabajo --salida C:\trabajo\re
 - `--mcp` es un servidor MCP por la entrada y la salida estándar, para Claude u otro cliente MCP: una herramienta `unicomp_…` por orden.
 - `--carpeta` (repetible) es lo único que el agente puede leer o escribir; sin ella no hay archivos. `--proyecto` abre un montaje al empezar.
 - `--confirmar` permite sobrescribir y descartar; `--simular` no cambia nada y dice qué haría.
+- Deshacer solo llega hasta lo que hizo el agente: para deshacer un paso tuyo hace falta `--confirmar` y, con la app abierta, tu permiso en pantalla.
 - En PowerShell la salida solo llega con una tubería (`| Out-String`) o con `--salida`.
 
 ## Con Unicomp abierto

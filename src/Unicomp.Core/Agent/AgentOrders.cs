@@ -85,13 +85,13 @@ public static partial class AgentOrders
         new("wire.remove", "Quita un cable del montaje.", OrderTraits.Edits | OrderTraits.Deletes, [new("id", ArgKind.Text, true)], WireRemove),
         new("wire.set", "Color y forma de un cable.", OrderTraits.Edits, [new("id", ArgKind.Text, true), new("color", ArgKind.Text), new("shape", ArgKind.Text)], WireSet),
         new("schematic.arrange", "Ordena el esquema.", OrderTraits.Edits, [new("all", ArgKind.Boolean)], SchematicArrange),
-        new("sim.reset", "Reinicia la simulación.", OrderTraits.None, [], (c, _) => c.Session.Live.Reset()),
+        new("sim.reset", "Reinicia la simulación.", OrderTraits.None, [], (c, _) => { NoMicros(c); c.Session.Live.Reset(); }),
         new("sim.advance", "Avanza la simulación pausada.", OrderTraits.None, [new("seconds", ArgKind.Number, true)], SimAdvance),
         new("sim.read", "Tensiones de los pines.", OrderTraits.None, [new("pins", ArgKind.Array, true)], SimRead),
         new("meter.read", "Mide entre terminales.", OrderTraits.None, [new("function", ArgKind.Text, true), new("a", ArgKind.Text, true), new("b", ArgKind.Text)], MeterRead),
         new("measurement.note", "Anota la medida actual.", OrderTraits.Edits, [new("label", ArgKind.Text, true)], MeasurementNote),
-        new("edit.undo", "Deshace pasos.", OrderTraits.Edits, [new("count", ArgKind.Whole)], (c, _) => Repeat(c, undo: true)),
-        new("edit.redo", "Rehace pasos.", OrderTraits.Edits, [new("count", ArgKind.Whole)], (c, _) => Repeat(c, undo: false)),
+        new("edit.undo", "Deshace pasos del agente; los de la persona piden confirm y su permiso.", OrderTraits.Edits, [new("count", ArgKind.Whole)], RunAsync: UndoAsync),
+        new("edit.redo", "Rehace pasos.", OrderTraits.Edits, [new("count", ArgKind.Whole)], Redo),
         new("batch", "Varias órdenes de edición como un solo paso de deshacer; si una falla, no queda ninguna.", OrderTraits.Edits,
             [new("label", ArgKind.Text, true), new("orders", ArgKind.Array, true)], Batch),
         new("bom.get", "Lista de materiales.", OrderTraits.None, [], BomGet),
@@ -137,7 +137,13 @@ public static partial class AgentOrders
     internal static Terminal TerminalOf(EditorSession session, string text)
     {
         int dot = text.IndexOf('.', StringComparison.Ordinal);
-        if (dot > 0 && session.Views.Circuit.Components.Any(c => c.Reference == text[..dot])) return Terminal.Of(new PinRef(text[..dot], text[(dot + 1)..]));
+        if (dot > 0 && session.Views.Circuit.Components.Any(c => c.Reference == text[..dot]))
+        {
+            // El nombre canónico del pin, y solo si la pieza lo tiene: un pin inventado se guardaría y rompería todo lo que lo resuelve después.
+            var pin = session.Definition(text[..dot])?.Pins.FirstOrDefault(p => p.Matches(text[(dot + 1)..])) ?? throw AgentException.NotFound("pin", text);
+            return Terminal.Of(new PinRef(text[..dot], pin.Name));
+        }
+
         if (Hole.TryParse(text, out Hole hole)) return Terminal.Of(hole);
         throw AgentException.NotFound(dot > 0 ? "component" : "hole", text);
     }
@@ -146,8 +152,8 @@ public static partial class AgentOrders
     {
         if (!call.Has(name)) return null;
         JsonElement value = call.Args.GetProperty(name);
-        if (value.ValueKind == JsonValueKind.Number) return value.GetDouble();
-        if (value.ValueKind == JsonValueKind.String && UnitValue.TryParse(value.GetString(), out double parsed)) return parsed;
+        if (value.ValueKind == JsonValueKind.Number && value.GetDouble() is var number && double.IsFinite(number)) return number;
+        if (value.ValueKind == JsonValueKind.String && UnitValue.TryParse(value.GetString(), out double parsed) && double.IsFinite(parsed)) return parsed;
         throw new AgentException("bad_args", $"«{name}» debe ser un número o un texto con unidad («4k7»).");
     }
 
@@ -270,12 +276,7 @@ public static partial class AgentOrders
         if (views.Catalog.Find(definition) is null) throw AgentException.NotFound("definition", definition);
         Hole? hole = call.TextOrNull("hole") is { } h ? HoleOf(h) : null;
         Vector3? free = null;
-        if (call.Has("free"))
-        {
-            JsonElement f = call.Args.GetProperty("free");
-            if (f.GetArrayLength() != 3 || f.EnumerateArray().Any(n => n.ValueKind != JsonValueKind.Number)) throw new AgentException("bad_args", "«free» es [x,y,z] en metros.");
-            free = new Vector3(f[0].GetSingle(), f[1].GetSingle(), f[2].GetSingle());
-        }
+        if (call.Has("free")) free = FreeOf(call);
 
         string? wanted = call.TextOrNull("reference");
         if (wanted is not null && !ReferencePattern().IsMatch(wanted)) throw new AgentException("bad_args", "Una referencia es una letra seguida de hasta 31 letras, cifras o «_».");
@@ -310,14 +311,37 @@ public static partial class AgentOrders
         if (views.Layout.Wires.FirstOrDefault(w => !before.Contains(w.Id)) is { } wire) call.Result.WriteString("id", wire.Id);
     }
 
-    private static void Repeat(AgentCall call, bool undo)
+    private static async Task UndoAsync(AgentCall call, AgentDispatcher dispatcher)
     {
         int count = Math.Clamp(call.Whole("count", 1), 1, 100), done = 0;
         var history = call.Session.Views.History;
-        for (; done < count && (undo ? history.CanUndo : history.CanRedo); done++)
+        // En simulación se deshace sobre la copia: no hay nada de la persona que perder.
+        bool allowed = call.DryRun;
+        for (; done < count && history.CanUndo; done++)
         {
-            if (undo) call.Session.Undo();
-            else call.Session.Redo();
+            if (!allowed && !dispatcher.OwnsTop(history))
+            {
+                // Un paso de la persona: con la siguiente edición ya no podría rehacerlo. Lo propio ya deshecho se queda deshecho.
+                if (done > 0) break;
+                await call.AuthorizeAsync("deshacer pasos que no hizo el agente", [history.UndoLabel ?? ""]).ConfigureAwait(true);
+                allowed = true;
+            }
+
+            if (dispatcher.OwnsTop(history)) dispatcher.ForgetOwn();
+            call.Session.Undo();
+        }
+
+        call.Result.WriteNumber("done", done);
+    }
+
+    private static void Redo(AgentCall call, AgentDispatcher dispatcher)
+    {
+        int count = Math.Clamp(call.Whole("count", 1), 1, 100), done = 0;
+        var history = call.Session.Views.History;
+        for (; done < count && history.CanRedo; done++)
+        {
+            call.Session.Redo();
+            if (!call.DryRun) dispatcher.Own(history);
         }
 
         call.Result.WriteNumber("done", done);
@@ -332,6 +356,7 @@ public static partial class AgentOrders
         {
             if (item.ValueKind != JsonValueKind.Object || !item.TryGetProperty("op", out JsonElement op) || op.ValueKind != JsonValueKind.String)
                 throw new AgentException("bad_args", "Cada orden del lote es {\"op\":…,\"args\":{…}}.");
+            if (item.EnumerateObject().Any(p => p.Name is not ("op" or "args"))) throw new AgentException("bad_args", "Cada orden del lote es {\"op\":…,\"args\":{…}}.");
             OrderSpec spec = Find(op.GetString()!) ?? throw new AgentException("unknown_order", $"Orden desconocida: {op.GetString()}");
             // Solo ediciones síncronas del documento: ni archivos, ni deshacer, ni otro lote dentro del grupo.
             if (spec.Run is null || spec.Flags != OrderTraits.Edits && spec.Flags != (OrderTraits.Edits | OrderTraits.Deletes) || spec.Name is "batch" or "edit.undo" or "edit.redo" or "project.setInfo")

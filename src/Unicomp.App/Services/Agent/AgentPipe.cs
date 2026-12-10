@@ -33,11 +33,12 @@ public sealed class AgentPipe : IDisposable
     private readonly Action<string> _notice;
     private readonly Action<string> _rejected;
     private readonly CancellationTokenSource _stop = new();
-    private volatile NamedPipeServerStream? _server;
+    private readonly NamedPipeServerStream _server;
 
-    private AgentPipe(AgentPipeOptions options, Func<string, Task<string>> execute, Action<string> notice, Action<string> rejected)
+    private AgentPipe(AgentPipeOptions options, NamedPipeServerStream server, Func<string, Task<string>> execute, Action<string> notice, Action<string> rejected)
     {
         _options = options;
+        _server = server;
         _execute = execute;
         _notice = notice;
         _rejected = rejected;
@@ -81,8 +82,8 @@ public sealed class AgentPipe : IDisposable
             return null;
         }
 
-        var pipe = new AgentPipe(options, execute, notice, rejected ?? (_ => { }));
-        pipe.Completion = Task.Run(() => pipe.ListenAsync(first));
+        var pipe = new AgentPipe(options, first, execute, notice, rejected ?? (_ => { }));
+        pipe.Completion = Task.Run(pipe.ListenAsync);
         return pipe;
     }
 
@@ -90,17 +91,19 @@ public sealed class AgentPipe : IDisposable
     private static NamedPipeServerStream Create(string name) => new(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
         PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly | PipeOptions.FirstPipeInstance);
 
-    private async Task ListenAsync(NamedPipeServerStream server)
+    // Una sola instancia toda la vida de la puerta: entre clientes y durante el bloqueo se desconecta, no se suelta,
+    // así nadie puede ocupar el nombre y recibir el token del agente.
+    private async Task ListenAsync()
     {
         int failures = 0;
         try
         {
             while (true)
             {
-                _server = server;
-                await server.WaitForConnectionAsync(_stop.Token).ConfigureAwait(false);
-                bool authorized = await ServeAsync(server).ConfigureAwait(false);
-                await server.DisposeAsync().ConfigureAwait(false);
+                await _server.WaitForConnectionAsync(_stop.Token).ConfigureAwait(false);
+                bool authorized = await ServeAsync(_server).ConfigureAwait(false);
+                await DrainAsync().ConfigureAwait(false);
+                _server.Disconnect();
                 failures = authorized ? 0 : failures + 1;
                 if (failures >= _options.MaxFailures)
                 {
@@ -110,19 +113,20 @@ public sealed class AgentPipe : IDisposable
                 }
 
                 _stop.Token.ThrowIfCancellationRequested();
-                server = Create(_options.Name);
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
         {
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+#pragma warning disable CA1031 // Nada de lo que mande un cliente puede apagar la puerta en silencio: se avisa y se deja de escuchar.
+        catch (Exception ex)
+#pragma warning restore CA1031
         {
             if (!_stop.IsCancellationRequested) _notice("La puerta para agentes se cerró: " + ex.Message);
         }
         finally
         {
-            await server.DisposeAsync().ConfigureAwait(false);
+            await _server.DisposeAsync().ConfigureAwait(false);
         }
     }
 
@@ -138,23 +142,61 @@ public sealed class AgentPipe : IDisposable
             if (!authorized)
             {
                 _rejected("unauthorized");
-                await writer.WriteLineAsync("{\"v\":1,\"ok\":false,\"error\":{\"code\":\"unauthorized\",\"message\":\"Falta el token de la puerta o no es el vigente.\"}}").ConfigureAwait(false);
+                await WriteAsync(writer, "{\"v\":1,\"ok\":false,\"error\":{\"code\":\"unauthorized\",\"message\":\"Falta el token de la puerta o no es el vigente.\"}}").ConfigureAwait(false);
                 return false;
             }
 
-            await writer.WriteLineAsync($"{{\"v\":1,\"ok\":true,\"schema\":\"{AgentDispatcher.SchemaVersion}\"}}").ConfigureAwait(false);
+            await WriteAsync(writer, $"{{\"v\":1,\"ok\":true,\"schema\":\"{AgentDispatcher.SchemaVersion}\"}}").ConfigureAwait(false);
             while (await ReadAsync(reader, _options.Idle).ConfigureAwait(false) is { } line)
             {
                 if (string.IsNullOrWhiteSpace(line)) continue;
-                await writer.WriteLineAsync(await _execute(line).ConfigureAwait(false)).ConfigureAwait(false);
+                string response;
+                try
+                {
+                    response = await _execute(line).ConfigureAwait(false);
+                }
+#pragma warning disable CA1031 // El despachador ya responde a todo; si aun así algo escapa, el cliente recibe un error y la puerta sigue.
+                catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+                {
+                    response = "{\"v\":1,\"ok\":false,\"error\":{\"code\":\"internal\",\"message\":\"La orden falló dentro de Unicomp.\"}}";
+                    _notice("Una orden de un agente falló dentro de Unicomp: " + ex.Message);
+                }
+
+                await WriteAsync(writer, response).ConfigureAwait(false);
             }
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException || ex is OperationCanceledException && !_stop.IsCancellationRequested)
         {
-            // El cliente se fue o la puerta se apagó a mitad.
+            // El cliente se fue, dejó de leer o la puerta se apagó a mitad.
         }
 
         return authorized;
+    }
+
+    // Desconectar tira lo que el cliente aún no leyó: se le da un plazo para leer la respuesta y cerrar su extremo.
+    private async Task DrainAsync()
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        timeout.CancelAfter(_options.Hello);
+        byte[] scrap = new byte[256];
+        try
+        {
+            while (await _server.ReadAsync(scrap, timeout.Token).ConfigureAwait(false) > 0)
+            {
+            }
+        }
+        catch (Exception ex) when (ex is IOException || ex is OperationCanceledException && !_stop.IsCancellationRequested)
+        {
+        }
+    }
+
+    // Con plazo: un cliente que no lee no retiene la puerta.
+    private async Task WriteAsync(StreamWriter writer, string line)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        timeout.CancelAfter(_options.Hello);
+        await writer.WriteLineAsync(line.AsMemory(), timeout.Token).ConfigureAwait(false);
     }
 
     /// <summary>Una línea, o null si el cliente cerró o calló más de <paramref name="limit"/>.</summary>
@@ -182,7 +224,8 @@ public sealed class AgentPipe : IDisposable
                 || token.ValueKind != JsonValueKind.String) return false;
             return CryptographicOperations.FixedTimeEquals(SHA256.HashData(Encoding.UTF8.GetBytes(token.GetString()!)), Convert.FromHexString(_options.TokenHash));
         }
-        catch (Exception ex) when (ex is JsonException or FormatException)
+        // InvalidOperationException: un token con UTF-16 mal formado (un sustituto suelto).
+        catch (Exception ex) when (ex is JsonException or FormatException or InvalidOperationException)
         {
             return false;
         }
@@ -245,7 +288,7 @@ public sealed class AgentPipe : IDisposable
     public void Dispose()
     {
         _stop.Cancel();
-        _server?.Dispose();
+        _server.Dispose();
         _stop.Dispose();
     }
 }

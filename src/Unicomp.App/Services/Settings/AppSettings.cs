@@ -197,6 +197,7 @@ public sealed class AppSettings
     {
         Version = Math.Max(Version, CurrentVersion);
         PhaseDurations ??= [];
+        AgentFolders ??= [];
         WindowWidth = WindowWidth == 0 ? 0 : Clamp(WindowWidth, 800, 10000, 0);
         WindowHeight = WindowHeight == 0 ? 0 : Clamp(WindowHeight, 500, 10000, 0);
         WindowX = WindowX is { } x && double.IsFinite(x) ? Math.Clamp(x, -20000, 20000) : null;

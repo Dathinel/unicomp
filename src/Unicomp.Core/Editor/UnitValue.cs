@@ -27,7 +27,7 @@ public static class UnitValue
             // «2M2» es 2,2 M; «4.7k» lleva el prefijo al final.
             t = at == t.Length - 1 ? t[..at] : t.Contains('.', StringComparison.Ordinal) ? "" : t[..at] + "." + t[(at + 1)..];
         }
-        if (!double.TryParse(t, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var v) || v <= 0) return false;
+        if (!double.TryParse(t, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var v) || !(v > 0) || !double.IsFinite(v * factor)) return false;
         value = v * factor;
         return true;
     }

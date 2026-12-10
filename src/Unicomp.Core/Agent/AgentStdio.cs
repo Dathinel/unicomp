@@ -16,8 +16,21 @@ public static class AgentStdio
         return ToolPrefix + order.Name.Replace('.', '_');
     }
 
+    /// <summary>La orden de la línea de órdenes: lo que sigue a <c>--cli</c>, o a <c>--conectar</c> en «--cli --conectar orden».</summary>
+    public static string OrderOf(string[] args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        foreach (string flag in new[] { "--cli", "--conectar" })
+        {
+            int at = Array.FindIndex(args, a => a.Equals(flag, StringComparison.OrdinalIgnoreCase));
+            if (at >= 0 && at + 1 < args.Length && args[at + 1].Length > 0 && !args[at + 1].StartsWith("--", StringComparison.Ordinal)) return args[at + 1];
+        }
+
+        throw new AgentException("bad_args", "Uso: Unicomp.exe --cli <orden> [--args '{…}'] | --cli --lote <archivo.jsonl | ->");
+    }
+
     /// <summary>La petición del esquema para una orden suelta de la línea de órdenes.</summary>
-    public static string Request(string order, string? argsJson, bool confirm, string id = "1")
+    public static string Request(string order, string? argsJson, bool confirm, string id = "1", bool dryRun = false)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var w = new Utf8JsonWriter(buffer))
@@ -38,6 +51,7 @@ public static class AgentStdio
             }
 
             if (confirm) w.WriteBoolean("confirm", true);
+            if (dryRun) w.WriteBoolean("dryRun", true);
             w.WriteEndObject();
         }
 

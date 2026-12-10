@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
 using Unicomp.Core.Catalog;
+using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Serialization;
 
@@ -54,7 +55,9 @@ public sealed class AgentCall(AgentHost host, EditorSession session, JsonElement
 
     public string Text(string name) => Args.GetProperty(name).GetString()!;
     public string? TextOrNull(string name) => Has(name) ? Text(name) : null;
-    public double Number(string name) => Args.GetProperty(name).GetDouble();
+    public double Number(string name) =>
+        Args.GetProperty(name).GetDouble() is var number && double.IsFinite(number) && float.IsFinite((float)number)
+            ? number : throw new AgentException("bad_args", $"«{name}» debe ser un número finito.");
     public double? NumberOrNull(string name) => Has(name) ? Number(name) : null;
     public int Whole(string name, int fallback) => Has(name) ? Args.GetProperty(name).GetInt32() : fallback;
     public bool Flag(string name) => Has(name) && Args.GetProperty(name).GetBoolean();
@@ -119,6 +122,22 @@ public sealed class AgentDispatcher(AgentHost host, ComponentCatalog catalog)
     private static readonly JsonDocumentOptions Parsing = new() { MaxDepth = 32 };
     private static readonly JsonElement NoArgs = JsonDocument.Parse("{}").RootElement.Clone();
     private EditorSession? _rehearsal;
+    private readonly List<object> _own = [];
+
+    /// <summary>El montaje que abrió el agente con <c>project.open</c>: guardarlo encima sin ruta también es sobrescribir.</summary>
+    internal string? OpenedPath { get; set; }
+
+    /// <summary>¿El paso de arriba del historial lo empujó este agente? Deshacer lo de la persona pide su permiso.</summary>
+    internal bool OwnsTop(EditHistory history) => history.Top is { } top && _own.Count > 0 && ReferenceEquals(_own[^1], top);
+
+    internal void ForgetOwn() => _own.RemoveAt(_own.Count - 1);
+
+    internal void Own(EditHistory history)
+    {
+        if (history.Top is not { } top) return;
+        _own.Add(top);
+        if (_own.Count > 1000) _own.RemoveAt(0);
+    }
 
     public AgentHost Host { get; } = host;
 
@@ -181,6 +200,7 @@ public sealed class AgentDispatcher(AgentHost host, ComponentCatalog catalog)
                 w.WriteBoolean("ok", true);
                 w.WriteStartObject("result");
                 EditorSession session = dryRun ? Rehearsal() : Host.Session();
+                object? topBefore = session.Views.History.Top;
                 var call = new AgentCall(Host, session, args, w, dryRun, confirm);
                 if (spec.RunAsync is { } runAsync) await runAsync(call, this).ConfigureAwait(true);
                 else spec.Run!(call, this);
@@ -188,8 +208,10 @@ public sealed class AgentDispatcher(AgentHost host, ComponentCatalog catalog)
                 w.WriteEndObject();
                 // Tras RunAsync la sesión del anfitrión puede ser otra (project.new, project.open).
                 session = dryRun ? Rehearsal() : Host.Session();
+                if (!dryRun && (spec.Flags & OrderTraits.DiscardsDocument) != 0) _own.Clear();
                 if ((spec.Flags & OrderTraits.Edits) != 0)
                 {
+                    if (!dryRun && order is not ("edit.undo" or "edit.redo") && !ReferenceEquals(session.Views.History.Top, topBefore)) Own(session.Views.History);
                     session.ViewsChanged();
                     await session.Analysis.ConfigureAwait(true);
                     if (!dryRun)
@@ -217,6 +239,12 @@ public sealed class AgentDispatcher(AgentHost host, ComponentCatalog catalog)
         {
             // El núcleo rechaza así una edición imposible (referencia que no existe, hueco ocupado): el documento queda como estaba.
             failure = new AgentException(ex is KeyNotFoundException ? "not_found" : "invalid_state", ex.Message);
+        }
+#pragma warning disable CA1031 // Frontera con el agente: nada de lo que mande puede tumbar el proceso ni dejar la llamada sin respuesta ni registro.
+        catch (Exception ex)
+#pragma warning restore CA1031
+        {
+            failure = new AgentException("internal", ex.Message);
         }
 
         if (failure is not null)

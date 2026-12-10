@@ -65,18 +65,28 @@ internal static class AgentMain
         var folders = new List<string>();
         for (int i = 0; i + 1 < args.Length; i++)
         {
-            if (args[i].Equals("--carpeta", StringComparison.OrdinalIgnoreCase)) folders.Add(args[i + 1]);
+            if (!args[i].Equals("--carpeta", StringComparison.OrdinalIgnoreCase)) continue;
+            if (!Path.IsPathFullyQualified(args[i + 1])) throw new AgentException("bad_args", $"--carpeta pide una ruta completa: {args[i + 1]}");
+            folders.Add(args[i + 1]);
         }
 
         if (Has(args, "--conectar"))
         {
             // La app abierta ya tiene su sesión, sus carpetas y sus permisos: aquí solo se llevan las peticiones.
             if (Has(args, "--mcp")) throw new AgentException("bad_args", "--conectar va con --cli.");
+            // Lo que aquí no tiene efecto se rechaza: quien pide un ensayo no puede acabar editando de verdad.
+            foreach (string ignored in new[] { "--carpeta", "--proyecto", "--escenario" })
+            {
+                if (Has(args, ignored)) throw new AgentException("bad_args", $"{ignored} no vale con --conectar: la app abierta usa su montaje y las carpetas de Preferencias.");
+            }
+
+            if (Has(args, "--lote") && (Has(args, "--simular") || Has(args, "--confirmar")))
+                throw new AgentException("bad_args", "Con --conectar --lote, «dryRun» y «confirm» van en cada petición del archivo.");
             using TextReader requests = ValueOf(args, "--lote") switch
             {
                 "-" => new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false)),
                 { } file => new StreamReader(file, Encoding.UTF8),
-                null => new StringReader(AgentStdio.Request(ValueOf(args, "--cli") ?? "", ValueOf(args, "--args"), Has(args, "--confirmar"))),
+                null => new StringReader(AgentStdio.Request(AgentStdio.OrderOf(args), ValueOf(args, "--args"), Has(args, "--confirmar"), dryRun: Has(args, "--simular"))),
             };
             return await AgentPipe.ConnectAsync(AgentPipe.NameFor(AppDataPaths.Root), Environment.GetEnvironmentVariable(AgentPipe.TokenVariable), requests, output).ConfigureAwait(true);
         }
@@ -104,8 +114,7 @@ internal static class AgentMain
             return await AgentStdio.RunLinesAsync(host.Dispatcher, lines, output).ConfigureAwait(true);
         }
 
-        string order = ValueOf(args, "--cli") ?? "";
-        if (order.Length == 0 || order.StartsWith("--", StringComparison.Ordinal)) throw new AgentException("bad_args", "Uso: Unicomp.exe --cli <orden> [--args '{…}'] | --cli --lote <archivo.jsonl | ->");
+        string order = AgentStdio.OrderOf(args);
         string response = await host.Dispatcher.ExecuteAsync(AgentStdio.Request(order, ValueOf(args, "--args"), options.Confirm), "cli").ConfigureAwait(true);
         await output.WriteLineAsync(response).ConfigureAwait(true);
         return AgentStdio.Succeeded(response) ? 0 : 2;

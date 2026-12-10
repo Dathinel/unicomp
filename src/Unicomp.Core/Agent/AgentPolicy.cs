@@ -24,10 +24,14 @@ public sealed class AgentException(string code, string message, Action<Utf8JsonW
 /// </summary>
 public sealed class AgentPolicy(IEnumerable<string> folders, IEnumerable<string>? forbidden = null)
 {
-    private readonly string[] _folders = [.. folders.Select(Normalize)];
+    // Una carpeta relativa dependería de la carpeta de trabajo del proceso: no autoriza nada.
+    private readonly string[] _folders = [.. folders.Where(f => !string.IsNullOrWhiteSpace(f) && System.IO.Path.IsPathFullyQualified(f)).Select(Normalize)];
     private readonly string[] _forbidden = [.. (forbidden ?? []).Select(Normalize)];
 
     public IReadOnlyList<string> Folders => _folders;
+
+    // Propio y no SafePaths.IsInside: la raíz de una unidad («D:\») ya acaba en barra.
+    private static bool Inside(string full, string folder) => full.StartsWith(folder.EndsWith('\\') ? folder : folder + '\\', StringComparison.OrdinalIgnoreCase);
 
     private static string Normalize(string folder) => System.IO.Path.TrimEndingDirectorySeparator(System.IO.Path.GetFullPath(folder));
 
@@ -51,11 +55,12 @@ public sealed class AgentPolicy(IEnumerable<string> folders, IEnumerable<string>
         }
 
         string full = System.IO.Path.GetFullPath(slashed);
-        string? root = _folders.FirstOrDefault(f => SafePaths.IsInside(full, f));
+        string? root = _folders.FirstOrDefault(f => Inside(full, f));
         if (root is null) throw AgentException.Path("outside", path);
-        if (_forbidden.Any(f => full.Equals(f, StringComparison.OrdinalIgnoreCase) || SafePaths.IsInside(full, f))) throw AgentException.Path("denied", path);
-        string[] below = full[(root.Length + 1)..].Split('\\');
-        if (below.Any(s => s.Equals(".git", StringComparison.OrdinalIgnoreCase))) throw AgentException.Path("denied", path);
+        if (_forbidden.Any(f => full.Equals(f, StringComparison.OrdinalIgnoreCase) || Inside(full, f))) throw AgentException.Path("denied", path);
+        string[] below = full[root.Length..].TrimStart('\\').Split('\\');
+        // «~»: un nombre corto 8.3 (VEDADA~1) llegaría a una carpeta vedada sin que el texto coincida.
+        if (below.Any(s => s.Equals(".git", StringComparison.OrdinalIgnoreCase) || s.Contains('~', StringComparison.Ordinal))) throw AgentException.Path("denied", path);
         if (extensions.Length > 0 && !extensions.Contains(System.IO.Path.GetExtension(full), StringComparer.OrdinalIgnoreCase)) throw AgentException.Path("extension", path);
         CheckReparse(root, below, path);
         return full;
@@ -134,7 +139,7 @@ public sealed class AgentLog(string directory, TimeProvider? time = null)
             lock (_gate)
             {
                 System.IO.Directory.CreateDirectory(Directory);
-                using var probe = new FileStream(FileOf(_time.GetLocalNow()), FileMode.Append, FileAccess.Write, FileShare.Read);
+                using var probe = new FileStream(FileOf(_time.GetLocalNow()), FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
                 Prune();
             }
         }
@@ -144,8 +149,22 @@ public sealed class AgentLog(string directory, TimeProvider? time = null)
         }
     }
 
+    private const int MaxArgsBytes = 16 * 1024;
+
     public void Append(string origin, string order, JsonElement args, bool dryRun, string code, long milliseconds)
     {
+        // Un texto con UTF-16 mal formado (un sustituto suelto) no se puede leer: la línea se escribe igual, sin los argumentos.
+        var redacted = new System.Buffers.ArrayBufferWriter<byte>();
+        try
+        {
+            using var r = new Utf8JsonWriter(redacted);
+            Redact(r, args, null);
+        }
+        catch (InvalidOperationException)
+        {
+            redacted.ResetWrittenCount();
+        }
+
         var buffer = new System.Buffers.ArrayBufferWriter<byte>();
         using (var w = new Utf8JsonWriter(buffer))
         {
@@ -153,9 +172,10 @@ public sealed class AgentLog(string directory, TimeProvider? time = null)
             w.WriteStartObject();
             w.WriteString("t", now.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
             w.WriteString("origin", origin);
-            w.WriteString("op", order);
+            w.WriteString("op", order.Length > LongText ? order[..LongText] : order);
             w.WritePropertyName("args");
-            Redact(w, args, null);
+            if (redacted.WrittenCount is > 0 and <= MaxArgsBytes) w.WriteRawValue(redacted.WrittenSpan, skipInputValidation: true);
+            else w.WriteStringValue(redacted.WrittenCount == 0 ? "ilegible" : "recortado");
             w.WriteBoolean("dryRun", dryRun);
             w.WriteString("code", code);
             w.WriteNumber("ms", milliseconds);
@@ -165,7 +185,8 @@ public sealed class AgentLog(string directory, TimeProvider? time = null)
         lock (_gate)
         {
             System.IO.Directory.CreateDirectory(Directory);
-            using var stream = new FileStream(FileOf(_time.GetLocalNow()), FileMode.Append, FileAccess.Write, FileShare.Read);
+            // La app con la puerta y un --cli pueden escribir a la vez en el mismo día.
+            using var stream = new FileStream(FileOf(_time.GetLocalNow()), FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
             stream.Write(buffer.WrittenSpan);
             stream.WriteByte((byte)'\n');
         }

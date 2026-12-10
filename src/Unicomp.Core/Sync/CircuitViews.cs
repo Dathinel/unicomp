@@ -663,10 +663,12 @@ public sealed partial class CircuitViews(ComponentCatalog catalog, Assembly asse
         Notice = null;
         var before = AssemblyJson.Write(Assembly);
         var beforePending = _schematicPending;
+        string after;
         try
         {
             apply();
             Reconcile(from3D);
+            after = AssemblyJson.Write(Assembly);
         }
         catch
         {
@@ -676,7 +678,6 @@ public sealed partial class CircuitViews(ComponentCatalog catalog, Assembly asse
             _laidOut = null;
             throw;
         }
-        var after = AssemblyJson.Write(Assembly);
         var afterPending = _schematicPending;
         History.Execute(label,
             () => { Assembly = Restore(after); _snapshot = after; _schematicPending = afterPending || _reveal.Count > 0; _laidOut = null; Bump(visual, warnings); },

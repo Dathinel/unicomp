@@ -7,8 +7,16 @@ namespace Unicomp.Core.Agent;
 
 public static partial class AgentOrders
 {
+    /// <summary>Con un micro con programa, simular arrancaría su emulador (un proceso): fuera de la 1.0.</summary>
+    private static void NoMicros(AgentCall call)
+    {
+        if (call.Session.Live.Micros?.Emulated(call.Session.Views.Circuit, call.Session.Views.Catalog).Count > 0)
+            throw new AgentException("invalid_state", "El montaje tiene un micro con programa cargado: la simulación con micros no está en la API 1.0.");
+    }
+
     private static void SimAdvance(AgentCall call, AgentDispatcher dispatcher)
     {
+        NoMicros(call);
         double seconds = call.Number("seconds");
         if (!double.IsFinite(seconds) || seconds <= 0 || seconds > call.Host.MaxAdvanceSeconds) throw new AgentException("limit", $"«seconds» debe ser mayor que cero y no pasar de {call.Host.MaxAdvanceSeconds}.");
         call.Session.Live.Pause();
@@ -55,6 +63,7 @@ public static partial class AgentOrders
         Unicomp.Core.Nets.Terminal Terminal(string text) => text.Contains('.', StringComparison.Ordinal) ? Unicomp.Core.Nets.Terminal.Of(PinOf(call, text)) : TerminalOf(call.Session, text);
         var a = Terminal(call.Text("a"));
         var b = call.TextOrNull("b") is { } text ? Terminal(text) : (Unicomp.Core.Nets.Terminal?)null;
+        NoMicros(call);
         call.Session.SetProbes(a, b);
         var reading = call.Session.Meter(function);
         if (reading?.Value is { } value && double.IsFinite(value)) call.Result.WriteNumber("value", value);

@@ -127,8 +127,8 @@ Una línea JSON por mensaje, UTF-8, máximo 1 MiB, profundidad 32.
   - Terminal: un pin o un hueco.
   - Posición libre: `[x,y,z]` en metros.
   - Valor: número, o texto con unidad por `UnitValue.TryParse` (`"4k7"`).
-- **Tubería.** La primera línea debe ser `{"v":1,"op":"hello","args":{"token":"…"}}`.
-- **Códigos de error.** `bad_request`, `unsupported_version`, `unknown_order`, `bad_args`, `not_found` (`detail.kind`: component, definition, pin, hole, wire), `invalid_state`, `path_not_allowed` (`detail.reason`: outside, reparse, unc, device, extension, denied), `confirmation_required` (`detail.needs`: confirm o host), `confirmation_denied`, `unauthorized`, `busy`, `limit`, `log_failed`, `io_error`, `internal`.
+- **Tubería.** La primera línea debe ser `{"token":"…"}`; la puerta responde `{"v":1,"ok":true,"schema":"1.0"}`, o `unauthorized` y cierra. La usa `--conectar`: no hace falta escribir un cliente. Con `--conectar` no valen `--carpeta`, `--proyecto` ni `--escenario` (manda la app abierta), `--simular` viaja como `dryRun` y, con `--lote`, `dryRun` y `confirm` van en cada petición.
+- **Códigos de error.** `bad_request`, `unsupported_version`, `unknown_order`, `bad_args`, `not_found` (`detail.kind`: component, definition, pin, hole, wire), `invalid_state`, `internal`, `path_not_allowed` (`detail.reason`: outside, reparse, unc, device, extension, denied), `confirmation_required` (`detail.needs`: confirm o host), `confirmation_denied`, `unauthorized`, `busy`, `limit`, `log_failed`, `io_error`, `internal`.
 
 Esta tabla se compara por prueba con `AgentOrders`: un id que falte en un lado hace fallar `Probar.bat`.
 
@@ -148,7 +148,7 @@ Columna «Confirma»: **1** pide `confirm:true` en la petición (borrado que se 
 | `bom.get` | — | `BillOfMaterials.Build` | — | — |
 | `project.new` | `board?` `"400"`/`"830"` | Montaje vacío (`AgentHost.NewDocumentAsync`) | No | 2 si hay cambios sin guardar |
 | `project.open` | `path` | `AgentHost.OpenAsync` | No | 2 si hay cambios sin guardar |
-| `project.save` | `path?` | `AgentHost.SaveAsync` | No | 2 si `path` existe y no es el documento abierto |
+| `project.save` | `path?` | `AgentHost.SaveAsync` | No | 2 si el destino existe y no es el documento abierto, o si el documento abierto lo abrió el agente con `project.open` |
 | `project.setInfo` | `name?`, `student?`, `subject?`, `notes?`, `date?` | `SetName`, `SetInfo` | Sí | — |
 | `board.add` | `kind`, `splitRails?` | `AddBoard` | Sí | — |
 | `board.remove` | `index` | `RemoveBoard` | Sí | 1 |
@@ -162,7 +162,7 @@ Columna «Confirma»: **1** pide `confirm:true` en la petición (borrado que se 
 | `wire.set` | `id`, `color?`, `shape?` | `SetWireColor`, `SetWireShape` | Sí | — |
 | `schematic.arrange` | `all?` | `ArrangeSchematic`; con `all`, `RelayoutSchematic` | Sí | — |
 | `batch` | `label`, `orders[]` ≤ 500 | `Views.Group`: un solo paso de deshacer; si una falla se revierte todo y se devuelve su índice. Solo admite órdenes de edición | Sí | La de sus órdenes |
-| `edit.undo` | `count?` ≤ 100 | `session.Undo()` | — | — |
+| `edit.undo` | `count?` ≤ 100 | `session.Undo()` | — | 2 para deshacer un paso que no hizo el agente; sin confirmar se detiene en el último propio |
 | `edit.redo` | `count?` ≤ 100 | `session.Redo()` | — | — |
 | `sim.reset` | — | `Live.Reset()` | — | — |
 | `sim.advance` | `seconds` (≤ 60 sin ventana, ≤ 2 por la puerta) | `Live.Pause()` y `Live.Advance`; devuelve `time`, `converged`, `fault` | — | — |
@@ -230,7 +230,10 @@ Las pruebas marcadas [exe] corren en `build\escenarios.ps1 -Puerta` contra el ex
 
 - Sin ventana: las de `--carpeta`. Sin ninguna, no hay lectura ni escritura de archivos.
 - Por la puerta: las de Preferencias, vacía de fábrica.
-- `project.save` sin `path` siempre puede guardar el documento que la persona abrió.
+- `project.save` sin `path` siempre puede guardar el documento que la persona abrió; el que abrió el agente con `project.open` pide el permiso del anfitrión la primera vez.
+- Los números deben ser finitos; un pin debe existir en su pieza; una carpeta autorizada debe ser una ruta completa (la raíz de una unidad vale).
+- Con un micro con programa cargado, `sim.reset`, `sim.advance` y `meter.read` responden `invalid_state`: arrancarían su emulador.
+- Cualquier fallo no previsto responde `internal`, queda en el registro y no cierra la puerta ni el proceso.
 
 ## 5. Escenarios
 

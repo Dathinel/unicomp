@@ -19,6 +19,7 @@ public static partial class AgentOrders
         JsonElement free = call.Args.GetProperty("free");
         if (free.GetArrayLength() != 3 || free.EnumerateArray().Any(n => n.ValueKind != JsonValueKind.Number))
             throw new AgentException("bad_args", "«free» es [x,y,z] en metros.");
+        if (!free.EnumerateArray().All(n => n.TryGetSingle(out float value) && float.IsFinite(value))) throw new AgentException("bad_args", "«free» es [x,y,z] en metros.");
         return new Vector3(free[0].GetSingle(), free[1].GetSingle(), free[2].GetSingle());
     }
 

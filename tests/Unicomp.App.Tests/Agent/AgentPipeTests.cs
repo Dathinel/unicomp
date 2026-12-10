@@ -102,8 +102,74 @@ public sealed class AgentPipeTests
         using var gate = Start();
         for (int i = 0; i < 3; i++) Assert.Equal(2, (await ConnectAsync("malo", "")).Exit);
         await WaitAsync(() => !_notices.IsEmpty);
-        Assert.False(Exists(_name));
         Assert.Equal("gate_closed", (await Assert.ThrowsAsync<AgentException>(() => AgentPipe.ConnectAsync(_name, _token, new StringReader(""), TextWriter.Null, 200))).Code);
+        // Cerrada, pero el nombre sigue siendo suyo: nadie puede ponerse en su sitio a recibir el token.
+        Assert.True(Exists(_name));
+        AssertNameTaken();
+    }
+
+    private void AssertNameTaken()
+    {
+        var failure = Assert.ThrowsAny<Exception>(() => new NamedPipeServerStream(_name, PipeDirection.InOut, NamedPipeServerStream.MaxAllowedServerInstances).Dispose());
+        Assert.True(failure is IOException or UnauthorizedAccessException, failure.GetType().Name);
+    }
+
+    [Fact]
+    public async Task Between_clients_the_name_is_never_free()
+    {
+        using var gate = Start();
+        for (int i = 0; i < 3; i++)
+        {
+            Assert.Equal(0, (await ConnectAsync(_token, "{\"v\":1,\"op\":\"project.info\"}\n")).Exit);
+            AssertNameTaken();
+        }
+
+        Assert.Equal(3, _executed.Count);
+    }
+
+    [Fact]
+    public async Task A_hello_that_cannot_be_read_counts_as_a_failure_and_the_gate_goes_on()
+    {
+        using var gate = Start();
+        using (var client = new NamedPipeClientStream(".", _name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly))
+        {
+            await client.ConnectAsync(2000);
+            using var reader = new StreamReader(client, Encoding.UTF8);
+            await client.WriteAsync(Encoding.UTF8.GetBytes("{\"token\":\"\\ud800\"}\n"));
+            Assert.Contains("\"unauthorized\"", await reader.ReadLineAsync(), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(["unauthorized"], _rejected);
+        Assert.Equal(0, (await ConnectAsync(_token, "{\"v\":1,\"op\":\"project.info\"}\n")).Exit);
+        Assert.Empty(_notices);
+    }
+
+    [Fact]
+    public async Task An_order_that_throws_answers_an_error_and_the_gate_goes_on()
+    {
+        using var gate = AgentPipe.StartIfEnabled(true, Options, line => line.Contains("rompe", StringComparison.Ordinal)
+            ? throw new InvalidDataException("roto") : Task.FromResult("""{"v":1,"ok":true,"result":{}}"""), _notices.Enqueue, _rejected.Enqueue, false);
+        var (exit, output) = await ConnectAsync(_token, "{\"v\":1,\"op\":\"rompe\"}\n{\"v\":1,\"op\":\"project.info\"}\n");
+        Assert.Equal(2, exit);
+        string[] lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains("\"internal\"", lines[0], StringComparison.Ordinal);
+        Assert.Contains("\"ok\":true", lines[1], StringComparison.Ordinal);
+        Assert.Single(_notices);
+        Assert.Equal(0, (await ConnectAsync(_token, "{\"v\":1,\"op\":\"project.info\"}\n")).Exit);
+    }
+
+    [Fact]
+    public async Task A_client_that_does_not_read_does_not_hold_the_gate()
+    {
+        using var gate = AgentPipe.StartIfEnabled(true, Options, _ => Task.FromResult(new string('x', 4 * 1024 * 1024)), _notices.Enqueue, _rejected.Enqueue, false);
+        using (var deaf = new NamedPipeClientStream(".", _name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly))
+        {
+            await deaf.ConnectAsync(2000);
+            await deaf.WriteAsync(Encoding.UTF8.GetBytes($"{{\"token\":\"{_token}\"}}\n{{\"v\":1,\"op\":\"project.info\"}}\n"));
+            // No lee nada: la respuesta de 4 MiB no cabe y la escritura vence a los 400 ms; la puerta queda libre para el siguiente.
+            using var next = new NamedPipeClientStream(".", _name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            await next.ConnectAsync(5000);
+        }
     }
 
     [Fact]

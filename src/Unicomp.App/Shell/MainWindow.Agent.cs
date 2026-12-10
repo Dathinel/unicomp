@@ -22,7 +22,8 @@ internal sealed partial class MainWindow
     private void ApplyAgentGate()
     {
         var settings = _settings.Current;
-        string key = $"{settings.AgentGate}|{settings.AgentTokenHash}|{string.Join('|', settings.AgentFolders)}";
+        var folders = settings.AgentFolders ?? [];
+        string key = $"{settings.AgentGate}|{settings.AgentTokenHash}|{string.Join('|', folders)}";
         if (key == _agentGateKey) return;
         _agentGateKey = key;
         _agentGate?.Dispose();
@@ -33,7 +34,7 @@ internal sealed partial class MainWindow
         var dispatcher = new AgentDispatcher(new AgentHost
         {
             Session = () => document.Editor,
-            Policy = new AgentPolicy(settings.AgentFolders, [AppDataPaths.Root, AppContext.BaseDirectory]),
+            Policy = new AgentPolicy(folders, [AppDataPaths.Root, AppContext.BaseDirectory]),
             Log = log,
             AuthorizeAsync = AskAgentAsync,
             Changed = label => Refresh($"Agente: {label}"),
@@ -67,6 +68,8 @@ internal sealed partial class MainWindow
             line => OnWindowAsync(() => dispatcher.ExecuteAsync(line, "puerta")),
             text => DispatcherQueue.TryEnqueue(() => Notify(NotificationSeverity.Warning, "Puerta para agentes", text)),
             code => log.Append("puerta", "hello", System.Text.Json.JsonDocument.Parse("{}").RootElement, false, code, 0));
+        // No abrió (nombre ocupado, app elevada): el próximo Guardar de Preferencias lo vuelve a intentar.
+        if (_agentGate is null) _agentGateKey = null;
     }
 
     /// <summary>Corre la orden en el hilo de la ventana, como si la persona la hubiera pedido.</summary>
@@ -79,9 +82,11 @@ internal sealed partial class MainWindow
             {
                 done.SetResult(_closed ? throw new IOException("La ventana se cerró.") : await order());
             }
-            catch (IOException ex)
+#pragma warning disable CA1031 // Pase lo que pase, la tarea termina: si no, la puerta se quedaría esperando para siempre.
+            catch (Exception ex)
+#pragma warning restore CA1031
             {
-                done.SetException(ex);
+                done.TrySetException(ex);
             }
         }
 

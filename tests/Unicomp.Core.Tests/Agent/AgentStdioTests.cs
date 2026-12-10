@@ -5,6 +5,24 @@ namespace Unicomp.Core.Tests.Agent;
 
 public class AgentStdioTests
 {
+    [Theory]
+    [InlineData("--cli project.info --conectar")]
+    [InlineData("--cli --conectar project.info")]
+    [InlineData("--conectar --cli project.info --args {}")]
+    public void The_order_is_found_on_either_side_of_conectar(string line) =>
+        Assert.Equal("project.info", AgentStdio.OrderOf(line.Split(' ')));
+
+    [Theory]
+    [InlineData("--cli --conectar")]
+    [InlineData("--cli --conectar --simular")]
+    [InlineData("--cli")]
+    public void Without_an_order_the_command_line_is_refused(string line) =>
+        Assert.Equal("bad_args", Assert.Throws<AgentException>(() => AgentStdio.OrderOf(line.Split(' '))).Code);
+
+    [Fact]
+    public void A_rehearsal_from_the_command_line_travels_in_the_request() =>
+        Assert.Contains("\"dryRun\":true", AgentStdio.Request("component.add", null, confirm: false, dryRun: true), StringComparison.Ordinal);
+
     private static JsonElement Mcp(AgentFixture f, string line) =>
         JsonDocument.Parse(AgentStdio.McpAsync(f.Dispatcher, line, "1.2.3").GetAwaiter().GetResult()!).RootElement.Clone();
 

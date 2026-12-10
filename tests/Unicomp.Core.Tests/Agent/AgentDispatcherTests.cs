@@ -16,6 +16,7 @@ internal sealed class AgentFixture : IDisposable
     public bool Busy { get; set; }
     public bool HasChanges { get; set; }
     public string? DocumentPath { get; set; }
+    public Exception? OpenFails { get; set; }
     public List<string?> Created { get; } = [];
     public List<string> Opened { get; } = [];
     public List<string?> Saved { get; } = [];
@@ -40,7 +41,7 @@ internal sealed class AgentFixture : IDisposable
             HasChanges = () => HasChanges,
             DocumentPath = () => DocumentPath,
             NewDocumentAsync = board => { Created.Add(board); return Task.CompletedTask; },
-            OpenAsync = path => { Opened.Add(path); return Task.CompletedTask; },
+            OpenAsync = path => { Opened.Add(path); return OpenFails is { } failure ? throw failure : Task.CompletedTask; },
             SaveAsync = path => { Saved.Add(path); return Task.CompletedTask; },
             AlwaysDryRun = alwaysDryRun,
             MaxAdvanceSeconds = maxAdvanceSeconds,

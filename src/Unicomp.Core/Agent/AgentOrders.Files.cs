@@ -7,7 +7,18 @@ public static partial class AgentOrders
 {
     private static async Task DiscardAsync(AgentCall call)
     {
-        if (call.Host.HasChanges()) await call.AuthorizeAsync("descartar los cambios sin guardar", [call.Host.DocumentPath() ?? call.Session.Views.Circuit.Name]).ConfigureAwait(true);
+        if (call.Host.HasChanges()) await call.AuthorizeAsync("descartar los cambios sin guardar", [call.Host.DocumentPath() ?? "Montaje sin guardar"]).ConfigureAwait(true);
+    }
+
+    // Un proyecto en carpeta con un enlace o una unión dentro leería o escribiría fuera de lo autorizado.
+    private static void NoLinksInside(string? folder)
+    {
+        if (folder is null || !Directory.Exists(folder)) return;
+        var all = new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = 0 };
+        foreach (string entry in Directory.EnumerateFileSystemEntries(folder, "*", all))
+        {
+            if (File.GetAttributes(entry).HasFlag(FileAttributes.ReparsePoint)) throw AgentException.Path("reparse", entry);
+        }
     }
 
     private static async Task ProjectNew(AgentCall call, AgentDispatcher dispatcher)
@@ -15,22 +26,34 @@ public static partial class AgentOrders
         string? board = call.TextOrNull("board");
         if (board is not null) _ = BoardKind(board);
         await DiscardAsync(call).ConfigureAwait(true);
-        if (!call.DryRun) await call.Host.NewDocumentAsync(board).ConfigureAwait(true);
+        if (call.DryRun) return;
+        await call.Host.NewDocumentAsync(board).ConfigureAwait(true);
+        dispatcher.OpenedPath = null;
     }
 
     private static async Task ProjectOpen(AgentCall call, AgentDispatcher dispatcher)
     {
         string path = call.Host.Policy.Resolve(call.Text("path"), ".unicomp", ".unicompdir");
+        NoLinksInside(path);
         await DiscardAsync(call).ConfigureAwait(true);
-        if (!call.DryRun) await call.Host.OpenAsync(path).ConfigureAwait(true);
+        if (call.DryRun) return;
+        await call.Host.OpenAsync(path).ConfigureAwait(true);
+        dispatcher.OpenedPath = path;
     }
 
     private static async Task ProjectSave(AgentCall call, AgentDispatcher dispatcher)
     {
         string? path = call.TextOrNull("path") is { } given ? call.Host.Policy.Resolve(given, ".unicomp", ".unicompdir") : null;
-        if (path is not null && (File.Exists(path) || Directory.Exists(path)) && !string.Equals(path, call.Host.DocumentPath(), StringComparison.OrdinalIgnoreCase))
-            await call.AuthorizeAsync("sobrescribir", [path]).ConfigureAwait(true);
-        if (!call.DryRun) await call.Host.SaveAsync(path).ConfigureAwait(true);
+        string? current = call.Host.DocumentPath();
+        string? target = path ?? current;
+        bool same = string.Equals(target, current, StringComparison.OrdinalIgnoreCase);
+        NoLinksInside(target);
+        // Sin permiso solo se guarda en su sitio el documento que abrió la persona: el que abrió el agente es un archivo más de la carpeta.
+        if (target is not null && (same ? string.Equals(current, dispatcher.OpenedPath, StringComparison.OrdinalIgnoreCase) : File.Exists(target) || Directory.Exists(target)))
+            await call.AuthorizeAsync("sobrescribir", [target]).ConfigureAwait(true);
+        if (call.DryRun) return;
+        await call.Host.SaveAsync(path).ConfigureAwait(true);
+        dispatcher.OpenedPath = null;
     }
 
     private static Task ExportSchematic(AgentCall call, AgentDispatcher dispatcher)
