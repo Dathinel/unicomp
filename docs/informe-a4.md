@@ -1,6 +1,6 @@
 # Informe de A4: Render final
 
-10-dic-2026. Integración del squash de `codex/uca4` en el worktree `codex-a4main`, rama `codex/a4main`. Sin commits ni cambios de rama; Claude revisa y confirma.
+10-dic-2026. Unida a `main` en cf8ff04 (squash de `codex/uca4`).
 
 ## Entrega
 
@@ -33,7 +33,7 @@ La medición reproducible está en `FinalRenderMeasurementTests`: estación comp
 
 **Bloqueo del 10-dic:** el turno exclusivo solicitado a las 14:03 siguió sin concederse hasta las 14:56, detrás de otros trabajos del PC. Se canceló la solicitud sin ejecutar el filtro completo ni la medición, conforme a la instrucción de parar ante un bloqueo. Los archivos `medicion.txt`, `cycles.txt`, `cycles-scene.json`, `estudio.hdr`, `progresiva.png` y `comparacion.png` siguen siendo evidencias históricas del 23-nov; no acreditan la biblioteca por paquetes. No está comprobado todavía el criterio de < 30 s con paquetes.
 
-Para retomar, ejecutar con turno ligero `build/a4-validar-local.ps1` y con turno `medir` `build/a4-medir-local.ps1`. El segundo ejecuta el filtro completo pedido, luego la medición aislada en un proceso nuevo y Blender sin interfaz; genera una comparación de 1600 × 510 y comprueba que pesa menos de 1 MB. Después hay que completar las cifras nuevas en la sección A4 de `experimentos.md`. Los scripts usan el SDK del entorno indicado, dos procesadores, compilación sin servidor compartido y temporales y datos dentro del worktree.
+Para retomar: la medición 4K/64 se repite con turno `medir` y `UNICOMP_MEDIR=1` (`FinalRenderMeasurementTests`), y la comparación con Cycles con `build/comparar-a4.py`.
 
 ## Comparación y límites
 

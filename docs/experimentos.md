@@ -893,7 +893,7 @@ Exe AOT de 54,0 MB (44,5 MB antes de A3, que enlaza Rodaje.Core, Media, Playback
 
 ## A4: render final con biblioteca por paquetes (10-dic)
 
-Integración preparada en `codex/a4main`, sin commit. Solución completa compilada con `-warnaserror`: 0 advertencias y 0 errores. Con turno ligero, el filtro de animación sin la medición pasa 86 pruebas App y 176 Core; se omite una prueba de física por falta de Jolt. Registros: [compilación](evidencias-a4/integracion-build.log) y [pruebas](evidencias-a4/integracion-pruebas.log).
+Unida a `main` en cf8ff04. Solución completa compilada con `-warnaserror`: 0 advertencias y 0 errores. Con turno ligero, el filtro de animación sin la medición pasa 86 pruebas App y 176 Core; se omite una prueba de física por falta de Jolt. Registros: [compilación](evidencias-a4/integracion-build.log) y [pruebas](evidencias-a4/integracion-pruebas.log).
 
 | Medición 3840 × 2160, 64 muestras | Estado |
 |---|---|
