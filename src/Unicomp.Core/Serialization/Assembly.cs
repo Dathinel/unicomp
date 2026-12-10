@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.Json.Nodes;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Mechanics;
@@ -57,12 +58,26 @@ public static class AssemblyJson
         ArgumentNullException.ThrowIfNull(assembly);
         assembly.Circuit.EnsureUids();
         if (assembly.DefinitionCatalog is { } catalog) AssemblyLibrary.Capture(assembly, catalog);
-        return JsonSerializer.Serialize(assembly, AssemblyJsonContext.Default.Assembly);
+        var root = (JsonObject)JsonSerializer.SerializeToNode(assembly, AssemblyJsonContext.Default.Assembly)!;
+        ComponentReferences.Capture(root);
+        return root.ToJsonString(AssemblyJsonContext.Default.Options);
     }
 
     public static Assembly Read(string json)
     {
-        var a = JsonSerializer.Deserialize(json, AssemblyJsonContext.Default.Assembly) ?? throw new JsonException("montaje.json vacío.");
+        JsonObject root;
+        try
+        {
+            root = JsonNode.Parse(json) as JsonObject ?? throw new JsonException("montaje.json vacío.");
+            ComponentReferences.Restore(root);
+        }
+        // Un archivo roto o con tipos cambiados se rechaza siempre igual, como JSON no válido.
+        catch (Exception ex) when (ex is InvalidOperationException || (ex is JsonException && ex.GetType() != typeof(JsonException)))
+        {
+            throw new JsonException("montaje.json no es válido: " + ex.Message, ex);
+        }
+
+        var a = root.Deserialize(AssemblyJsonContext.Default.Assembly) ?? throw new JsonException("montaje.json vacío.");
         if (a.Version > FormatVersion.Current) throw new JsonException($"montaje.json versión {a.Version}; esta app lee hasta la {FormatVersion.Current}.");
         // Un null explícito (archivo escrito a mano o dañado) pasa el deserializador y fallaría después, lejos, con NullReferenceException.
         (string, object?)[] checks =

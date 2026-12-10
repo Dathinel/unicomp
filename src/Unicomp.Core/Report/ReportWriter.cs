@@ -19,6 +19,7 @@ public enum ReportSections
     Connections = 512,
     /// <summary>Anexo de comentarios resueltos del equipo (§8.2); apagado por defecto: no entra en <see cref="All"/>.</summary>
     Comments = 1024,
+    Authorship = 2048,
     All = TopView | Perspective | Schematic | Materials | Measurements | Scope | Warnings | Guide | Notes | Connections,
 }
 
@@ -51,6 +52,7 @@ public sealed class ReportModel
     public string? GuideLine { get; set; }
     /// <summary>Los hilos resueltos del equipo para el anexo (sobre qué, la conversación y quién lo resolvió); null sin proyecto en carpeta.</summary>
     public ReportTable? Comments { get; set; }
+    public ReportTable? Authorship { get; set; }
 }
 
 /// <summary>
@@ -201,6 +203,12 @@ public static class ReportWriter
             html.Append("</section>\n");
         }
 
+        if (s.HasFlag(ReportSections.Authorship))
+        {
+            html.Append("<section>\n<h2>Quién hizo qué</h2>\n");
+            Table(html, model.Authorship, "No hay partes ni historial declarados.");
+            html.Append("<p>").Append(Collab.ProjectTeam.AuthorshipNote).Append("</p>\n</section>\n");
+        }
         html.Append("</main>\n<footer>Informe generado con Unicomp, montajes electrónicos en 3D.</footer>\n</body>\n</html>\n");
         return html.ToString();
     }

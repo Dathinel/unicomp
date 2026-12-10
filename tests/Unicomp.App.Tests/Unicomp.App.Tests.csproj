@@ -40,6 +40,8 @@
     <Compile Include="..\..\src\Unicomp.App\Shell\ProjectMismatchDialog.cs" Link="Shell\ProjectMismatchDialog.cs" />
     <Compile Include="..\..\src\Unicomp.App\Shell\MainWindow.NativeClose.cs" Link="Shell\MainWindow.NativeClose.cs" />
     <Compile Include="..\..\src\Unicomp.App\Views\Code\CodeView.Refresh.cs" Link="Views\Code\CodeView.Refresh.cs" />
+    <Compile Include="..\..\src\Unicomp.App\Views\Team\TeamView.Git.cs" Link="Views\Team\TeamView.Git.cs" />
+    <Compile Include="..\..\src\Unicomp.App\Views\Team\DiffOverlay.cs" Link="Views\Team\DiffOverlay.cs" />
   </ItemGroup>
 
   <ItemGroup>

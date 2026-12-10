@@ -12,6 +12,13 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### E3 y E4: unir, Git, tareas y autoría (23-nov, `codex/uce3`, para revisión)
+
+- **Equipo › Tareas y Git:** unión de base, versión propia y ajena por objeto y propiedad, con elecciones por conflicto y vista de los cambios. Se comprueban el circuito, los GPIO, la mecánica y el CAD antes de aceptar; una unión textual limpia también puede introducir un corto o una interferencia. Código por líneas, JSON siempre legible, operaciones del CAD por identificador y fecha, y claves de animación por tiempo.
+- **Git del sistema:** compartir con un repositorio existente, traer, enviar y crear rama; controladores locales de unión y diferencias, aviso de privacidad y alias sin tocar el correo. Las uniones pendientes se pueden retomar y bloquean el envío hasta aceptarlas. MinGit como paquete queda pendiente. No se crean repositorios en GitHub desde la app.
+- **Miembros y tareas:** partes por persona, tareas con ancla, fecha opcional y cuatro estados, tareas opcionales desde avisos rojos y avance por parte y persona en Equipo e Inicio. Se guardan aparte del montaje.
+- **Informe HTML y Word:** tabla opcional «Quién hizo qué», apagada por defecto, con partes declaradas y resumen del historial local; aclara que mide cambios, no esfuerzo.
+- **Verificación:** 179 pruebas filtradas superadas (160 Core y 19 App; 0 fallos, 0 omitidas), incluidos los ocho casos de Git local, persistencia y autoría del informe de la estación, más regresiones de E1/E2 y del hilo de interfaz. Build de la solución con 0 advertencias y 0 errores. Detalle y comandos en «Resultado de E3 y E4» de `docs/diseno-equipo-animacion-plataformas.md`; uso en `docs/guia/equipo.md`. Sin suite completa ni apertura de la app.
 ### Ronda A3: render y vídeo (23-nov, `codex/uca3`, pendiente de revisión)
 
 - **Exportar…** en el panel de animación: PNG con alfa, MP4 H.264/HEVC de Windows, GIF y proyecto editable de Rodaje con clips por plano, títulos y marcadores. Los codificadores se comprueban antes de ofrecerlos. ProRes 4444 con alfa y AV1 usan un FFmpeg LGPL compatible de Rodaje si está disponible, sin descargas ni binarios adicionales en la distribución.

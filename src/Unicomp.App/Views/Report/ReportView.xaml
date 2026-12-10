@@ -29,9 +29,11 @@
                 <CheckBox x:Name="GuideBox" Content="Guía" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
                 <CheckBox x:Name="NotesBoxSection" Content="Notas" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
                 <CheckBox x:Name="CommentsBox" Content="Anexo de comentarios resueltos" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
+                <CheckBox x:Name="AuthorshipBox" Content="Quién hizo qué (partes e historial)" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
+                <TextBlock x:Name="AuthorshipStatus" TextWrapping="Wrap" />
                 <Border Height="1" Background="{StaticResource StrokeBrush}" />
                 <Button x:Name="SaveButton" Style="{StaticResource AccentButtonStyle}" Content="Guardar HTML…" Click="OnSave" HorizontalAlignment="Stretch" />
-                <Button Content="Guardar Word (IEEE)…" Click="OnSaveWord" HorizontalAlignment="Stretch" />
+                <Button x:Name="SaveWordButton" Content="Guardar Word (IEEE)…" Click="OnSaveWord" HorizontalAlignment="Stretch" />
             </StackPanel>
         </ScrollViewer>
         <Border Grid.Column="1" Background="{StaticResource PaperBrush}" CornerRadius="{StaticResource UnicompCornerRadius}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1">

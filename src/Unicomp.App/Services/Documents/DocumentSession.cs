@@ -1,4 +1,5 @@
 using Unicomp.App.Services.Autosave;
+using Unicomp.Core.Collab;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Nets;
 using Unicomp.Core.Serialization;
@@ -42,6 +43,11 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     public string? Path { get; private set; }
     public string Name => Path is null ? "Montaje sin guardar" : System.IO.Path.GetFileName(Path);
     public bool HasChanges => Version != _savedVersion;
+    public bool DiskStale { get; private set; }
+    public const string DiskStaleMessage = "El documento está desfasado respecto al disco. Recarga el proyecto desde disco antes de guardar o vuelve a la copia «Antes de unir».";
+
+    /// <summary>Lo que hay en disco no se puede guardar encima (una unión de Git pendiente de revisar): solo recargar o volver.</summary>
+    public void MarkDiskStale() => DiskStale = true;
     // Los programas de dentro del montaje (F2.4) cuentan como cambio visual: no rearman nada, pero hay que guardarlos.
     private (int Electrical, int Visual) Version => (editor.Views.ElectricalVersion, editor.Views.VisualVersion + editor.Code.Version);
 
@@ -52,13 +58,85 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     public Task<bool> DrainAsync(TimeSpan max) => _queue.DrainAsync(max);
 
     /// <summary>El código usa la misma cola que el montaje; Busy y el cierre incluyen también un guardado solo de sketch.</summary>
-    public Task SaveCodeAsync(Func<Task> save) => _queue.Enqueue(save);
+    public Task SaveCodeAsync(Func<Task> save) => _queue.Enqueue(() =>
+    {
+        if (DiskStale) throw new IOException(DiskStaleMessage);
+        return save();
+    });
+
+    /// <summary>La preparación costosa cede la interfaz; sus resultados solo valen si el documento sigue igual.</summary>
+    public Task<bool> MergeReadAsync(int generation, Func<bool> current, Action read, Action apply) =>
+        MergeAsync(generation, current, read, apply, touchesDisk: false);
+
+    /// <summary>Marca antes de tocar disco; solo una recarga completa permite guardar otra vez, incluso si falla aplicar.</summary>
+    public Task<bool> MergeWriteAsync(int generation, Func<bool> current, Action write, Action apply) =>
+        MergeAsync(generation, current, write, apply, touchesDisk: true);
+
+    /// <summary>Prepara una unión sin cargar todavía un árbol que puede ser inválido; mantiene bloqueado Guardar.</summary>
+    public Task<bool> MergePrepareAsync(int generation, Func<bool> current, Action write, Action apply) =>
+        MergeAsync(generation, current, write, apply, touchesDisk: true, reload: false);
+
+    /// <remarks>
+    /// <paramref name="pick"/> da el número de la copia (la de la unión pendiente) y <paramref name="before"/> guarda lo de ahora y
+    /// abandona la unión; los dos corren en el trabajador. Sin <paramref name="pick"/>, la última «Antes de unir».
+    /// </remarks>
+    public Task<bool> RestoreBeforeMergeAsync(Action? before = null, Func<int>? pick = null)
+    {
+        string folder = Path ?? throw new IOException("No hay proyecto abierto.");
+        return MergeWriteAsync(Generation, () => Path == folder, () =>
+        {
+            int number = pick?.Invoke() ?? (ProjectHistory.List(folder).LastOrDefault(v => v.Name == "Antes de unir")
+                ?? throw new IOException("No hay una copia «Antes de unir» en este proyecto.")).Number;
+            byte[] copy = ProjectHistory.Read(folder, number);
+            before?.Invoke();
+            using var stream = new MemoryStream(copy);
+            UnicompFolder.FromZip(stream, folder);
+        }, () => { });
+    }
+
+    private Task<bool> MergeAsync(int generation, Func<bool> current, Action write, Action apply, bool touchesDisk, bool reload = true)
+    {
+        ArgumentNullException.ThrowIfNull(current); ArgumentNullException.ThrowIfNull(write); ArgumentNullException.ThrowIfNull(apply);
+        var views = editor.Views;
+        var version = Version;
+        bool Current() => generation == Generation && ReferenceEquals(views, editor.Views) && version == Version && current();
+        return _queue.Enqueue(async () =>
+        {
+            if (!Current()) return false;
+            if (touchesDisk) MarkDiskStale();
+            await Task.Run(write);
+            if (!Current()) return false;
+            bool reloaded = false;
+            if (touchesDisk && reload && Path is { } path)
+            {
+                var load = await Task.Run(() =>
+                {
+                    var (bytes, _) = Read(path, acceptDisk: true);
+                    using var stream = new MemoryStream(bytes);
+                    return editor.PrepareLoad(stream);
+                });
+                if (!Current()) return false;
+                load();
+                // Otro montaje en memoria: lo pedido sobre el de antes (restaurar, versiones) ya no vale.
+                Generation++;
+                reloaded = true;
+            }
+            apply();
+            if (reloaded)
+            {
+                MarkSaved(Path);
+                DiskStale = false;
+            }
+            return true;
+        });
+    }
 
     /// <summary>Nuevo o Cerrar: montaje vacío sobre esa protoboard y sin ruta; quien llama ya preguntó por los cambios.</summary>
     public void Replace(BreadboardKind board)
     {
         editor.Clear(board);
         Replaced();
+        DiskStale = false;
         MarkSaved(null);
     }
 
@@ -72,11 +150,13 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// <summary>Abre el archivo (o la carpeta .unicompdir, o su unicomp.json); los errores de lectura o de formato los avisa quien llama.</summary>
     public void Open(string path)
     {
+        if (Busy && DiskStale) throw new IOException("Espera a que termine la operación antes de recargar.");
         _openRequests++;
         var (bytes, opened) = Read(path);
         using (var stream = new MemoryStream(bytes)) editor.Load(stream);
         Generation++;
         MarkSaved(opened);
+        DiskStale = false;
     }
 
     /// <summary>
@@ -119,11 +199,17 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
         {
             // La lectura y el reintento pasan por la cola; la decisión humana queda fuera para no retener otros trabajos.
             if (!Current()) return false;
-            var (bytes, opened) = await Task.Run(() => Read(path, accept));
+            var (load, opened) = await Task.Run(() =>
+            {
+                var (bytes, file) = Read(path, accept);
+                using var stream = new MemoryStream(bytes);
+                return (editor.PrepareLoad(stream), file);
+            });
             if (!Current()) return false;
-            using (var stream = new MemoryStream(bytes)) editor.Load(stream);
+            load();
             Generation++;
             MarkSaved(opened);
+            DiskStale = false;
             return true;
         });
     }
@@ -146,6 +232,7 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
         Func<Task<bool>>? allowedAsync = null, Func<Task>? prepare = null)
     {
         ArgumentNullException.ThrowIfNull(thumbnail);
+        if (DiskStale) return Task.FromResult(SaveOutcome.Blocked);
         string? before = Path;
         if (ReferenceEquals(views, editor.Views) && path != Path)
         {
@@ -166,6 +253,7 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
         }
         return _queue.Enqueue(async () =>
         {
+            if (DiskStale) return Undo(SaveOutcome.Blocked);
             if (!ReferenceEquals(views, editor.Views)) return Undo(SaveOutcome.Superseded);
             // El destino ya quedó reservado al encolar; guardar código no retrasa esa reserva ni bloquea la interfaz.
             if (prepare is not null) await prepare();
@@ -214,10 +302,10 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// </summary>
     public Task<bool> WriteAutosaveAsync()
     {
-        if (!HasChanges || Version == _autosavedVersion) return Task.FromResult(false);
+        if (DiskStale || !HasChanges || Version == _autosavedVersion) return Task.FromResult(false);
         return _queue.Enqueue(async () =>
         {
-            if (!HasChanges || Version == _autosavedVersion) return false;
+            if (DiskStale || !HasChanges || Version == _autosavedVersion) return false;
             var version = Version;
             var mark = _autosavedVersion;
             int generation = Generation;
@@ -242,6 +330,7 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// <summary>Recuperar: carga la copia sobre el documento si sigue siendo el ofrecido (misma ruta y mismo montaje) y lo deja con cambios: Guardar la escribe donde estaba.</summary>
     public bool Recover(string? path)
     {
+        if (DiskStale) return false;
         if (path != Path || !ReferenceEquals(_offered, editor.Views)) return false;
         using (var stream = File.OpenRead(autosave.Restore(path))) editor.Load(stream);
         Replaced();

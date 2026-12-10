@@ -108,6 +108,8 @@ public sealed partial class CircuitViews(ComponentCatalog catalog, Assembly asse
     private string? _snapshot;
     /// <summary>El montaje.json del estado actual (el que ya escribe cada edición para deshacer): quien analice en otro hilo lo lee de aquí y trabaja con su propia copia, porque la siguiente edición muta <see cref="Assembly"/> en el sitio.</summary>
     public string Snapshot => _snapshot ??= AssemblyJson.Write(Assembly);
+    /// <summary>La instantánea ya calculada por la última edición; consultarla no serializa el documento.</summary>
+    public string? CachedSnapshot => _snapshot;
 
     public CircuitViews(ComponentCatalog catalog) : this(catalog, new Assembly()) { }
 

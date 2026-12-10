@@ -991,7 +991,175 @@ No entró (pendiente honesto):
 - Al restaurar, una malla importada con el mismo nombre en las dos versiones se queda con la de ahora (anotado en el código).
 - **Repaso con ratón**: nada de esto se ha visto con la app visible (E1-1 a E2-8 de `pruebas-a-mano.md`).
 
-### 10.10 Resultado de A3 (23-nov; acreditación del 9-dic, `codex/uca3`)
+### 10.10 Resultado de E3 y E4 (23-nov, `codex/uce3`)
+
+**Implementación:** unión a tres bandas por identidad y propiedad en `Collab/Merge`, propuesta completa y comprobación en `ProjectMerge`, Git del sistema en `ProjectGit`/`GitMerge`, y miembros, tareas y autoría en `ProjectTeam`. Se conserva la cola de trabajo y la generación del documento de E1/E2; no se modifican `UnicompFolder`, `DocumentSession` ni `MainWindow.Files`.
+
+- **E3, unión:** cambios independientes, la misma propiedad con valores distintos, borrado frente a edición, reordenaciones y anexos binarios. Circuito y montaje se normalizan por `Uid`, incluyendo los nombres usados en referencias; el esquema automático se vuelve a calcular. El código usa unión por líneas, con marcadores únicamente en el código. El CAD une operaciones por `Id`, fecha de inserción (`Feature.CreatedAt`, conservada en JSON) y desempate por identificador para operaciones antiguas; avisa si ambos insertaron en el mismo hueco. Las claves de animación quedan ordenadas por tiempo.
+- **Comprobación posterior:** errores eléctricos y corto estructural, pines y usos literales de GPIO, regeneración del CAD, relaciones e interferencias mecánicas. Los errores nuevos impiden aceptar aunque el JSON se haya unido sin conflicto. Si falta el kernel o la biblioteca mecánica, no se omite la comprobación. Los avisos ya presentes en las entradas se distinguen de los introducidos por la unión. La comprobación de GPIO es léxica: reconoce `GPIO34`, `GPIO_NUM_34` y llamadas con pin literal; no sustituye al compilador ni resuelve macros o variables.
+- **Interfaz:** Equipo › Tareas y Git permite unir la base y otra versión del historial con lo abierto, compartir, traer, enviar, crear rama y retomar una unión. El diálogo muestra conflictos, ambas alternativas y los cambios en el lienzo; Aceptar queda bloqueado mientras falte resolver o comprobar. La unión local conserva «Antes de unir» en el historial. Se capturan controles, catálogo y sesión desde el hilo de interfaz antes de ejecutar Git; tras los trabajos de disco se comprueba otra vez la generación antes de aplicar al documento.
+- **Git:** `git.exe` por proceso, argumentos separados, sin shell, límite de dos minutos y sin pedir entrada por consola. Configuración solo local, alias como `user.name`, sin leer ni cambiar el correo. «Compartir en GitHub» usa una URL de repositorio existente y avisa de la permanencia y privacidad del historial. La app despacha `--unir` y `--diff` antes de iniciar WinUI; `Unicomp.Git` ofrece la misma entrada sin interfaz para las pruebas. `*.json` usa `merge=unicomp diff=unicomp`; los conflictos se guardan en `equipo/conflictos.json` sin romper el JSON. `textconv` sirve al Git local; GitHub no ejecuta controladores locales.
+- **Traer y aceptar:** las tres instantáneas quedan en `.unicomp-union/`, excluida de Git y separada de la caché que limpia el guardado. Se pueden volver a abrir; una unión pendiente bloquea enviar y crear rama. Antes de guardar se exige resolver también cualquier conflicto de Git ajeno a los archivos del proyecto. Aceptar guarda y añade al índice; enviar termina el commit y el envío. Las pruebas usan únicamente repositorios locales temporales y un remoto `file://`.
+- **E4:** `equipo/miembros.json` guarda alias, color, iniciales y partes; `equipo/tareas.json`, título, responsable, parte, estado, fecha opcional y ancla. Escritura atómica con el mismo cerrojo de comentarios, fuera del montaje. El panel ofrece tareas opcionales desde los avisos rojos y avance por persona y parte; Inicio muestra el avance de los proyectos recientes. No hay permisos por rol.
+- **Informe:** «Quién hizo qué» apagado por defecto, tanto en HTML como en Word. Al activarlo incluye partes declaradas y objetos creados o cambiados por alias y sección del historial local disponible, con la nota «mide cambios, no esfuerzo». No analiza el esfuerzo ni atribuye commits de Git.
+
+**Validación de esta entrega (23-nov):** build de toda `Unicomp.slnx` correcto, **0 advertencias y 0 errores**, con `-warnaserror`. Core: **160 superadas, 0 fallos, 0 omitidas**, filtradas por `Collab`, `PartModelTests` y `ReportWriterTests` (también selecciona `DocxReportWriterTests`). Dentro de ellas, los **55 casos de E3/E4** son:
+
+| Grupo | Casos | Qué comprueba |
+|---|---:|---|
+| `MergeRoundsTests` | 33 | Matriz de 30 uniones (cinco dominios × seis situaciones), código por líneas, inserciones del CAD por fecha y reordenaciones |
+| `ProjectMergeRoundsTests` | 9 | Mover y cambiar valor, borrar frente a mover, corto nuevo, GPIO34 no disponible tras cambiar al S3, claves de animación, CAD que deja de regenerar, interferencia nueva, adjuntos y STL conservados al guardar y abrir |
+| `GitRoundsTests` | 8 | Los dos `git merge` reales de la estación, `diff --textconv`, compartir con remoto de archivo sin cambiar el correo, traer/reabrir/aceptar con y sin conflicto, conflicto binario real, rechazo previo de conflictos ajenos y JSON legible |
+| `TeamRoundsTests` | 5 | Tareas ancladas y avance, persistencia de miembros y tareas sin tocar montaje ni comentarios, tabla de autoría escapada y opcional, informe de la estación en HTML y Word con partes e historial solo al activarlo |
+
+App: **19 superadas, 0 fallos, 0 omitidas**: las tres de `TeamGitThreadTests` y las 16 de `DocumentSessionTests`, con la cola, la generación del documento y continuaciones en contexto de interfaz simulado. Las tres de Git inspeccionan el fuente; no ejecutan controles WinUI. En total, **179 pruebas filtradas superadas**.
+
+La primera ejecución confirmó los **tres accesos inseguros al hilo de interfaz** antes de corregirlos. Las regresiones añadidas también se vieron fallar antes del arreglo: aceptar escribía antes de detectar conflictos ajenos; una unión limpia se podía enviar sin revisar; guardar limpiaba las instantáneas pendientes; se perdían mallas importadas; una malla ya resuelta seguía bloqueada por Git. Se corrigió además la limpieza cuando no existe `equipo/conflictos.json` y la eliminación de objetos de solo lectura de Git en Windows, limitada a la raíz temporal de cada prueba.
+
+Comandos finales, desde el worktree, con el SDK de `.entorno/dotnet/dotnet.exe`, `UNICOMP_ENTORNO` apuntando a la unión permanente del propio worktree, `DOTNET_PROCESSOR_COUNT=2`, `TEMP` y `TMP` en `D:\tmp-integracion\codex-e3`, las cachés NuGet dentro de `.entorno/nuget`, `DOTNET_CLI_HOME=.entorno` y reutilización de nodos desactivada:
+
+```powershell
+dotnet build Unicomp.slnx -m:2 -nr:false -p:UseSharedCompilation=false -warnaserror
+dotnet test tests/Unicomp.Core.Tests/Unicomp.Core.Tests.csproj --no-build --no-restore --filter "FullyQualifiedName~Collab|FullyQualifiedName~PartModelTests|FullyQualifiedName~ReportWriterTests" -m:2 -nr:false -p:UseSharedCompilation=false -warnaserror
+dotnet test tests/Unicomp.App.Tests/Unicomp.App.Tests.csproj --no-build --no-restore --filter "FullyQualifiedName~TeamGitThreadTests|FullyQualifiedName~DocumentSessionTests" -m:2 -nr:false -p:UseSharedCompilation=false -warnaserror
+```
+
+Evidencia local en `D:\tmp-integracion\codex-e3\resultados`: `e3-e4-build.log`, `e3-e4-core.trx` y `e3-e4-app.trx`; fallos previos en `e3-ui-before.trx`, `e3-e4-core-before.trx`, `e3-e4-core-review.trx` y `e3-mesh-git-before.trx`. No se cambió de rama ni se hicieron commits, push, merge o rebase en el worktree; las operaciones de Git de las pruebas se limitaron a los repositorios de TEMP. `.entorno-parcial` quedó intacta.
+
+**Límites y comprobaciones no realizadas:** no se ha abierto la app con ventana, ejecutado autoprueba, publicado AOT ni corrido la suite completa. No se han usado cuentas ni remotos reales. MinGit como paquete queda anotado, conforme al encargo. La creación del repositorio de GitHub y su autenticación se realizan fuera de Unicomp. Sin Git se unen instantáneas del historial: no hay gestor de ramas locales con nombre ni detección automática de copias en conflicto de OneDrive. La sala simultánea sigue en E5. Falta la revisión de Claude y el repaso manual del diálogo WinUI.
+
+#### Corrección 3 de la revisión de E3/E4 (23-nov)
+
+Se conserva la unión con E1 ya presente en `ac96ceb` y el trabajo del intento anterior. Las dos llamadas de E3 esperan `FlushCodeAsync` y comprueban otra vez la generación del documento. La integración añade un turno de `DocumentSession` para preparar las operaciones de Git y aceptar las uniones, compartido con Guardar, el código y el autoguardado.
+
+| N.º | Prioridad | Hallazgo y corrección | Regresión |
+|---|---|---|---|
+| 1 | Alta | API retirada de E1: ambas rutas esperan `FlushCodeAsync` y descartan continuaciones de otro documento. | Build anterior con `CS0103`; comprobación del contrato y build conjunto. |
+| 2 | Alta | Instantáneas antiguas: huellas del árbol y de las revisiones al iniciar la revisión; retomar y aceptar se bloquean si cambiaron. Copia «Antes de unir», con los documentos de equipo sustituidos. Escritura en la cola de `DocumentSession`, con control de generación y versiones antes y después. | Cambios posteriores de montaje y código; edición o sustitución mientras se espera la cola; edición durante la escritura; Guardar detrás de una unión. |
+| 3 | Alta | Una mezcla JSON limpia deja señal de revisión. También se detectan uniones externas por `MERGE_HEAD` o el último commit de unión, aunque falte esa señal. Enviar queda bloqueado hasta validar y aceptar el proyecto completo. | Unión externa limpia y corto nuevo, antes y después del commit; resolución del circuito; primer envío sin historial. |
+| 4 | Alta | Un pin inválido ya existente no cuenta como validación eléctrica completada: se conserva un bloqueo explícito de comprobación incompleta. | Pin inválido previo, esquema manual y corto introducido al combinar cables. |
+| 5 | Alta | Se normalizan y restauran `device`, `sensor` y `bodyReference`; se comprueban referencias mecánicas colgantes. | Renombrado con nuevos enlaces de pieza, motor y carga; componente borrado con pieza nueva. |
+| 6 | Media | Una base Git vacía representa ausencia. Los lados de tareas y miembros se recuperan también del índice cuando falta el registro auxiliar. | Primeras tareas y miembros creados a la vez; resolución con y sin `conflictos.json`. |
+| 7 | Media | Se conserva la secuencia interna de cada rama; fecha e identificador solo desempatan las inserciones disponibles entre ramas. | Inserciones de una y dos ramas con orden deliberadamente distinto del cronológico; matriz previa de uniones. |
+| 8 | Media | Leer y comparar carpetas, cargar la biblioteca y revalidar elecciones van fuera del hilo de interfaz. El diálogo serializa las elecciones, bloquea aceptar/cerrar durante la validación y descarta resultados de otro documento. | Guardas del fuente, cola real del documento y build WinUI; no se ejecuta la ventana. |
+| 9 | Media | La autoría se calcula solo al activar la casilla, en otro hilo. Un historial ilegible muestra un error de esa sección y permite entregar el resto. | Historial con una versión ausente, opción activada/desactivada, salida HTML y Word y lectura que cede el hilo. |
+
+La corrección conservadora del punto 4 exige reparar los pines inválidos antes de aceptar. Una revisión pendiente cuyo árbol cambió se detiene sin sustituir archivos; no se reconstruye automáticamente sobre esas ediciones. Las pruebas del punto 8 que inspeccionan WinUI son estáticas; las de `DocumentSession` sí ejecutan la coordinación asíncrona.
+
+Los once casos iniciales de Core fallaron por las regresiones esperadas con `TEMP` y `TMP` en `D:\tmp-integracion\codex-e3`, sin rechazo del hook. En App fallaron las tres nuevas guardas y pasaron las tres anteriores. Se conserva además el build del intento previo que demuestra la incompatibilidad con E1. Evidencias en `dist/correccion3/`.
+
+#### Corrección 4 tras ucreve3b (23-nov, sobre `46fdba7`)
+
+Esta tanda corrige los cinco hallazgos de `codex-ucreve3b-20261123-175158/final.txt`. Conserva la rama `codex/uce3` y la integración con E1; no crea commits.
+
+**Aceptar y editar comparten el mismo turno.** La preparación de Git usa `DocumentSession.MergeReadAsync`: espera los guardados de código y montaje, trabaja fuera de la interfaz y comprueba generación, instancia y versión al volver. La aceptación local y la de Git usan `MergeWriteAsync` en esa misma cola, con la misma generación. Al llegar su turno se comprueba que la propuesta siga vigente y se ejecutan escritura y aplicación en memoria sin `await` ni salto a otro hilo entre ambas. Una edición o un Guardar de la interfaz espera hasta después de aplicar la unión; ya no hay una comprobación tardía que descarte en memoria lo escrito en disco. Si el documento cambió durante la preparación, el diálogo o la espera de la cola, se pide guardar y revisar de nuevo antes de escribir. Este tramo indivisible hace esperar a la interfaz mientras se acepta; la preparación y las elecciones costosas siguen siendo asíncronas. No se ha medido la pausa con proyectos grandes.
+
+**La primera revisión incluye el trabajo actual.** `Resume` lee el árbol actual junto con las tres instantáneas originales. La unión por propiedades conserva la diferencia entre el resultado inicial de los padres y el árbol actual, incluidas las ediciones que revierten un valor al de la base. Resolver un conflicto de los padres puede abrir otro conflicto con esa edición posterior: hay que elegir explícitamente. El código y los adjuntos actuales también se conservan, manteniendo las elecciones exigidas por los conflictos originales. La validación de dominio sigue tomando como errores conocidos únicamente los de las tres entradas originales; un corto producido por la unión no queda legitimado por estar ya en disco. Se mantiene «Antes de unir».
+
+**Volver a revisar recalcula.** Las huellas siguen rechazando aceptar una propuesta si el proyecto cambió. `Resume` puede reconstruir otra sobre el árbol nuevo mientras `HEAD` y `MERGE_HEAD` sigan siendo los mismos; obliga a repetir las elecciones. Cada propuesta queda ligada a su lectura y una propuesta anterior no puede aprovechar las huellas de otra revisión.
+
+| Hallazgo | Corrección y comprobación |
+|---|---|
+| Alta: ediciones anteriores a la primera revisión sobrescritas | Unión con árbol actual y diferencias posteriores. Regresiones con unión limpia, conflicto real y reversión de un valor recibido. |
+| Alta: aceptación escrita pero descartada en memoria | Turno indivisible de E1. Regresión con Git real, interfaz simulada, edición solicitada dentro de la aceptación y Guardar posterior; comprueba los dos componentes en memoria y en disco y el estado de revisión de Git. |
+| Media: resolver `notas.txt` invalida la revisión | Las huellas protegen archivos del proyecto y del equipo, no archivos ajenos. Se sigue rechazando cualquier conflicto externo sin resolver. Regresión: conflicto de circuito y notas, primer rechazo sin escritura, resolución externa y `git add`, nueva revisión y aceptación. |
+| Media: clon bloqueado por una unión histórica | Sin señal pendiente ni `MERGE_HEAD`, solo se exige revisar si la última unión es `HEAD`. No se reproducen padres antiguos encima de commits posteriores. Regresión con clon real, trabajo posterior conservado y creación de rama permitida; se mantienen las pruebas de revisión obligatoria de una unión recién confirmada. |
+| Baja: autoría con `InvalidDataException` | El cargador captura el formato corrupto, informa del fallo y devuelve la sección vacía. Regresiones con ZIP existente corrupto e índice inválido, casilla activada/desactivada y exportación HTML/Word. |
+
+**Prueba de E1 bajo carga.** `Writing_waits_for_a_reader_that_holds_the_file_for_a_while` conserva el bloqueo real de 1500 ms. Un hilo dedicado espera a que la escritura llegue al cambio y libera al lector, sin depender de la disponibilidad del pool para completar un `Task.Delay`. La prueba exige que el escritor no termine antes de esa liberación y comprueba ambos comentarios. El lector y el hilo se liberan también si falla la prueba; no se amplió el plazo de escritura del producto.
+
+**Validación final de esta corrección:** build de `Unicomp.slnx` con **0 advertencias y 0 errores**; Core **197 superadas**, App **67 superadas**, en total **264 pruebas filtradas**, **0 fallos y 0 omitidas**. La prueba del lector pasó en 1,68 s dentro de la tanda de Core. La primera pasada de App tuvo seis fallos por la aserción heredada que buscaba el título Word en minúsculas iniciales; el exportador ya lo convierte a mayúsculas. Se corrigió solo esa expectativa y se repitieron los 67 casos de App, todos en verde. No se repitió Core después de ese cambio exclusivo de prueba.
+
+Comandos ejecutados secuencialmente mediante `build/dotnet-local.cmd`, con `UNICOMP_ENTORNO` en el `.entorno` de este worktree, `DOTNET_PROCESSOR_COUNT=2` y `TEMP`/`TMP=D:\tmp-integracion\codex-e3`:
+
+```powershell
+build/dotnet-local.cmd build Unicomp.slnx -c Debug --no-restore -m:2 -nr:false -p:UseSharedCompilation=false -warnaserror --nologo
+build/dotnet-local.cmd test tests/Unicomp.Core.Tests/Unicomp.Core.Tests.csproj --no-build --no-restore -c Debug --filter '"FullyQualifiedName~Collab|FullyQualifiedName~PartModelTests|FullyQualifiedName~ReportWriterTests"' -m:2 -nr:false -p:UseSharedCompilation=false -warnaserror --logger 'trx;LogFileName=e3-c4-core.trx' --results-directory D:\tmp-integracion\codex-e3
+build/dotnet-local.cmd test tests/Unicomp.App.Tests/Unicomp.App.Tests.csproj --no-build --no-restore -c Debug --filter '"FullyQualifiedName~Documents|FullyQualifiedName~CollabAuthorshipTests|FullyQualifiedName~TeamGitThreadTests"' -m:2 -nr:false -p:UseSharedCompilation=false -warnaserror --logger 'trx;LogFileName=e3-c4-app-final.trx' --results-directory D:\tmp-integracion\codex-e3
+```
+
+Evidencia exclusivamente en TEMP: `e3-c4-build-verified.log`, `e3-c4-core.log`/`.trx`, `e3-c4-app-final.log`/`.trx`; la primera pasada fallida de App se conserva en `e3-c4-app.log`/`.trx`. `git diff --check` limpio. Rama y `HEAD` conservados en `codex/uce3`, `46fdba7`; `.entorno-parcial/` ya existía y no se modificó. Sin commits, push, merge, rebase ni cambios de rama en el worktree.
+
+**Alcance:** no se ejecutan la suite completa, WinUI con ventana, autoprueba ni publicación AOT. La prueba de concurrencia ejecuta `DocumentSession` y Git reales con un contexto de interfaz simulado; el enlace de los controles WinUI se compila, pero queda para el repaso manual. No se usan cuentas ni remotos de red. Las operaciones Git de las pruebas se limitan a repositorios bajo `TEMP`.
+
+#### Cierre de los cuatro hallazgos de `codex-ucreve3d` (23-nov, sobre `e5612f2`)
+
+Esta corrección sustituye el turno indivisible de interfaz descrito en las correcciones anteriores. El informe revisado es `codex-ucreve3d-20261123-190623/final.txt`: un hallazgo alto y tres medios. ChatGPT dejó el cierre sin confirmar al acabarse su cuota; Claude lo revisó, lo confirmó en `codex/uce3` y le pasó otra revisión de lectura (abajo).
+
+| Hallazgo | Fallo observado antes de corregir | Corrección de la causa |
+|---|---|---|
+| Alto: un error después de tocar el árbol permite sobrescribir lo recibido | `Correction6_error_after_disk_write_blocks_every_save`, en escritura y aplicación, devolvió `Saved` donde debía devolver `Blocked`. | `DocumentSession` marca `DiskStale` antes del trabajador. Guardar, Guardar como, código y autoguardado consultan la marca, incluidos los guardados que ya estaban en cola. Ni una excepción, ni revisar, ni recuperar un autoguardado la eliminan. Solo una carga completa desde disco habilita guardar; restaurar «Antes de unir» escribe esa copia y pasa por la misma recarga. |
+| Medio: reutilizar un nombre desvía un enlace | `Correction6_git_tree_cannot_redirect_a_reused_name(true)`, con Git real, produjo `U1` en lugar de `U3`. | Cada enlace serializado lleva el `Uid` del destino junto al nombre legible. La lectura usa ese `Uid`; la unión conserva las identidades originales del JSON y une ambos niveles por identidad. Un destino borrado no se sustituye por quien hereda el nombre. Los nombres repetidos se presentan como problemas de validación, sin `ToDictionary` que aborte la revisión. |
+| Medio: un comentario con siete `=` se considera conflicto | Los tres casos de `Correction6_code_not_reported_by_git_is_not_a_marker_conflict` bloquearon comentarios, cadenas y texto no declarado conflictivo. | `GitMerge.Resume` obtiene los archivos con `git diff --name-only --diff-filter=U -z`. Solo en ese conjunto se buscan líneas `<<<<<<< `, `=======` y `>>>>>>> `, completas y en ese orden. Se comprueban LF y CRLF, marcas incompletas, orden incorrecto, espacios y comentarios. La unión de código que calcula Unicomp conserva sus conflictos semánticos independientes. |
+| Medio: Git y su preparación bloquean la interfaz | `Correction6_write_and_preparation_release_the_UI` detectó el contexto de interfaz en el trabajador. La prueba de los botones reales falló en siete de ocho recorridos; la preparación de la unión local ya cedía la interfaz. | Los turnos de escritura y preparación ejecutan su trabajo con `Task.Run`. El panel captura controles, generación, catálogo e instantáneas ya disponibles; historial, archivos, descompresión, biblioteca, Git y validación van al trabajador. No se serializa la sesión viva para preparar Git. La preparación de la recarga está separada de su aplicación al editor. |
+
+**Estado del documento.** Preparar una propuesta mantiene la marca, incluso si termina correctamente: un árbol provisional puede ser inválido. Se puede abrir el diálogo y resolverlo mientras Guardar está bloqueado. Aceptar escribe y recarga desde disco; cerrar con «Revisar después» conserva la marca. Compartir, enviar y crear rama recargan al terminar. Si cambia la generación o se edita durante el trabajo, la propuesta no se aplica y el documento afectado sigue bloqueado. Nuevo o abrir otro documento no hereda la memoria del anterior. «Antes de unir» conserva la versión propia previa a Git; la copia del árbol previo a la aceptación se llama «Antes de aceptar la unión» para no confundir ambos momentos.
+
+**Identidad y compatibilidad.** Los campos aditivos `componentUid`, `referenceUid`, `deviceUid`, `sensorUid` y `bodyReferenceUid` viajan con el enlace correspondiente. Los datos anteriores se importan desde su propia instantánea cuando la identidad es inequívoca. Una referencia antigua ambigua entre los padres se rechaza y pide recuperar/guardar las versiones originales. No se usa el nombre actual del árbol para elegir entre dos identidades. La prueba de persistencia cubre cables, posiciones, cuerpos, cargas y borrado del destino; la regresión con Git comprueba revisión, aceptación y recarga.
+
+**Prueba de interfaz.** Las pruebas enlazan el `TeamView.Git.cs` de producción con controles de prueba, sin cargar WinUI ni abrir ventanas. Invocan Compartir, Enviar, Traer, Crear rama, Revisar, comprobación al abrir, unión local y Aceptar. La preparación espera una señal publicada al contexto de interfaz: solo continúa si la interfaz la procesa mientras el trabajador está ocupado. Se comprueban también los botones de recarga y recuperación con un archivo bloqueado, y aceptación/pull reales con edición y guardado concurrentes. Las verificaciones de texto quedan como comprobaciones complementarias, no como prueba de que la interfaz responde.
+
+**Evidencia anterior a la corrección**, exclusivamente en `D:\tmp-integracion\codex-e3`: `e3-c6-core-red.trx` (4 fallos de 5 casos), `e3-c6-app-red.trx` (3 fallos de 3) y `e3-c6-panel-red.trx` (7 fallos de 8). Para la tercera corrida se recompilaron temporalmente el panel y el cuerpo de la cola originales de `e5612f2`, conservando las declaraciones necesarias para enlazar las nuevas pruebas; después se restituyó la corrección. No se cambió de rama ni se modificó el índice del worktree.
+
+Las pruebas `Correction6_*` se vieron fallar otra vez quitando cada arreglo del código (10 de 17 en Core y 16 de 19 en App, con el resto como casos de control que pasan con y sin el arreglo).
+
+#### Revisión de lectura del cierre (Claude, 23-nov, sobre `c71c118`)
+
+Una revisión de lectura con ojos nuevos encontró 2 altos y 5 medios. Las pruebas `Review7_*` se vieron fallar quitando cada arreglo.
+
+| # | Hallazgo | Arreglo | Prueba |
+|---|---|---|---|
+| A1 | La comprobación al abrir marcaba y recargaba **todo** proyecto de carpeta, aunque no tuviera Git ni unión pendiente: perdía la oferta de Recuperar y podía bloquear lo editado al abrir | Antes de marcar, mira en el trabajador si hay algo que revisar (Git y `NeedsProjectReview`, que no toca el árbol); si no, no marca ni recarga | `Review7_checking_on_open_without_a_pending_review_touches_nothing` (App) |
+| A2 | «Volver a Antes de unir» estaba siempre visible, sobrescribía sin preguntar ni guardar lo de ahora y dejaba la unión de Git a medias | Solo con el documento desfasado; pregunta; lo de la carpeta queda en Historial como «Antes de volver a Antes de unir»; `GitMerge.Abandon` olvida la unión (`merge --quit` e índice a HEAD, sin borrar nada del árbol) y la revisión pendiente | `Review7_going_back_before_the_merge_asks_and_keeps_what_was_there` (App), `Review7_abandon_aborts_the_half_done_git_merge_and_forgets_the_review` (Core, Git real) |
+| M3 | Lo editado durante una operación de Git no se puede guardar | **Rechazado como cambio, por la regla (a)**: el encargo pide que con el documento desfasado no se guarde nada y que la única salida sea recargar o volver. Se probó a permitir «Guardar como» en otra carpeta y se quitó por esa regla. Mientras Git trabaja, el panel dice que el documento está desfasado | — |
+| M4 | «Recargar desde disco» descartaba cambios sin guardar sin preguntar | Con cambios, pregunta (Cancelar por defecto) | `Review7_reloading_with_unsaved_changes_asks_first` (App) |
+| M5 | Recargar con una unión de Git pendiente desbloqueaba guardar el árbol provisional (con nombres repetidos, `Capture` perdía la identidad de los enlaces) | Si hay unión pendiente, recargar enseña el árbol pero vuelve a marcar el documento: solo aceptar (escribe y recarga) o volver lo desbloquean | `Review7_reloading_a_pending_git_review_keeps_saving_blocked` (App, Git real) |
+| M6 | Un proyecto sin `*Uid` con un nombre reutilizado dejaba la revisión fallando siempre tras el `git merge` | Salida: «Volver a Antes de unir» (A2) olvida la unión y vuelve a lo de antes | La de `Abandon` |
+| M7 | La recarga tras Git cambiaba el montaje sin subir la generación | `Generation++` al recargar | `Review7_reload_after_git_is_a_new_generation` (App) |
+
+Bajos atendidos: el aviso «desfasado» solo sale cuando lo está; si el documento cambió antes de tocar disco, se dice eso. Bajos que quedan: pulsar dos acciones de Git seguidas une la segunda a la primera (misma clave de cola); el coste de `Capture`/`Restore` en cada edición y deshacer no se ha medido; la unión local con `CachedSnapshot` nulo tras recuperar no se ha reproducido (la segunda revisión vio que no se reproduce).
+
+#### Segunda revisión de lectura (Claude, 23-nov, sobre `888795a`)
+
+Otra revisión con ojos nuevos: 1 alto, 5 medios y 5 bajos. Las pruebas `Review8_*` se vieron fallar quitando cada arreglo.
+
+| # | Hallazgo | Arreglo | Prueba |
+|---|---|---|---|
+| A1 | Abrir otra vez el mismo proyecto quitaba la marca y no se volvía a comprobar (el candado no cambia y `SyncLock` no llama a la comprobación) | Tras cada apertura correcta se comprueba si queda una unión de Git; si queda, vuelve la marca | De ventana (`MainWindow`); la comprobación misma, con `Review7_*` y `Review8_checking_on_open_read_only_still_marks_a_pending_review` |
+| M2 | «Recargar» pulsado mientras Git trabajaba no esperaba: podía cargar el árbol provisional y desbloquear | Recargar y volver van por la cola del panel, detrás de lo de Git | `Review8_reload_pressed_during_git_waits_for_it` |
+| M3 | En solo lectura, comprobar al abrir no marcaba una unión pendiente | Si hay algo que revisar y no se puede escribir, se marca igual (sin hacer Git) | `Review8_checking_on_open_read_only_still_marks_a_pending_review` |
+| M4 | `Abandon` dejaba sucio lo que la unión trajo fuera del proyecto (un README) | Se añade lo que la unión trajo y la revisión reescribió y se aborta la unión: todo vuelve a HEAD; lo que la persona tuviera sin confirmar y la unión no tocó se queda | `Review8_abandon_leaves_the_tree_clean_outside_the_project_too` (Core, Git real) |
+| M5 | Volver sobre una unión ya confirmada sin revisar se repetía en cada apertura | Se da por revisada; la copia «Antes de unir» queda como cambio sobre ella | `Review8_abandon_on_a_committed_unreviewed_merge_stops_asking` (Core) |
+| M6 | La unión local tras Recuperar unía lo del disco, no lo recuperado | **No se reproduce**: la prueba mostró que tras Recuperar la instantánea ya está calculada (cargar la rellena). Queda una guarda: sin instantánea y con cambios, «lo mío» se serializa de la pantalla | — (la prueba escrita para verlo pasaba sin el arreglo y se quitó) |
+
+Bajos atendidos: recargar un árbol inválido avisa (`InvalidDataException`) en vez de caer como fallo; el catálogo se toma en la interfaz; volver busca la copia antes de abandonar la unión; la unión local se niega con el documento desfasado. Bajos que quedan: el instante entre recargar y volver a marcar con una unión pendiente (corre seguido en la interfaz y no se cuela nada de la cola, pero no tiene prueba propia); los nombres repetidos en archivos antiguos se resuelven por nombre en la unión (regla de compatibilidad, y una referencia ambigua se rechaza); la prueba de los botones de Git no detectaría Git movido fuera de los ganchos que mide.
+
+#### Tercera revisión de lectura (Claude, 23-nov, sobre `559a0f1`)
+
+Sin altos; 3 medios, arreglados. Las pruebas `Review9_*` se vieron fallar quitando cada arreglo.
+
+| # | Hallazgo | Arreglo | Prueba |
+|---|---|---|---|
+| M1 | «Volver a Antes de unir» con el documento desfasado pero sin unión (un «Traer cambios» sin red) restauraba la última «Antes de unir» del Historial, quizá de hace días | Cada unión de Git apunta en `.unicomp-union/antes-de-unir.txt` el número de su copia; «Volver» solo restaura esa, y sin unión pendiente avisa y no toca nada | `Review9_going_back_without_a_pending_merge_restores_nothing` |
+| M2 | `Abandon` devolvía a HEAD también lo que la persona cambió encima de la unión (un comentario escrito durante la revisión, un LEEME) | Antes de abortar se copia cada archivo tocado a `.unicomp-union/antes-de-abandonar/` (fuera de Git); `git add` con `--literal-pathspecs` | `Review9_abandon_keeps_a_copy_of_what_was_edited_over_the_merge` (Core, Git real) |
+| M3 | Todas las acciones de Git compartían la clave de cola `git|carpeta`: una pulsada mientras otra trabajaba se tragaba sin aviso (y una comprobación tras reabrir podía perderse) | Sin clave para las acciones; solo la comprobación al abrir se agrupa consigo misma. Una acción pedida sobre el documento de antes de una recarga no se hace y se avisa | `Review9_a_git_action_pressed_during_another_one_is_not_swallowed` |
+
+Bajos atendidos: recargar o volver sobre un árbol inválido avisa; `Accept` lista los conflictos con `-z` (rutas con tildes). Queda: si `merge --abort` falla a medias, reintentar «Volver» falla igual (los archivos ya están copiados y en Historial).
+
+#### Cuarta revisión de lectura (Claude, 23-nov, sobre `bdac9fa`)
+
+Sin altos; 2 medios, arreglados. Las pruebas `Review10_*` se vieron fallar quitando cada arreglo.
+
+| # | Hallazgo | Arreglo | Prueba |
+|---|---|---|---|
+| M1 | `antes-de-unir.txt` sobrevivía a Aceptar: un Git fallido después dejaba «Volver» restaurando la copia de una unión ya aceptada | Aceptar lo borra, y el número solo vale si la unión sigue pendiente (`suyo.unicomp`) | `Review10_a_leftover_number_from_an_accepted_merge_restores_nothing` |
+| M2 | Reabrir la carpeta mientras la comprobación anterior esperaba (con su diálogo abierto) se tragaba la nueva comprobación | La generación va en la clave: solo se agrupan las dos llamadas de una misma apertura | `Review10_reopening_while_the_previous_check_waits_checks_again` |
+
+Bajos atendidos: `.unicomp-union/` va en el `.gitignore` que escribe Unicomp (también en un repositorio creado fuera); cada abandono copia en su propia subcarpeta con fecha. Bajos que quedan: pulsar dos veces «Revisar unión pendiente» justo tras aceptar puede abrir otra revisión (la unión de Git no se confirma hasta «Enviar»); un «Volver» pulsado dos veces deja la marca puesta y se sale con «Recargar»; un `git add` con miles de rutas podría pasar el límite de la línea de órdenes de Windows.
+
+Una quinta revisión de lectura (sobre `c7816e8`) no encontró altos ni medios. Bajos que quedan: en un repositorio cuyo `.gitignore` no traía `.unicomp-union/`, el primer guardado lo añade y «Traer cambios» pide confirmarlo una vez; una comprobación automática que se queda vieja tras reabrir avisa «No se ejecutó Git» de sobra (la nueva sí corre); `antes-de-abandonar/` no se limpia sola.
+
+### 10.11 Resultado de A3 (23-nov; acreditación del 9-dic, `codex/uca3`)
 
 Implementación y correcciones ya registradas en la rama; `main` está unido en `9e998e6`. Esta acreditación deja sus cambios sin commit para revisión y confirmación de Claude. Worktree actual: `C:\Programas de uso libre\Unicomp\.claude\worktrees\codex-uca3`. El submódulo permanece en `564236a`, sin cambios de fuentes.
 
