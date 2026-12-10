@@ -4,6 +4,7 @@ using Unicomp.Core.Cad;
 using Unicomp.Core.Cad.Kernel;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Mechanics;
+using Windows.System;
 using Vec3 = System.Numerics.Vector3;
 
 namespace Unicomp.App.Views.Mechanics.Logic;
@@ -23,6 +24,13 @@ internal sealed record PartField(string Key, string Label, PartFieldKind Kind, s
 /// </summary>
 internal static class PartPanel
 {
+    internal static string? MeshShortcut(VirtualKey key, bool control) => (key, control) switch
+    {
+        (VirtualKey.B, true) => "bevel", (VirtualKey.R, true) => "loop",
+        (VirtualKey.G, false) => "move", (VirtualKey.R, false) => "rotate", (VirtualKey.S, false) => "scale",
+        (VirtualKey.E, false) => "extrude", (VirtualKey.I, false) => "inset", _ => null,
+    };
+
     private static readonly CultureInfo Es = SpanishNumbers.Culture;
     private static readonly IReadOnlyList<(string, string)> NoChoices = [];
 

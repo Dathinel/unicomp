@@ -44,6 +44,7 @@ public sealed class Assembly
     public Cad.CadSection? Cad { get; set; }
     /// <summary>Animación con el modelo de Blender (v5, ronda A0): acciones con F-curves por Uid, cámaras, marcadores; null si el montaje no tiene.</summary>
     public Animation.AnimationModel? Animation { get; set; }
+    public Meshes.SceneLighting? Lighting { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, NewLine = "\n", PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -101,6 +102,12 @@ public static class AssemblyJson
             if (!Rodaje.Packages.Identifiers.IsValid(requirement.Package) || !Rodaje.Packages.PackageVersion.TryParse(requirement.Min, out _))
                 throw new JsonException("Requisito de biblioteca no válido.");
         if (a.Animation?.Problem() is { } animationProblem) throw new JsonException("montaje.json: " + animationProblem);
+        a.Lighting?.Validate();
+        foreach (var part in a.Mechanics!.PartDefinitions)
+        {
+            if (part.Detail is { } detail) _ = detail.BaseMesh();
+            part.Surface?.Validate();
+        }
         // v4 o anterior, o un Uid repetido a mano: Uid deterministas de la referencia (E0).
         a.Circuit!.EnsureUids();
         if (a.Mechanics!.SheetProblem() is { } sheetProblem) throw new JsonException("montaje.json: " + sheetProblem);

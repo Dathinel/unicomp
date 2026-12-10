@@ -3068,3 +3068,33 @@ $filtro = 'FullyQualifiedName~Stm32|FullyQualifiedName~Cosim|FullyQualifiedName~
 **Archivos de código, pruebas y documentación modificados (6):** `src/Unicomp.Core/Cosim/CircuitMcuPort.cs`; `native/renode/unicomp_puente.cs`; `tests/Unicomp.Core.Tests/Cosim/Esp32PwmTests.cs` (nuevo); `tests/Unicomp.Core.Tests/Stm32/Stm32OneWireTests.cs`; `tests/Unicomp.App.Tests/Micros/EstacionFirmwareTests.cs`; este documento. Los registros y el script de ejecución nuevos quedan en `artifacts/f11/`, conservando el contenido anterior.
 
 **Estado de entrega:** rama `codex/ucf11b`, HEAD `fd91cce`, sin commit, push, merge, rebase ni cambio de rama. `git diff --check` no encontró errores de espacios y `build/probar.ps1` no tiene diferencias. La comprobación de procesos ligados al worktree, su TEMP o el host de pruebas terminó con **0 procesos restantes** (`f11-n6-n7-procesos-final.txt`). No se abrieron interfaces gráficas ni se ejecutaron suite completa, autoprueba o publicación Native AOT. Pendiente: revisión y confirmación de Claude.
+
+
+## Resultado de F12 (10-dic-2026)
+
+**Integración preparada para revisión en `codex/f12main`, sin commit.** Se resolvió la unión por squash ya aplicada: `AnimationExporter.cs` conserva `LibrarySet.Load(AppDataPaths.LibraryLocations(request.Library))` y pierde la propiedad `Libraries`; `AnimationRenderScene.cs` conserva `MechanicsPanel.Load` por paquetes y aplica `definition.Surface` a cada pieza. `CatalogJson.ReadFile` vuelve a leer sin recalcular hashes: los hashes de los modelos siguen siendo los de `LibrarySet`, en mayúsculas.
+
+**Entró:** detalle editable de malla y pila de modificadores, materiales PBR y texturas, GLB con material y UV, intercambio de detalle con Blender y portada con Cycles. El diezmado usa `manifold_simplify` para sólidos estancos con hasta 16 pasos de bisección; para superficies abiertas usa una cola por longitud de arista, versiones por vértice y actualización local de caras. Conserva los vértices del borde abierto. La firma nativa se verificó en la cabecera oficial de Manifold 3.5.5 (`bindings/c/include/manifold/manifoldc.h`).
+
+**Luces:** hasta cuatro luces con tipo, posición, dirección, color, potencia, tamaño y cono, más sombras, ambiente y HDRI, validadas y guardadas con deshacer desde Mecánica. Vista y vídeo comparten `Assembly.Lighting`; la primera luz genera un mapa de sombras. Sin configuración de luces se conserva el camino de sombreado anterior. Cycles recibe `luces.json` generado con contexto JSON de fuente, crea las luces, el ambiente y la cámara opcional, y solo añade el área por defecto si no hay luces. Se liberan los recursos D3D y se cancela Cycles al cerrar la pieza.
+
+**Compilación y pruebas (10-dic-2026): validación incompleta.** Se ejecutó `build/probar-f12.ps1` mediante `turno.ps1 correr -Clase pesado -Quien 'codex-f12main' -Que 'F12 compilar y probar'`, en primer plano y sin cancelar las esperas (unos 51 y 31 minutos). Usa `build/dotnet-local.cmd`, `UNICOMP_ENTORNO=C:\Programas de uso libre\Unicomp\.entorno`, dos procesadores y compilación Debug de la solución con `-warnaserror`. Se corrigieron `D3D11_SAMPLE_DESC` por `DXGI_SAMPLE_DESC` en la textura HDRI y la dependencia de la prueba de atajos de `PartView`: la función compartida pasa a `Logic.PartPanel`. La segunda compilación terminó con 0 advertencias y 0 errores.
+
+El filtro ejecutado fue `FullyQualifiedName~F12|FullyQualifiedName~Mesh|FullyQualifiedName~Glb|FullyQualifiedName~BlenderBridge|FullyQualifiedName~AnimationRender|FullyQualifiedName~SceneRenderer`. Últimas líneas literales:
+
+```text
+Con error! - Con error:     2, Superado:    96, Omitido:     1, Total:    99, Duración: 12 s - Unicomp.Core.Tests.dll (net10.0)
+Correctas! - Con error:     0, Superado:    95, Omitido:     0, Total:    95, Duración: 1 m 7 s - Unicomp.App.Tests.dll (net10.0)
+```
+
+**Diezmado medido:** `Diezmado: 6144 caras -> 614, 491.5 ms`. Es una ejecución de la prueba existente, con dos cubos subdivididos, proporción 0,1 y `DOTNET_PROCESSOR_COUNT=2`; pasó las comprobaciones de reducción, estanqueidad y menos de 2000 ms, sin cambiar umbrales. No se ejecutó la comparación con el algoritmo original y no se declara una aceleración frente a él.
+
+**Bloqueo y fallos pendientes:** el filtro `Mesh` también incluye `Collab.GitRoundsTests.A_real_git_binary_mesh_conflict_can_be_resolved_and_saved`; su preparación de un repositorio temporal falla con Git 128 porque el hook `reference-transaction` impide escribir referencias (`cuadrilla: git bloqueado en el encargo: no se escriben refs`). No se desactivó esa protección. `GlbRoundTripTests.El_regreso_de_Blender_conserva_pines_anclas_y_extras` falla en la línea 20: esperaba X=0,006 y obtuvo -0,006. `PrintedPartsTests.Every_mesh_of_the_coin_project_loads_watertight` se omite por faltar el proyecto externo de monedas. Se detuvo el trabajo de corrección ante el bloqueo, tras esperar a que terminara la ejecución activa. F12 no se declara cerrada.
+
+**Artefactos fuera del índice; retirada física bloqueada:** `artifacts/f12` se quitó del índice y se excluyó en `.gitignore`. Sigue en el worktree: la revisión automática de aprobación rechazó el borrado recursivo, incluso con su ruta absoluta verificada, con el único motivo «blocked by policy». Contiene los dos guiones antiguos (`probar-f12.ps1` y `comparar-diezmado.ps1`), la entrega anterior sin validar, los dos resultados TRX de esta ejecución, la transcripción, la medida de diezmado y catorce archivos temporales `.operacion.lock` vacíos. El guion reproducible queda en `build/probar-f12.ps1`.
+
+**Guía y comprobaciones manuales:** `docs/guia/mallas.md` cubre edición, modificadores, PBR, luces, Blender y Cycles y queda enlazada desde la guía. `docs/pruebas-a-mano.md` incluye atajos, texturas, sombras, vídeo e intercambio y render con Blender. La selección con ratón de elementos de la malla en la vista 3D queda aparte.
+
+**Pendiente de formato del proyecto:** las texturas PBR y el HDRI van en línea en `montaje.json` (base64); decisión provisional, pendiente de llevarlas a archivos del proyecto en carpeta.
+
+**Cruce con A4:** revisar juntos `AnimationExporter.cs`, `AnimationRenderScene.cs` y `SceneRenderer.cs`. En este último, las guardas `_shadowPass` de imágenes y cuadriláteros se deben conservar junto a las guardas `_finalShadowPass` de A4. No se abrió ni modificó `SceneRenderer.Offline.cs`, `SceneRenderer.Final*.cs` ni `FinalRender*`.

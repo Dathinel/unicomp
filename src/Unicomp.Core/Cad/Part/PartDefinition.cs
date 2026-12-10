@@ -205,6 +205,8 @@ public sealed class PartDefinition
     public Mechanics.Process Process { get; set; } = Mechanics.Process.Fdm;
     /// <summary>Color en hexadecimal (#RRGGBB); vacío usa el del material.</summary>
     public string Appearance { get; set; } = "";
+    public Meshes.MeshDetail? Detail { get; set; }
+    public Meshes.PbrSurface? Surface { get; set; }
 
     /// <summary>Las operaciones que cuentan: hasta la barra de retroceso.</summary>
     public IEnumerable<Feature> Active => Rollback is { } r ? Features.Take(Math.Clamp(r, 0, Features.Count)) : Features;
@@ -277,5 +279,6 @@ public sealed class PartDefinition
     {
         Id = Id, Name = Name, Variables = [.. Variables], Configurations = [.. Configurations], Rollback = Rollback, MaterialId = MaterialId, Process = Process, Appearance = Appearance, Enclosure = Enclosure,
         Features = [.. Features.Select(f => f.Sketch is { } s ? f with { Sketch = s.Clone() } : f)],
+        Detail = Detail?.Copy(), Surface = Surface?.Copy(),
     };
 }

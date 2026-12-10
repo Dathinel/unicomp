@@ -423,9 +423,10 @@ public sealed class PartSession(EditorSession owner)
         (PartResult Result, SolidMesh Mesh) last;
         bool has;
         lock (_last) has = _meshes.TryGetValue(Key(part, instance), out last);
-        if (current is not null && has && ReferenceEquals(last.Result, current)) return (last.Mesh, true, current);
-        if (current is null && StoredMesh(part, instance) is { } stored) return (stored, true, null);
-        return (has ? last.Mesh : null, false, current);
+        SolidMesh? WithDetail(SolidMesh? mesh) => mesh is not null && part.Detail is { } detail ? detail.Combine(mesh) : mesh;
+        if (current is not null && has && ReferenceEquals(last.Result, current)) return (WithDetail(last.Mesh), true, current);
+        if (current is null && StoredMesh(part, instance) is { } stored) return (WithDetail(stored), true, null);
+        return (WithDetail(has ? last.Mesh : null), false, current);
     }
 
     /// <summary>Las instancias modeladas cuyo resultado no está al día (las que hay que regenerar).</summary>

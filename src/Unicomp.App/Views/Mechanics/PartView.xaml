@@ -23,6 +23,9 @@
             <StackPanel Spacing="6">
                 <TextBlock x:Name="Breadcrumb" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.Name="Ruta del contexto" />
                 <TextBlock x:Name="Status" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" />
+                <Expander x:Name="MeshExpander" Header="Malla y material PBR" HorizontalAlignment="Stretch" Expanding="OnMeshExpanding">
+                    <StackPanel x:Name="MeshTools" Spacing="6" />
+                </Expander>
 
                 <StackPanel x:Name="Tools" Spacing="4">
                     <StackPanel Orientation="Horizontal" Spacing="4">

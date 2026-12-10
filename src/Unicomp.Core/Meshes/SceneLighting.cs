@@ -1,0 +1,48 @@
+using System.Numerics;
+using System.Text.Json.Serialization;
+
+namespace Unicomp.Core.Meshes;
+
+public enum LightKind { Point, Spot, Area, Sun }
+
+public sealed record SceneLight
+{
+    public LightKind Kind { get; init; } = LightKind.Sun;
+    public float[] Position { get; init; } = [0, .15f, .15f];
+    public float[] Direction { get; init; } = [0, -1, -1];
+    public float[] Color { get; init; } = [1, 1, 1];
+    public float Energy { get; init; } = 1;
+    public float Size { get; init; } = .05f;
+    public float ConeDegrees { get; init; } = 60;
+
+    public void Validate()
+    {
+        if (!Enum.IsDefined(Kind) || Position is not { Length: 3 } || Direction is not { Length: 3 } || Color is not { Length: 3 }
+            || Position.Concat(Direction).Concat(Color).Append(Energy).Append(Size).Append(ConeDegrees).Any(v => !float.IsFinite(v))
+            || Energy < 0 || Size <= 0 || ConeDegrees <= 0 || ConeDegrees >= 179 || Color.Any(c => c < 0 || c > 1)
+            || new Vector3(Direction[0], Direction[1], Direction[2]).LengthSquared() < 1e-12f)
+            throw new InvalidDataException("Luz inválida: revisa posición, dirección, color, potencia, tamaño y cono.");
+    }
+}
+
+public sealed record SceneLighting
+{
+    public List<SceneLight> Lights { get; init; } = [new()];
+    public bool Shadows { get; init; } = true;
+    public byte[]? Hdri { get; init; }
+    public float Ambient { get; init; } = .2f;
+    public float[]? Camera { get; init; }
+
+    public void Validate()
+    {
+        if (Lights is null || Lights.Count > 4 || !float.IsFinite(Ambient) || Ambient < 0 || Ambient > 10
+            || Hdri is { Length: > 8_388_608 } || Camera is not null && (Camera.Length != 7 || Camera.Any(v => !float.IsFinite(v))))
+            throw new InvalidDataException("Escena inválida: hasta cuatro luces y HDRI de hasta 8 MB.");
+        foreach (var light in Lights) light.Validate();
+        if (Hdri is not null) _ = RadianceImage.Read(Hdri);
+    }
+}
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(SceneLighting))]
+internal sealed partial class SceneLightingJsonContext : JsonSerializerContext;

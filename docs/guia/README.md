@@ -47,7 +47,7 @@ Con el montaje terminado, Archivo › Informe (Ctrl+I) genera la entrega: fotos 
 
 ## Mecánica y CAD
 
-Ctrl+4 abre la pestaña Mecánica: bocetos acotados, piezas paramétricas por operaciones, ensamblajes con relaciones y planos normalizados para fabricar. La guía completa está en [cad.md](cad.md).
+Ctrl+4 abre la pestaña Mecánica: bocetos acotados, piezas paramétricas por operaciones, ensamblajes con relaciones y planos normalizados para fabricar. La guía completa está en [cad.md](cad.md). La edición de mallas, materiales PBR, luces y Blender se explica en [mallas.md](mallas.md).
 
 ## El micro emulado
 

@@ -7,6 +7,16 @@ cbuffer Frame : register(b0)
     float3 LightDirection;
     float Backdrop;
     float4 Tint;
+    float4 BaseColor;
+    float4 Material;
+    float4 Emission;
+    float4 Eye;
+    float4 TextureFlags;
+    row_major float4x4 ShadowMatrix;
+    float4 Environment;
+    float4 LightPositions[4];
+    float4 LightDirections[4];
+    float4 LightColors[4];
 };
 
 Texture2D Atlas : register(t0);

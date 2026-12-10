@@ -119,6 +119,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private Hole? _shownHole;
     private string? _tipText;
     private bool _exporting;
+    private bool _drawingShadow;
     private int _sceneRevision = -1;
     private string _sceneLayers = "";
     private bool _dirty = true;
@@ -401,7 +402,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             _swapChain!.Resize(PixelWidth(), PixelHeight(), Viewport.CompositionScaleX, Viewport.CompositionScaleY);
         }
 
-        _renderer!.Begin(_swapChain!, Camera);
+        _renderer!.Lighting = Session?.Views.Assembly.Lighting;
+        PrepareSceneShadows(Camera);
+        _renderer.Begin(_swapChain!, Camera);
         DrawScene(Camera);
         _renderer.End();
         return read ? _swapChain!.ReadPixels() : null;
@@ -417,7 +420,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         try
         {
             camera ??= Camera;
-            return _renderer!.RenderToTexture(width, height, camera, () => DrawScene(camera));
+            _renderer!.Lighting = Session?.Views.Assembly.Lighting;
+            PrepareSceneShadows(camera);
+            return _renderer.RenderToTexture(width, height, camera, () => DrawScene(camera));
         }
         finally
         {
@@ -682,6 +687,13 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         return parts;
     }
 
+    private void PrepareSceneShadows(OrbitCamera camera)
+    {
+        _drawingShadow = true;
+        try { _renderer!.PrepareShadows(camera, () => DrawScene(camera)); }
+        finally { _drawingShadow = false; }
+    }
+
     /// <summary>Pinta la escena vista desde <paramref name="camera"/>: la del lienzo, o la propia de una captura (de su distancia dependen los rótulos de los pines).</summary>
     private void DrawScene(OrbitCamera camera)
     {
@@ -704,7 +716,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             _railLines = _renderer!.Upload(RailLines(session.Board));
         }
 
-        if (!_exporting && _services!.Settings.Current.ShowGrid)
+        if (!_drawingShadow && !_exporting && _services!.Settings.Current.ShowGrid)
         {
             _renderer!.Draw(_grid ??= _renderer.Upload(GridMesh()), Matrix4x4.Identity, NoTint);
         }
@@ -862,6 +874,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         ScreenTexts = [.. visuals.Where(v => v.Visual.Text is not null).Select(v => (v.Component, v.Visual.Text!))];
 
         // Los rótulos van al final: comparten pipeline y los planos se tapan con lo ya pintado.
+        if (_drawingShadow) return;
         _renderer.DrawBoardLabels(_boardLabels.Text, BoardLabelWidth, ThemeResources.Vector("BoardLabelColor"));
         _renderer.DrawBoardLabels(_boardLabels.Plus, BoardLabelWidth, ThemeResources.Vector("WireRedColor"));
         _renderer.DrawBoardLabels(_boardLabels.Minus, BoardLabelWidth, ThemeResources.Vector("WireBlueColor"));

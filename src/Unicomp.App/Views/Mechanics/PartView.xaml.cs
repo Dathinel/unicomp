@@ -85,6 +85,7 @@ internal sealed partial class PartView : UserControl, IEditorView
         FillInspector(part);
         FillVariables(part);
         FillMeasure(part);
+        if (MeshExpander.IsExpanded) FillMesh();
         PushScene(part);
     }
 
@@ -693,7 +694,10 @@ internal sealed partial class PartView : UserControl, IEditorView
         var instance = Part.Instance(part);
         var tint = shown?.Features.Any(f => f.Status is FeatureStatus.Error or FeatureStatus.Blocked) == true ? CheckStatus.Fail
             : shown?.Blocks == true ? CheckStatus.Warning : CheckStatus.Pass;
-        SceneChanged?.Invoke([new MechanicsSceneItem(instance?.Id ?? part.Id, PartPanel.ToMesh(mesh), MechanicsMesh.World(instance?.Pose ?? default), tint)]);
+        mesh = part.Detail?.Combine(mesh) ?? mesh;
+        var triangle = PartPanel.ToMesh(mesh, part.Surface is { } surface ? new Vector4(surface.BaseColor[0], surface.BaseColor[1], surface.BaseColor[2], surface.BaseColor[3]) : PartPanel.Appearance(part));
+        triangle.Surface = part.Surface;
+        SceneChanged?.Invoke([new MechanicsSceneItem(instance?.Id ?? part.Id, triangle, MechanicsMesh.World(instance?.Pose ?? default), tint)]);
     }
 
     private void OnActionClick(object sender, RoutedEventArgs e)

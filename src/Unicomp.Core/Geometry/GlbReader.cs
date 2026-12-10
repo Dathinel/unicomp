@@ -88,7 +88,31 @@ public static class GlbReader
             m.PbrMetallicRoughness?.MetallicFactor ?? 1f,
             m.PbrMetallicRoughness?.RoughnessFactor ?? 1f,
             m.PbrMetallicRoughness?.BaseColorTexture?.Index ?? -1,
-            m.Extras)).ToArray();
+            m.Extras)
+        {
+            Surface = new Meshes.PbrSurface
+            {
+                Name = m.Name ?? "Material", BaseColor = m.PbrMetallicRoughness?.BaseColorFactor ?? [1, 1, 1, 1],
+                Metallic = m.PbrMetallicRoughness?.MetallicFactor ?? 1, Roughness = m.PbrMetallicRoughness?.RoughnessFactor ?? 1,
+                Emission = m.EmissiveFactor ?? [0, 0, 0], ColorTexture = Image(m.PbrMetallicRoughness?.BaseColorTexture),
+                NormalTexture = Image(m.NormalTexture), MetallicRoughnessTexture = Image(m.PbrMetallicRoughness?.MetallicRoughnessTexture), EmissionTexture = Image(m.EmissiveTexture),
+            },
+        }).ToArray();
+
+        byte[]? Image(GltfTextureInfo? info)
+        {
+            if (info is null || json.Textures is null || json.Images is null) return null;
+            if (info.Index < 0 || info.Index >= json.Textures.Count) throw new InvalidDataException("Textura fuera del GLB.");
+            int image = json.Textures[info.Index].Source;
+            if (image < 0 || image >= json.Images.Count) throw new InvalidDataException("Imagen fuera del GLB.");
+            var source = json.Images[image];
+            if (source.MimeType != "image/png" || source.BufferView is not { } index) return null;
+            if (json.BufferViews is null || index < 0 || index >= json.BufferViews.Count) throw new InvalidDataException("Vista de imagen inválida.");
+            var view = json.BufferViews[index];
+            if (view.Buffer != 0 || view.ByteOffset < 0 || view.ByteLength < 0 || view.ByteLength > 8 << 20 || view.ByteOffset > bin.Length - view.ByteLength)
+                throw new InvalidDataException("Imagen fuera del buffer GLB.");
+            return bin.Slice(view.ByteOffset, view.ByteLength).ToArray();
+        }
 
         var nodes = (json.Nodes ?? []).Select(n =>
         {
@@ -244,7 +268,10 @@ public sealed record GlbMesh(string Name, IReadOnlyList<GlbPrimitive> Primitives
 public sealed record GlbPrimitive(ReadOnlyMemory<Vector3> Positions, ReadOnlyMemory<Vector3> Normals, ReadOnlyMemory<float> TexCoords, ReadOnlyMemory<uint> Indices, int Material);
 
 /// <summary>Textura −1 = color plano.</summary>
-public sealed record GlbMaterial(string Name, IReadOnlyList<float> BaseColor, float Metallic, float Roughness, int BaseColorTexture, JsonElement? Extras);
+public sealed record GlbMaterial(string Name, IReadOnlyList<float> BaseColor, float Metallic, float Roughness, int BaseColorTexture, JsonElement? Extras)
+{
+    public Meshes.PbrSurface? Surface { get; init; }
+}
 
 internal sealed class GltfJson
 {
@@ -255,6 +282,8 @@ internal sealed class GltfJson
     [JsonPropertyName("materials")] public List<GltfMaterial>? Materials { get; set; }
     [JsonPropertyName("accessors")] public List<GltfAccessor>? Accessors { get; set; }
     [JsonPropertyName("bufferViews")] public List<GltfBufferView>? BufferViews { get; set; }
+    [JsonPropertyName("textures")] public List<GltfTexture>? Textures { get; set; }
+    [JsonPropertyName("images")] public List<GltfImage>? Images { get; set; }
 }
 
 internal sealed class GltfScene
@@ -293,6 +322,9 @@ internal sealed class GltfMaterial
     [JsonPropertyName("name")] public string? Name { get; set; }
     [JsonPropertyName("pbrMetallicRoughness")] public GltfPbr? PbrMetallicRoughness { get; set; }
     [JsonPropertyName("extras")] public JsonElement? Extras { get; set; }
+    [JsonPropertyName("emissiveFactor")] public float[]? EmissiveFactor { get; set; }
+    [JsonPropertyName("normalTexture")] public GltfTextureInfo? NormalTexture { get; set; }
+    [JsonPropertyName("emissiveTexture")] public GltfTextureInfo? EmissiveTexture { get; set; }
 }
 
 internal sealed class GltfPbr
@@ -301,6 +333,18 @@ internal sealed class GltfPbr
     [JsonPropertyName("metallicFactor")] public float? MetallicFactor { get; set; }
     [JsonPropertyName("roughnessFactor")] public float? RoughnessFactor { get; set; }
     [JsonPropertyName("baseColorTexture")] public GltfTextureInfo? BaseColorTexture { get; set; }
+    [JsonPropertyName("metallicRoughnessTexture")] public GltfTextureInfo? MetallicRoughnessTexture { get; set; }
+}
+
+internal sealed class GltfTexture
+{
+    [JsonPropertyName("source")] public int Source { get; set; }
+}
+
+internal sealed class GltfImage
+{
+    [JsonPropertyName("bufferView")] public int? BufferView { get; set; }
+    [JsonPropertyName("mimeType")] public string? MimeType { get; set; }
 }
 
 internal sealed class GltfTextureInfo

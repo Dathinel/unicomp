@@ -85,7 +85,7 @@ internal sealed partial class Assembly3DView
     private bool DrawMechanics()
     {
         if (_mechanics is not { } items || _renderer is null) return false;
-        if (!_exporting && _services?.Settings.Current.ShowGrid == true)
+        if (!_drawingShadow && !_exporting && _services?.Settings.Current.ShowGrid == true)
         {
             _renderer.Draw(_grid ??= _renderer.Upload(GridMesh()), Matrix4x4.Identity, NoTint);
         }
@@ -117,6 +117,8 @@ internal sealed partial class Assembly3DView
                 _renderer.Draw(path, Matrix4x4.Identity, NoTint);
             }
         }
+
+        if (_drawingShadow) return true;
 
         // La cara bajo el ratón, encima (no en las capturas).
         if (!_exporting && ItemOf(Hovered) is { Ghost: false } hovered && Hovered.Face > 0)

@@ -12,6 +12,12 @@
 - Rodaje fijado en `bfa9289` (1.0.6), con Sala `33f5b6c` anidado en `externo/rodaje/externo/sala`: los tres proyectos enlazan desde ahí los ocho archivos de `Rodaje.Modules.Protocol`, incluido `UnixRuntime.cs`. Sala no es un submódulo propio de Unicomp.
 - Enlaces de `KeyModifiers.cs` y `SystemInput.Windows.cs` adaptados a Rodaje; `Directory.Build.rsp` y `Directory.Build.targets` desactivan la escritura de lockfiles al restaurar desde el SDK de Unicomp. El segundo también dirige cualquier lockfile a `obj`, para no reutilizar los existentes de Rodaje al usar `dotnet`.
 - Tras clonar, usar `git submodule update --init --recursive --depth 1` para traer también Sala; rutas y avisos MIT actualizados.
+### F12: escena de mallas, PBR y luces (10-dic, para revisión)
+
+- Detalles de malla editables en Mecánica, modificadores, GLB con materiales PBR y texturas, intercambio con Blender y portada opcional con Cycles.
+- Diezmado por Manifold para sólidos estancos y cola de aristas para superficies abiertas.
+- Hasta cuatro luces, sombras de la primera luz y HDRI en la vista y el vídeo; configuración validada y con deshacer, compartida con Cycles. Los montajes sin luces mantienen el render anterior.
+- Biblioteca por paquetes conservada al integrar F12. Selección de elementos de malla con ratón pendiente aparte. Guía en `docs/guia/mallas.md`; comprobaciones y límites en «Resultado de F12» de `docs/diseno-micros-fisica.md`.
 
 ### API para agentes (9-dic, `agente/*`, D-020)
 

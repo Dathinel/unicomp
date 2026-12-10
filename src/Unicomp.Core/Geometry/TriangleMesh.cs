@@ -23,6 +23,8 @@ public sealed class TriangleMesh
     public IReadOnlyList<Vec3> Normals { get; }
     public IReadOnlyList<Vector4> Colors { get; }
     public IReadOnlyList<uint> Indices { get; }
+    public Meshes.PbrSurface? Surface { get; set; }
+    public IReadOnlyList<System.Numerics.Vector2>? TextureCoordinates { get; init; }
     public Vec3 Min { get; } = new(float.MaxValue);
     public Vec3 Max { get; } = new(float.MinValue);
 
@@ -32,7 +34,8 @@ public sealed class TriangleMesh
     {
         var b = new Builder(model, includeNode);
         foreach (int root in model.RootNodes) b.AddNode(root, Matrix4x4.Identity);
-        return new TriangleMesh(b.Positions, b.Normals, b.Colors, b.Indices);
+        return new TriangleMesh(b.Positions, b.Normals, b.Colors, b.Indices)
+        { Surface = model.Materials.Count == 1 ? model.Materials[0].Surface : null, TextureCoordinates = b.Uvs };
     }
 
     /// <summary>Una sola malla con todas las piezas, cada una desplazada por su <c>Offset</c> (en metros).</summary>
@@ -59,6 +62,7 @@ public sealed class TriangleMesh
         public readonly List<Vec3> Normals = [];
         public readonly List<Vector4> Colors = [];
         public readonly List<uint> Indices = [];
+        public readonly List<System.Numerics.Vector2> Uvs = [];
 
         public void AddNode(int index, Matrix4x4 parent)
         {
@@ -86,6 +90,8 @@ public sealed class TriangleMesh
                 var n = i < nor.Length ? new Vec3(nor[i].X, nor[i].Y, nor[i].Z) : Vec3.UnitY;
                 Normals.Add(Vec3.Normalize(Vec3.TransformNormal(n, world)));
                 Colors.Add(color);
+                var uv = p.TexCoords.Span;
+                Uvs.Add(uv.Length >= i * 2 + 2 ? new System.Numerics.Vector2(uv[i * 2], uv[i * 2 + 1]) : default);
             }
             if (p.Indices.IsEmpty)
                 for (int i = 0; i < pos.Length; i++) Indices.Add(first + (uint)i);

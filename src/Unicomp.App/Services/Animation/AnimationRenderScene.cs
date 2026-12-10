@@ -66,6 +66,9 @@ internal sealed partial class AnimationRenderScene : IDisposable
                 var (materials, commercials, error) = MechanicsPanel.Load(_library, AppDataPaths.LibraryLocations(_library));
                 if (error is not null) throw new InvalidDataException(error);
                 _parts = new MechanicsPanel(model, materials!, commercials!).Scene();
+                foreach (var item in _parts)
+                    if (model.Parts.Find(p => p.Id == item.PartId) is { } part && model.FindDefinition(part.DefinitionId) is { } definition)
+                        item.Mesh.Surface = definition.Surface;
                 if (_parts.Count > 0) _camera.Frame(MechanicsPanel.Bounds(_parts));
             }
             else _camera.Frame(session.SceneBounds());
@@ -103,6 +106,8 @@ internal sealed partial class AnimationRenderScene : IDisposable
             _camera.Through = (Matrix4x4.CreateLookAt(view.Eye, view.Target, up), view.Fov, 0);
         }
         else _camera.Through = null;
+        _renderer.Lighting = _session.Views.Assembly.Lighting;
+        _renderer.PrepareShadows(_camera, Draw);
         return _camera;
     }
 

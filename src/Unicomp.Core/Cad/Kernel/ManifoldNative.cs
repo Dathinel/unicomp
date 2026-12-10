@@ -16,6 +16,7 @@ internal static partial class ManifoldNative
     [LibraryImport(Lib, EntryPoint = "manifold_union")] internal static partial nint Union(nint mem, nint a, nint b);
     [LibraryImport(Lib, EntryPoint = "manifold_difference")] internal static partial nint Difference(nint mem, nint a, nint b);
     [LibraryImport(Lib, EntryPoint = "manifold_intersection")] internal static partial nint Intersection(nint mem, nint a, nint b);
+    [LibraryImport(Lib, EntryPoint = "manifold_simplify")] internal static partial nint Simplify(nint mem, nint m, double tolerance);
     [LibraryImport(Lib, EntryPoint = "manifold_translate")] internal static partial nint Translate(nint mem, nint m, double x, double y, double z);
     [LibraryImport(Lib, EntryPoint = "manifold_status")] internal static partial int Status(nint m);
     [LibraryImport(Lib, EntryPoint = "manifold_is_empty")] internal static partial int IsEmpty(nint m);

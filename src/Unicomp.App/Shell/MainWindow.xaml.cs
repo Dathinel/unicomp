@@ -185,6 +185,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         Team.Closed();
         ReleaseLock();
         ChaosMark("render");
+        Canvas.Part.Dispose();
         Canvas.Assembly.StopRendering();
         ChaosMark("ventana soltada");
     }

@@ -1,4 +1,4 @@
-using System.Numerics;
+﻿using System.Numerics;
 using Vector3 = System.Numerics.Vector3;
 using System.Runtime.InteropServices;
 using TerraFX.Interop.DirectX;
@@ -15,9 +15,18 @@ internal sealed unsafe partial class GpuMesh : IDisposable
     public ID3D11Buffer* Vertices;
     public ID3D11Buffer* Indices;
     public uint IndexCount;
+    public Unicomp.Core.Meshes.PbrSurface? Surface;
+    public ID3D11ShaderResourceView* ColorTexture;
+    public ID3D11ShaderResourceView* NormalTexture;
+    public ID3D11ShaderResourceView* MetallicRoughnessTexture;
+    public ID3D11ShaderResourceView* EmissionTexture;
 
     public void Dispose()
     {
+        GpuDevice.Release(ref ColorTexture);
+        GpuDevice.Release(ref NormalTexture);
+        GpuDevice.Release(ref MetallicRoughnessTexture);
+        GpuDevice.Release(ref EmissionTexture);
         GpuDevice.Release(ref Indices);
         GpuDevice.Release(ref Vertices);
     }
@@ -47,13 +56,16 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     private Matrix4x4 _viewProjection;
     private Matrix4x4 _view;
     private Vector2 _viewport;
+    private Vector3 _eye;
+    private bool _drawingIds;
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct Vertex(Vector3 position, Vector3 normal, Vector4 color)
+    private struct Vertex(Vector3 position, Vector3 normal, Vector4 color, Vector2 uv)
     {
         public Vector3 Position = position;
         public Vector3 Normal = normal;
         public Vector4 Color = color;
+        public Vector2 Uv = uv;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -72,6 +84,16 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         /// <summary>Alfa del fondo oscuro bajo un rótulo (solo Label.hlsl).</summary>
         public float Backdrop;
         public Vector4 Tint;
+        public Vector4 BaseColor;
+        public Vector4 Material;
+        public Vector4 Emission;
+        public Vector4 Eye;
+        public Vector4 TextureFlags;
+        public Matrix4x4 ShadowMatrix;
+        public Vector4 Environment;
+        public LightVectors LightPositions;
+        public LightVectors LightDirections;
+        public LightVectors LightColors;
     }
 
     // Una vez por proceso: el bytecode no depende del dispositivo.
@@ -112,11 +134,11 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         var vertices = new Vertex[mesh.Positions.Count];
         for (int i = 0; i < vertices.Length; i++)
         {
-            vertices[i] = new Vertex(mesh.Positions[i], mesh.Normals[i], mesh.Colors[i]);
+            vertices[i] = new Vertex(mesh.Positions[i], mesh.Normals[i], mesh.Colors[i], mesh.TextureCoordinates is { } uv ? uv[i] : new(mesh.Positions[i].X * 100, -mesh.Positions[i].Z * 100));
         }
 
         var indices = mesh.Indices.ToArray();
-        var result = new GpuMesh();
+        var result = new GpuMesh { Surface = mesh.Surface };
         if (vertices.Length == 0 || indices.Length == 0)
         {
             return result;
@@ -124,6 +146,14 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
         try
         {
+            if (mesh.Surface is { } surface)
+            {
+                surface.Validate();
+                result.ColorTexture = UploadTexture(surface.ColorTexture);
+                result.NormalTexture = UploadTexture(surface.NormalTexture);
+                result.MetallicRoughnessTexture = UploadTexture(surface.MetallicRoughnessTexture);
+                result.EmissionTexture = UploadTexture(surface.EmissionTexture);
+            }
             fixed (Vertex* v = vertices)
             fixed (uint* i = indices)
             {
@@ -189,11 +219,13 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         try
         {
             Begin(_idTarget, _idDepth, width, height, camera, Vector4.Zero);
+            _drawingIds = true;
             _gpu.Context->PSSetShader(_idPixelShader, null, 0);
             drawIds();
         }
         finally
         {
+            _drawingIds = false;
             End();
         }
     }
@@ -286,6 +318,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         context->OMSetDepthStencilState(null, 0);
         context->OMSetBlendState(null, null, 0xFFFFFFFF);
         _view = camera.View;
+        _eye = camera.Position;
         _viewport = new Vector2(width, height);
         _viewProjection = _view * camera.Projection((float)width / height);
         _atlas?.BeginFrame();
@@ -318,7 +351,21 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             ViewProjection = _viewProjection,
             LightDirection = _final is null ? Vector3.Normalize(new Vector3(-0.5f, -1f, -0.7f)) : _finalLight,
             Tint = tint,
+            BaseColor = mesh.Surface is { } surface ? new(surface.BaseColor[0], surface.BaseColor[1], surface.BaseColor[2], surface.BaseColor[3]) : Vector4.One,
+            Material = mesh.Surface is { } material ? new(material.Metallic, material.Roughness, 0, 1) : Vector4.Zero,
+            Emission = mesh.Surface is { } emissive ? new(emissive.Emission[0], emissive.Emission[1], emissive.Emission[2], 0) : Vector4.Zero,
+            Eye = new(_eye, 0),
+            TextureFlags = new(mesh.ColorTexture != null ? 1 : 0, mesh.NormalTexture != null ? 1 : 0, mesh.MetallicRoughnessTexture != null ? 1 : 0, mesh.EmissionTexture != null ? 1 : 0),
         };
+        if (!_drawingIds)
+        {
+            context->OMSetBlendState(mesh.Surface is not null ? _blend : null, null, 0xFFFFFFFF);
+            ID3D11ShaderResourceView** textures = stackalloc ID3D11ShaderResourceView*[4] { mesh.ColorTexture, mesh.NormalTexture, mesh.MetallicRoughnessTexture, mesh.EmissionTexture };
+            context->PSSetShaderResources(0, 4, textures);
+            ID3D11SamplerState* sampler = _sampler; context->PSSetSamplers(0, 1, &sampler);
+        }
+        FillLighting(ref frame);
+        BindLighting();
         context->UpdateSubresource((ID3D11Resource*)_constants, 0, null, &frame, 0, 0);
         uint stride = (uint)sizeof(Vertex);
         uint offset = 0;
@@ -326,6 +373,28 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         context->IASetVertexBuffers(0, 1, &vertices, &stride, &offset);
         context->IASetIndexBuffer(mesh.Indices, DXGI_FORMAT.DXGI_FORMAT_R32_UINT, 0);
         context->DrawIndexed(mesh.IndexCount, 0, 0);
+    }
+
+    private ID3D11ShaderResourceView* UploadTexture(byte[]? png)
+    {
+        if (png is null) return null;
+        var (pixels, width, height) = Services.Thumbnails.MaterialTexture.DecodeAsync(png).GetAwaiter().GetResult();
+        ID3D11Texture2D* texture = null;
+        try
+        {
+            var desc = new D3D11_TEXTURE2D_DESC { Width = (uint)width, Height = (uint)height, MipLevels = 1, ArraySize = 1,
+                Format = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM, SampleDesc = new DXGI_SAMPLE_DESC(1, 0), Usage = D3D11_USAGE.D3D11_USAGE_IMMUTABLE,
+                BindFlags = (uint)D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE };
+            fixed (byte* data = pixels)
+            {
+                var initial = new D3D11_SUBRESOURCE_DATA { pSysMem = data, SysMemPitch = (uint)width * 4 };
+                GpuDevice.Check(_gpu.Device->CreateTexture2D(&desc, &initial, &texture), "Textura PBR");
+            }
+            ID3D11ShaderResourceView* view;
+            GpuDevice.Check(_gpu.Device->CreateShaderResourceView((ID3D11Resource*)texture, null, &view), "Vista de textura PBR");
+            return view;
+        }
+        finally { GpuDevice.Release(ref texture); }
     }
 
     /// <summary>La malla de identificadores de una pieza (el color de sus vértices lleva la cara) con <paramref name="item"/> (desde 1) en el tinte.</summary>
@@ -449,7 +518,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// </summary>
     public void DrawImage(string key, int width, int height, byte[] rgba, Vector3 topLeft, Vector3 topRight, Vector3 bottomRight, Vector3 bottomLeft)
     {
-        if (_finalShadowPass) return;
+        if (_finalShadowPass || _shadowPass) return;
         ArgumentNullException.ThrowIfNull(rgba);
         if (rgba.Length < width * height * 4) return;
         if (!_images.TryGetValue(key, out var image) || image.Width != width || image.Height != height)
@@ -499,7 +568,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// <summary>Cuadriláteros texturizados con el pipeline de los rótulos (alfa premultiplicada).</summary>
     private void DrawQuads(LabelVertex[] vertices, int count, ID3D11ShaderResourceView* view, Vector4 tint, float backdrop, ID3D11DepthStencilState* depth)
     {
-        if (_finalShadowPass) return;
+        if (_finalShadowPass || _shadowPass) return;
         ID3D11DeviceContext* context = _gpu.Context;
         uint bytes = (uint)(count * sizeof(LabelVertex));
         if (bytes > _labelCapacity)
@@ -543,6 +612,10 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     {
         foreach (string key in _images.Keys.ToList()) ReleaseImage(key);
         ReleaseIds();
+        GpuDevice.Release(ref _shadowMap);
+        GpuDevice.Release(ref _shadowDepth);
+        GpuDevice.Release(ref _shadowSampler);
+        GpuDevice.Release(ref _environment);
         _atlas?.Dispose();
         _atlas = null;
         GpuDevice.Release(ref _rasterizer);
@@ -647,9 +720,10 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
                     new() { SemanticName = (sbyte*)position, Format = DXGI_FORMAT.DXGI_FORMAT_R32G32B32_FLOAT, AlignedByteOffset = 0, InputSlotClass = D3D11_INPUT_CLASSIFICATION.D3D11_INPUT_PER_VERTEX_DATA },
                     new() { SemanticName = (sbyte*)normal, Format = DXGI_FORMAT.DXGI_FORMAT_R32G32B32_FLOAT, AlignedByteOffset = 12, InputSlotClass = D3D11_INPUT_CLASSIFICATION.D3D11_INPUT_PER_VERTEX_DATA },
                     new() { SemanticName = (sbyte*)color, Format = DXGI_FORMAT.DXGI_FORMAT_R32G32B32A32_FLOAT, AlignedByteOffset = 24, InputSlotClass = D3D11_INPUT_CLASSIFICATION.D3D11_INPUT_PER_VERTEX_DATA },
+                    new() { SemanticName = (sbyte*)texcoord, Format = DXGI_FORMAT.DXGI_FORMAT_R32G32_FLOAT, AlignedByteOffset = 40, InputSlotClass = D3D11_INPUT_CLASSIFICATION.D3D11_INPUT_PER_VERTEX_DATA },
                 };
                 ID3D11InputLayout* layout;
-                GpuDevice.Check(_gpu.Device->CreateInputLayout(elements, 3, v, (nuint)vs.Length, &layout), "CreateInputLayout");
+                GpuDevice.Check(_gpu.Device->CreateInputLayout(elements, 4, v, (nuint)vs.Length, &layout), "CreateInputLayout");
                 _layout = layout;
 
                 D3D11_INPUT_ELEMENT_DESC* labelElements = stackalloc D3D11_INPUT_ELEMENT_DESC[]

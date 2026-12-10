@@ -462,3 +462,13 @@ Montaje de partida: la estación por su guía, guardada con Archivo › Guardar 
 - **A4-2. Vista previa.** Desde el instante actual pide la vista previa: se refina hasta completar las muestras, refleja las opciones y no modifica el montaje ni genera archivos de salida. Cancélala y vuelve a pedirla.
 - **A4-3. Cola.** Añade un trabajo final: la miniatura se actualiza progresivamente y muestra las muestras realizadas. Comprueba que las opciones sobreviven al cerrar y abrir la cola. Cancela durante un cuadro: no debe publicarse incompleto.
 - **A4-4. 4K.** Exporta un cuadro de la estación a PNG en 3840 × 2160 y 64 muestras. Comprueba resolución, contornos, sombras y alfa sobre otro fondo. Reanuda la secuencia sin recalcular cuadros completos; cambia la exposición y comprueba que se invalida la reanudación anterior.
+
+## F12: mallas, materiales y luces
+
+- En Mecánica › Pieza › Malla y material PBR, crear un detalle y elegir cara por número. Probar G/R/S con X, Y, Z; E e I con una cantidad válida; Bisel (Ctrl+B) y Cortar en bucle (Ctrl+R), tanto con sus botones como con el teclado. Deshacer y rehacer; guardar y reabrir.
+- Añadir y quitar modificadores: espejo, matrices, subdivisión, solidificar, bisel, diezmado y booleanas. Comprobar parámetros inválidos sin perder el detalle anterior.
+- Aplicar material PBR con color, rugosidad, metal y una textura PNG. Verificar su aspecto en la vista y en un GLB exportado y reabierto.
+- Añadir hasta cuatro luces, editar tipo, posición, dirección, color, potencia, tamaño y cono. Una caja delante de un plano debe proyectar sombra al activar Sombras; desactivarla debe quitarla. Probar Ambiente y HDRI, deshacer y reabrir el montaje.
+- Exportar un MP4 con esas luces y una animación de la caja. Comprobar iluminación y sombra en distintos cuadros y 300 cuadros a 30/1 en la estación de diez segundos.
+- Con Blender instalado, usar Abrir detalle en Blender, editar y Devolver a Unicomp. Comprobar geometría y metadatos; sin Blender, comprobar el mensaje del panel.
+- Con Blender instalado, usar Render de calidad con Cycles para guardar una portada PNG con luces, HDRI y cámara configurada. Probar Cancelar Cycles y cerrar la app durante un render; no debe quedar Blender ejecutándose.

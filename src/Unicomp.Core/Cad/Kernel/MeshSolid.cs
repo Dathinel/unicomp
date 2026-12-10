@@ -73,6 +73,21 @@ public sealed class MeshSolid : SafeHandle
     public MeshSolid Difference(MeshSolid other) => Binary(other, ManifoldNative.Difference);
     public MeshSolid Intersection(MeshSolid other) => Binary(other, ManifoldNative.Intersection);
 
+    public MeshSolid Simplify(double tolerance)
+    {
+        if (!double.IsFinite(tolerance) || tolerance < 0) throw new ArgumentOutOfRangeException(nameof(tolerance));
+        bool added = false;
+        try
+        {
+            DangerousAddRef(ref added);
+            return Wrap(ManifoldNative.Simplify(ManifoldNative.AllocManifold(), handle, tolerance));
+        }
+        finally
+        {
+            if (added) DangerousRelease();
+        }
+    }
+
     public MeshSolid Translate(double x, double y, double z)
     {
         bool added = false;

@@ -19,6 +19,7 @@ public static class OwnParts
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(brep);
         ArgumentNullException.ThrowIfNull(thumbnail);
+        mesh = part.Detail?.Combine(mesh) ?? mesh;
         if (!Identifiers.IsValid(id) || id is "propios" || id.StartsWith("unicomp-", StringComparison.Ordinal))
             throw new InvalidDataException("El identificador debe ser propio, en minúsculas y con guiones.");
         if (string.IsNullOrWhiteSpace(license)) throw new InvalidDataException("Elige una licencia SPDX.");
@@ -52,7 +53,7 @@ public static class OwnParts
                 Directory.CreateDirectory(Path.GetDirectoryName(attachment)!);
                 File.WriteAllBytes(attachment, data);
             }
-            File.WriteAllBytes(Path.Combine(staging, "modelo.glb"), GlbWriter.Write(mesh));
+            File.WriteAllBytes(Path.Combine(staging, "modelo.glb"), GlbWriter.Write(mesh, part.Surface));
             File.WriteAllBytes(Path.Combine(staging, "cache.brep"), brep);
             File.WriteAllBytes(Path.Combine(staging, "miniatura.png"), thumbnail);
             var min = new[] { float.MaxValue, float.MaxValue, float.MaxValue };

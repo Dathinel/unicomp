@@ -68,6 +68,7 @@ internal sealed partial class PreferencesView : UserControl
         ArduinoCliBox.Text = s.ArduinoCli ?? "";
         UpdateCliStatus();
         OpenScadBox.Text = s.OpenScad ?? "";
+        BlenderBox.Text = s.Blender ?? "";
         TeamAliasBox.Text = s.TeamAlias ?? "";
         HistoryKeepBox.Value = s.HistoryKeep;
         TeamInitialsBox.Text = s.TeamInitials is { } initials && s.Team is { } team && initials != Core.Collab.TeamIdentity.InitialsOf(team.Alias) ? initials : "";
@@ -120,6 +121,7 @@ internal sealed partial class PreferencesView : UserControl
         s.Esp32ModuleFolder = Esp32ModuleBox.Text;
         s.ArduinoCli = ArduinoCliBox.Text;
         s.OpenScad = OpenScadBox.Text;
+        s.Blender = BlenderBox.Text;
         s.TeamAlias = TeamAliasBox.Text;
         s.HistoryKeep = double.IsFinite(HistoryKeepBox.Value) ? (int)Math.Round(HistoryKeepBox.Value) : s.HistoryKeep;
         s.TeamInitials = TeamInitialsBox.Text;

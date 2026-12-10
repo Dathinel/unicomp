@@ -6,9 +6,10 @@ namespace Unicomp.Core.Geometry;
 /// <summary>GLB de una pieza CAD: mm/z arriba del kernel a metros/y arriba.</summary>
 public static class GlbWriter
 {
-    public static byte[] Write(SolidMesh mesh)
+    public static byte[] Write(SolidMesh mesh, Meshes.PbrSurface? surface = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
+        surface?.Validate();
         if (mesh.Positions.Length == 0 || mesh.Positions.Length % 3 != 0 || mesh.Normals.Length != mesh.Positions.Length
             || mesh.Indices.Length % 3 != 0 || mesh.Indices.Any(i => i < 0 || i >= mesh.VertexCount)
             || mesh.Positions.Any(v => !float.IsFinite(v)) || mesh.Normals.Any(v => !float.IsFinite(v)))
@@ -48,6 +49,41 @@ public static class GlbWriter
                 new JsonObject { ["bufferView"] = 1, ["componentType"] = 5126, ["count"] = mesh.VertexCount, ["type"] = "VEC3" },
                 new JsonObject { ["bufferView"] = 2, ["componentType"] = 5125, ["count"] = mesh.Indices.Length, ["type"] = "SCALAR" }),
         };
+        if (surface is not null)
+        {
+            var views = (JsonArray)json["bufferViews"]!;
+            var accessors = (JsonArray)json["accessors"]!;
+            var primitive = json["meshes"]![0]!["primitives"]![0]!;
+            int uvOffset = (int)buffer.Length;
+            for (int i = 0; i < mesh.VertexCount; i++)
+            {
+                writer.Write(mesh.Positions[i * 3] / 10); writer.Write(mesh.Positions[i * 3 + 1] / 10);
+            }
+            views.Add((JsonNode)new JsonObject { ["buffer"] = 0, ["byteOffset"] = uvOffset, ["byteLength"] = (int)buffer.Length - uvOffset });
+            accessors.Add((JsonNode)new JsonObject { ["bufferView"] = 3, ["componentType"] = 5126, ["count"] = mesh.VertexCount, ["type"] = "VEC2" });
+            primitive["attributes"]!["TEXCOORD_0"] = 3; primitive["material"] = 0;
+            var pbr = new JsonObject { ["baseColorFactor"] = Vec(surface.BaseColor), ["metallicFactor"] = surface.Metallic, ["roughnessFactor"] = surface.Roughness };
+            var material = new JsonObject { ["name"] = surface.Name, ["pbrMetallicRoughness"] = pbr, ["emissiveFactor"] = Vec(surface.Emission),
+                ["alphaMode"] = surface.BaseColor[3] < 1 ? "BLEND" : "OPAQUE", ["doubleSided"] = true };
+            var images = new JsonArray(); var textures = new JsonArray();
+            JsonObject? Texture(byte[]? bytes)
+            {
+                if (bytes is null) return null;
+                int start = (int)buffer.Length, view = views.Count, texture = textures.Count;
+                writer.Write(bytes);
+                while ((buffer.Length & 3) != 0) writer.Write((byte)0);
+                views.Add((JsonNode)new JsonObject { ["buffer"] = 0, ["byteOffset"] = start, ["byteLength"] = bytes.Length });
+                images.Add((JsonNode)new JsonObject { ["bufferView"] = view, ["mimeType"] = "image/png" });
+                textures.Add((JsonNode)new JsonObject { ["source"] = texture }); return new() { ["index"] = texture };
+            }
+            if (Texture(surface.ColorTexture) is { } color) pbr["baseColorTexture"] = color;
+            if (Texture(surface.MetallicRoughnessTexture) is { } mr) pbr["metallicRoughnessTexture"] = mr;
+            if (Texture(surface.NormalTexture) is { } normal) material["normalTexture"] = normal;
+            if (Texture(surface.EmissionTexture) is { } emission) material["emissiveTexture"] = emission;
+            json["materials"] = new JsonArray(material);
+            if (images.Count > 0) { json["images"] = images; json["textures"] = textures; }
+            length = (int)buffer.Length; json["buffers"]![0]!["byteLength"] = length;
+        }
         byte[] header = System.Text.Encoding.UTF8.GetBytes(json.ToJsonString());
         int padded = (header.Length + 3) & ~3;
         using var output = new MemoryStream();

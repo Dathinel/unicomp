@@ -69,6 +69,7 @@
             <StackPanel Spacing="12" Padding="12">
                 <TextBox x:Name="OpenScadBox" Header="OpenSCAD (el exe o su carpeta)" PlaceholderText="Vacío: el de Program Files o el del PATH" TextChanged="OnOpenScadChanged" AutomationProperties.Name="Ruta de OpenSCAD" />
                 <TextBlock x:Name="OpenScadStatus" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                <TextBox x:Name="BlenderBox" Header="Blender (blender.exe, opcional para Cycles)" PlaceholderText="Vacío: Program Files o PATH" AutomationProperties.Name="Ruta de Blender" />
                 <TextBlock Text="Unicomp no trae OpenSCAD (GPL-2.0): lo usa por su línea de órdenes para generar las piezas de .scad con las variables del inspector." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
             </StackPanel>
         </TabViewItem>

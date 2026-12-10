@@ -93,6 +93,7 @@ public static class PreferencesDraft
         target.Esp32ModuleFolder = draft.Esp32ModuleFolder;
         target.ArduinoCli = draft.ArduinoCli;
         target.OpenScad = draft.OpenScad;
+        target.Blender = draft.Blender;
         target.AutosaveMinutes = draft.AutosaveMinutes;
         target.CheckForUpdates = draft.CheckForUpdates;
         target.DefaultBoard = draft.DefaultBoard;

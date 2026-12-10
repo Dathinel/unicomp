@@ -147,6 +147,7 @@ public sealed class AppSettings
 
     /// <summary><c>openscad.exe</c> (o su carpeta) para las piezas de .scad (diseno-cad.md §7.1); nulo, el de Program Files o el del PATH.</summary>
     public string? OpenScad { get; set; }
+    public string? Blender { get; set; }
 
     public int AutosaveMinutes { get; set; } = 2;
     public bool CheckForUpdates { get; set; } = true;
@@ -231,6 +232,7 @@ public sealed class AppSettings
         Esp32ModuleFolder = Folder(Esp32ModuleFolder);
         ArduinoCli = Folder(ArduinoCli);
         OpenScad = Folder(OpenScad);
+        Blender = Folder(Blender);
         AutosaveMinutes = Math.Clamp(AutosaveMinutes, 1, 30);
         HistoryKeep = Math.Clamp(HistoryKeep, 0, 1000);
         DismissedUpdateVersion = Clean(DismissedUpdateVersion);
