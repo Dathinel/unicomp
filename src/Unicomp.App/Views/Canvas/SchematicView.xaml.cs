@@ -25,6 +25,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
     private float _zoom = SchematicFit.DefaultZoom;
     private Point _pan = new(60, 60);
     private bool _panning;
+    public bool HandMode { get; set; }
     private bool _fitPending;
     private Point _lastPointer;
     private int _pressRevision;
@@ -388,7 +389,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         _lastPointer = point.Position;
         Root.CapturePointer(e.Pointer);
         if (_session is null) return;
-        _panning = point.Properties.IsMiddleButtonPressed;
+        _panning = point.Properties.IsMiddleButtonPressed || (HandMode && point.Properties.IsLeftButtonPressed);
         _pressRevision = _services!.Session.Revision;
         if (_panning || !point.Properties.IsLeftButtonPressed) return;
         if (_session.Press(ToGrid(point.Position), e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control)) is { } status) Status(status);
@@ -408,7 +409,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
     {
         Root.ReleasePointerCapture(e.Pointer);
-        _panning = false;
+        if (_panning) { _panning = false; return; }
         if (_session is null) return;
         var point = e.GetCurrentPoint(Root);
         if (point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonReleased)

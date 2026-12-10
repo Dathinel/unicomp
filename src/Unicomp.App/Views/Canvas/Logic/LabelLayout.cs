@@ -22,8 +22,9 @@ internal sealed record OverlayLabel(string Text, Vector3 Position, float Width, 
 
 internal static class LabelLayout
 {
-    public static IEnumerable<OverlayLabel> Pins(EditorSession session, string? hovered)
+    public static IEnumerable<OverlayLabel> Pins(EditorSession session, string? hovered, bool show = true)
     {
+        if (!show) yield break;
         var views = session.Views;
         var identity = new PinIdentity(views.Circuit, views.Catalog);
         var connected = views.Circuit.Wires.SelectMany(w => new[] { identity.Of(w.A), identity.Of(w.B) }).ToHashSet();
