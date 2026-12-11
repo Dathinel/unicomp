@@ -21,8 +21,21 @@ public static class EnclosurePhysics
         double power = powers.Sum(p => Math.Max(0, p));
         double x = size.X + 2 * spec.Wall / 1000, y = size.Y + 2 * spec.Wall / 1000, z = size.Z + 2 * spec.Wall / 1000;
         double area = 2 * (x * y + x * z + y * z);
-        double rise = ventArea > 0 ? VentedRise(power, ventArea, size.Y, ambient) : ClosedRise(power, area);
+        double rise = ventArea > 0 ? WallsAndVentsRise(power, area, ventArea, size.Y, ambient) : ClosedRise(power, area);
         return new(power, rise, ambient + rise);
+    }
+
+    /// <summary>Paredes y rejillas en paralelo: h A dT + C dT^(3/2) = P, por bisección (la suma crece con dT).</summary>
+    public static double WallsAndVentsRise(double power, double wallArea, double ventArea, double height, double ambient, double convection = 5)
+    {
+        double hi = Math.Min(ClosedRise(power, wallArea, convection), VentedRise(power, ventArea, height, ambient)), lo = 0;
+        double draft = 1.2 * 1005 * 0.65 * ventArea * Math.Sqrt(2 * 9.81 * height / (ambient + 273.15));
+        for (int i = 0; i < 100 && hi - lo > 1e-12; i++)
+        {
+            double mid = (lo + hi) / 2;
+            if (convection * wallArea * mid + draft * Math.Pow(mid, 1.5) < power) lo = mid; else hi = mid;
+        }
+        return (lo + hi) / 2;
     }
 
     public static double ClosedRise(double power, double area, double convection = 5)

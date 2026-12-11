@@ -52,6 +52,7 @@ public sealed class EnclosureIntegrationTests
         Assert.DoesNotContain(ProjectMerge.Check(snapshot, catalog), p => p.Domain == "mechanics" && p.Id.StartsWith("cad:", StringComparison.Ordinal));
 
         snapshot.Assembly.Circuit.Components.RemoveAll(c => c.Reference == "U1");
+        snapshot.Assembly.Layout3D.Remove("U1");
         Assert.Contains(ProjectMerge.Check(snapshot, catalog), p => p.Domain == "mechanics" && p.Id.StartsWith("cad:", StringComparison.Ordinal));
 
         snapshot.Assembly.Mechanics.PartDefinitions.Single().Enclosure = spec with { Wall = 0 };
