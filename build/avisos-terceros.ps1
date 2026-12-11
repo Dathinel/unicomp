@@ -2,12 +2,15 @@
 param(
     [Parameter(Mandatory = $true)][string]$Dist,
     [string]$Entorno,
-    [string]$Tabla
+    [string]$Tabla,
+    [string]$AssetsFile,
+    [switch]$Publicar
 )
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object Text.UTF8Encoding $false
 $raiz = Split-Path -Parent $PSScriptRoot
 if (-not $Tabla) { $Tabla = Join-Path $PSScriptRoot 'avisos-terceros.json' }
+if (-not $AssetsFile) { $AssetsFile = Join-Path $raiz 'src\Unicomp.App\obj\project.assets.json' }
 if (-not $Entorno) {
     if ($env:UNICOMP_ENTORNO) { $Entorno = $env:UNICOMP_ENTORNO }
     else { $Entorno = Join-Path $raiz '.entorno' }
@@ -20,6 +23,75 @@ try {
     } | Sort-Object)
     $cubiertos = @{}
     $errores = New-Object 'Collections.Generic.List[string]'
+    $licenseCopies = [ordered]@{}
+    $microsoftNotice = $null
+    $sdkComponent = $tablaDatos.componentes | Where-Object id -eq 'windows-app-sdk'
+    $webviewComponent = $tablaDatos.componentes | Where-Object id -eq 'webview2'
+    $hasWebview = @($ficheros | Where-Object { $_ -match '(^|/)(Microsoft\.Web\.WebView2\.[^/]+|WebView2Loader)\.(dll|winmd)$' }).Count -gt 0
+    if ($webviewComponent -and -not $hasWebview) {
+        $tablaDatos.componentes = @($tablaDatos.componentes | Where-Object id -ne 'webview2')
+    }
+    if ($sdkComponent -or $hasWebview) {
+        if (-not [IO.File]::Exists($AssetsFile)) { throw "Falta project.assets.json: $AssetsFile. Compila Unicomp.App antes de generar los avisos." }
+        $assets = [IO.File]::ReadAllText($AssetsFile) | ConvertFrom-Json
+        $packages = @{}
+        foreach ($library in $assets.libraries.PSObject.Properties) {
+            if ($library.Value.type -eq 'package') {
+                $id, $version = $library.Name -split '/', 2
+                $packages[$id] = $version
+            }
+        }
+        function Get-PackageDirectory([string]$id) {
+            if (-not $packages.ContainsKey($id)) { throw "Falta el paquete $id en $AssetsFile." }
+            Join-Path $Entorno ('nuget\' + $id.ToLowerInvariant() + '\' + $packages[$id])
+        }
+        function Add-PackageLicense([string]$id, [string]$name, [string]$file) {
+            $source = Join-Path (Get-PackageDirectory $id) $file
+            $licenseCopies["$name-$($packages[$id])-$file"] = $source
+            $source
+        }
+        if ($sdkComponent) {
+            $sdkTexts = @()
+            $componentVersions = @()
+            foreach ($name in 'WinUI', 'Foundation', 'InteractiveExperiences', 'Base') {
+                $id = "Microsoft.WindowsAppSDK.$name"
+                $packageDirectory = Get-PackageDirectory $id
+                $componentVersions += $(if ($name -eq 'WinUI') { "$id $($packages[$id])" } else { ".$name $($packages[$id])" })
+                $hasLicense = [IO.File]::Exists((Join-Path $packageDirectory 'license.txt'))
+                if ($name -eq 'Base' -and -not $hasLicense) {
+                    $nuspecPath = Join-Path $packageDirectory ($id.ToLowerInvariant() + '.nuspec')
+                    [xml]$nuspec = [IO.File]::ReadAllText($nuspecPath)
+                    $hasLicense = $nuspec.package.metadata.license.type -eq 'file'
+                }
+                if ($name -ne 'Base' -or $hasLicense) {
+                    $sdkTexts += Add-PackageLicense $id "WindowsAppSDK.$name" 'license.txt'
+                }
+                if ($name -eq 'WinUI' -or [IO.File]::Exists((Join-Path $packageDirectory 'NOTICE.txt'))) {
+                    $sdkTexts += Add-PackageLicense $id "WindowsAppSDK.$name" 'NOTICE.txt'
+                }
+            }
+            $sdkVersion = '(component packages ' + ($componentVersions[0..2] -join ', ') + ' and ' + $componentVersions[3] + ')'
+            if ($packages.ContainsKey('Microsoft.WindowsAppSDK')) { $sdkVersion = $packages['Microsoft.WindowsAppSDK'] + ' ' + $sdkVersion }
+            $sdkComponent.version = $sdkVersion
+            $sdkComponent.textos = $sdkTexts
+            $template = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'licencias\MICROSOFT-COMPONENTS.txt'))
+            $microsoftNotice = $template.Replace('[exact version]', $sdkVersion)
+        }
+        if ($hasWebview) {
+            if (-not $webviewComponent) { throw 'Hay binarios de WebView2 pero falta su entrada en la tabla de avisos.' }
+            $id = 'Microsoft.Web.WebView2'
+            $webviewComponent.textos = @(
+                Add-PackageLicense $id 'WebView2' 'LICENSE.txt'
+                Add-PackageLicense $id 'WebView2' 'NOTICE.txt'
+            )
+            $webviewComponent.version = $packages[$id]
+            $webviewComponent | Add-Member -NotePropertyName opcional -NotePropertyValue $true -Force
+        }
+    }
+    $runtimeLicense = Join-Path $PSScriptRoot 'licencias\MSVC-runtime.txt'
+    if ([IO.File]::Exists($runtimeLicense)) { $licenseCopies['MSVC-runtime.txt'] = $runtimeLicense }
+    $windowsSdkLicense = Join-Path $PSScriptRoot 'licencias\Microsoft-Windows-SDK.txt'
+    if ($sdkComponent) { $licenseCopies['Microsoft-Windows-SDK.txt'] = $windowsSdkLicense }
     # Los comodines no atraviesan directorios; ** sí. Coincidencia sin distinguir mayúsculas.
     function Coincide([string]$glob) {
         $patron = [regex]::Escape($glob.Replace('\', '/')).Replace('\*\*', '.*').Replace('\*', '[^/]*').Replace('\?', '[^/]')
@@ -83,12 +155,27 @@ try {
     $licencia = Join-Path $raiz 'LICENSE'
     if (-not [IO.File]::Exists($licencia)) { $errores.Add('Falta texto: LICENSE') }
     elseif ([string]::IsNullOrWhiteSpace([IO.File]::ReadAllText($licencia, [Text.Encoding]::UTF8))) { $errores.Add('Texto vacio: LICENSE') }
+    $exception = Join-Path $raiz 'LICENSE-EXCEPTION'
+    if ([IO.File]::Exists($exception)) {
+        if ([string]::IsNullOrWhiteSpace([IO.File]::ReadAllText($exception))) { $errores.Add('Texto vacio: LICENSE-EXCEPTION') }
+    } elseif ($Publicar) { $errores.Add('Falta texto: LICENSE-EXCEPTION (obligatorio al publicar).') }
+    foreach ($source in $licenseCopies.Values) {
+        if (-not [IO.File]::Exists($source)) { $errores.Add("Falta licencia de Microsoft: $source") }
+        elseif ([string]::IsNullOrWhiteSpace([IO.File]::ReadAllText($source))) { $errores.Add("Texto vacio: $source") }
+    }
     if ($errores.Count -gt 0) {
         $errores | ForEach-Object { Write-Output $_ }
         exit 1
     }
     [IO.File]::WriteAllText((Join-Path $Dist 'AVISOS-TERCEROS.txt'), ($contenido -join "`r`n") + "`r`n", $utf8)
     [IO.File]::WriteAllText((Join-Path $Dist 'LICENSE.txt'), [IO.File]::ReadAllText($licencia, [Text.Encoding]::UTF8), $utf8)
+    if ([IO.File]::Exists($exception)) { Copy-Item -LiteralPath $exception -Destination (Join-Path $Dist 'LICENSE-EXCEPTION.txt') -Force }
+    $licenseDirectory = Join-Path $Dist 'licenses'
+    [IO.Directory]::CreateDirectory($licenseDirectory) | Out-Null
+    foreach ($entry in $licenseCopies.GetEnumerator()) {
+        Copy-Item -LiteralPath $entry.Value -Destination (Join-Path $licenseDirectory $entry.Key) -Force
+    }
+    if ($microsoftNotice) { [IO.File]::WriteAllText((Join-Path $licenseDirectory 'MICROSOFT-COMPONENTS.txt'), $microsoftNotice, $utf8) }
     Write-Output ("Avisos: {0} componentes, {1} binarios cubiertos, {2} textos distintos." -f $tablaDatos.componentes.Count, $binarios.Count, $textos.Count)
     exit 0
 } catch {

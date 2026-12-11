@@ -25,10 +25,12 @@ $argumentos += @('--logger', 'trx', '--results-directory', $resultados)
 if ($Filtro) { $argumentos += @('--filter', ('"FullyQualifiedName~' + $Filtro + '"')) }
 # Las pruebas con QEMU (EstacionFirmwareTests) se omiten sin el módulo, arduino-cli o el sketch: se cuentan para que no pase
 # desapercibido un verde sin ellas.
+$agxSkipped = 0
 $qemuOmitidas = 0
 $resumenes = 0
 & $Dotnet @argumentos | ForEach-Object {
     Write-Host $_
+    if ($_ -match '^\s*(Omitido|Skipped)\s+\S*Agx') { $agxSkipped++ }
     if ($_ -match '^\s*(Omitido|Skipped)\s+\S*EstacionFirmwareTests') { $qemuOmitidas++ }
     if ($_ -match '(Superado|Passed):\s+\d+') { $resumenes++ }
 }
@@ -46,6 +48,9 @@ if ($agxOmitidas -gt 0) {
 }
 # Un filtro que no coincide con nada sale con 0 sin correr ninguna prueba: eso no es un verde.
 if ($codigo -eq 0 -and $resumenes -eq 0) { Write-Host "[probar] No corrió ninguna prueba (¿el filtro no coincide con nada?)."; exit 1 }
+if ($agxSkipped -gt 0) {
+    Write-Host "[probar] $agxSkipped pruebas de AgX omitidas: falta agx\AgX_Base_sRGB.cube; corre build\obtener-agx.ps1."
+}
 if ($qemuOmitidas -gt 0) {
     Write-Host "[probar] $qemuOmitidas pruebas con QEMU omitidas: falta el módulo (build\compilar-qemu-esp32.ps1), arduino-cli o el sketch de la estación (UNICOMP_ESTACION_FIRMWARE o .entorno\estacion\estacion_meteo)."
 }

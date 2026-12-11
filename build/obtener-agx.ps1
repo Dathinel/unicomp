@@ -4,34 +4,38 @@ $ErrorActionPreference = 'Stop'
 if (Test-Path -LiteralPath $Blender -PathType Leaf) { $Blender = Split-Path -Parent $Blender }
 $source = Join-Path $Blender '5.1\datafiles\colormanagement\luts\AgX_Base_sRGB.cube'
 if (-not (Test-Path -LiteralPath $source)) { throw "No se encuentra la LUT de Blender 5.1: $source" }
+$hash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+if ($hash -notin @('e707a36f3e90ee79bc342332febf91334c02ce3974cac700ece00ca9d4507491', '02f4d185608daa67fda01a1a48529bbc1533c8afdc826cde5c78f2eb5bb1b839')) {
+    throw "SHA-256 de AgX no reconocido: $hash. Se requiere el archivo original de Blender 5.1.0."
+}
 $destination = Join-Path (Split-Path -Parent $PSScriptRoot) 'native\bin\agx'
 [IO.Directory]::CreateDirectory($destination) | Out-Null
-$path = Join-Path $destination 'agx-lut.bin'
-$temporary = "$path.tmp"
-$writer = [IO.BinaryWriter]::new([IO.File]::Create($temporary))
-try {
-    $writer.Write([int]57)
-    $count = 0
-    $sizeFound = $false
-    foreach ($line in [IO.File]::ReadLines($source)) {
-        $line = $line.Trim()
-        if ($line -match '^LUT_3D_SIZE\s+(\d+)$') {
-            if ([int]$Matches[1] -ne 57) { throw 'La LUT debe tener 57 puntos por eje.' }
-            $sizeFound = $true
-        } elseif ($line -match '^[-+\d.]') {
-            $values = $line -split '\s+'
-            if ($values.Count -ne 3) { throw "Fila de LUT no válida: $line" }
-            foreach ($value in $values) {
-                $number = [float]::Parse($value, [Globalization.CultureInfo]::InvariantCulture)
-                if ([float]::IsNaN($number) -or [float]::IsInfinity($number)) { throw 'La LUT contiene un valor no finito.' }
-                $writer.Write($number)
-            }
-            $count++
-        }
-    }
-    if (-not $sizeFound -or $count -ne 57*57*57) { throw "LUT incompleta: $count filas." }
-} finally { $writer.Dispose() }
-Move-Item -LiteralPath $temporary -Destination $path -Force
-$hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant()
-[IO.File]::WriteAllText("$path.sha256", "$hash  agx-lut.bin`n", [Text.UTF8Encoding]::new($false))
-Write-Host "AgX de Blender 5.1: $count entradas float32, $((Get-Item -LiteralPath $path).Length) bytes; SHA-256 $hash"
+$path = Join-Path $destination 'AgX_Base_sRGB.cube'
+Copy-Item -LiteralPath $source -Destination $path -Force
+$notice = @"
+AgX_Base_sRGB.cube
+
+Source: Blender 5.1.0,
+        release/datafiles/colormanagement/luts/AgX_Base_sRGB.cube
+
+SHA-256 with LF line endings, as in the Blender source tree:
+  e707a36f3e90ee79bc342332febf91334c02ce3974cac700ece00ca9d4507491
+SHA-256 with CRLF line endings, as in a Windows copy:
+  02f4d185608daa67fda01a1a48529bbc1533c8afdc826cde5c78f2eb5bb1b839
+
+The values in this file are unmodified. Only the line endings may
+differ from the copy in the Blender source tree.
+
+AgX was created by Troy Sobotka and further developed by Zijun Eary
+Zhou, Mark Faderbauer and Sakari Kapanen, as credited in the Blender
+OpenColorIO configuration. Blender is distributed under the GNU General
+Public License, version 3 or later, and this file is redistributed here
+under those terms. It is a separate data file and is not covered by the
+additional permission in LICENSE-EXCEPTION.
+"@
+[IO.File]::WriteAllText("$path.txt", $notice + "`n", [Text.UTF8Encoding]::new($false))
+foreach ($oldName in 'agx-lut.bin', 'agx-lut.bin.sha256') {
+    $oldPath = Join-Path $destination $oldName
+    if (Test-Path -LiteralPath $oldPath) { Remove-Item -LiteralPath $oldPath -Force }
+}
+Write-Host "AgX original de Blender 5.1.0: $((Get-Item -LiteralPath $path).Length) bytes; SHA-256 $hash"

@@ -195,7 +195,7 @@ Revisión de la ronda F0.6, hecha sobre los archivos de licencia de cada reposit
 - [x] Incluir el aviso MIT de Jolt y el LICENSE de Wasmtime en `AVISOS-TERCEROS.txt`, además de sus textos junto a las DLL (11-dic-2026). El envoltorio propio enlaza Jolt directamente; no se entrega joltc.
 - [ ] Pendiente: generar `THIRD-PARTY-wasmtime.txt` con `cargo about` e incorporarlo a la tabla. Por decisión de este encargo, su ausencia no bloquea el generador; Wasmtime lleva entretanto `LICENSE-wasmtime.txt`.
 - [ ] Completar los avisos de Jolt/Wasmtime en «Acerca de».
-- [ ] AgX: la entrada de `avisos-terceros.json` pasa de `agx/agx-lut.bin` (`NOASSERTION`) a `agx/AgX_Base_sRGB.cube` con su `.txt` (`GPL-3.0-or-later`) en el encargo `uclic`; marcar al unirlo.
+- [x] AgX: la entrada de `avisos-terceros.json` pasa de `agx/agx-lut.bin` (`NOASSERTION`) a `agx/AgX_Base_sRGB.cube` con su `.txt` (`GPL-3.0-or-later`) (unido el 11-dic; el publicado lleva `agx\` y `licenses\` con 11 textos).
 - [ ] Revisar los términos de Windows SDK .NET: su `.nuspec` remite a https://aka.ms/WinSDKLicenseURL, además de la MIT del código CsWinRT. Ambos textos se incluyen en los avisos.
 - [ ] Nombres de marca solo de forma descriptiva: QEMU, Arduino, Espressif/ESP32.
 - [ ] Cotejar la entrada *MereAggregation* de la FAQ de la GPL (no se pudo leer el 15-nov) y la versión real de `clangd` del Arduino IDE.
@@ -228,7 +228,7 @@ Daniel pidió dejar cada punto en la posición más protegida (textos propuestos
   - Unicomp no lo redistribuye. Lo usa solo para exportar ProRes y AV1, a través de `Rodaje.Media`: carga las DLL de forma dinámica y lanza `ffmpeg.exe` como proceso aparte.
   - El cargador rechaza las compilaciones con `--enable-gpl` o `--enable-nonfree`. La de Rodaje es `n9.0.2-17-g2a571b6068-rodaje1`, LGPL v3 (`--enable-version3`).
   - FFmpeg.AutoGen es la 9.0.1.1 (Abstractions y Bindings.DynamicallyLinked), con licencia MIT.
-  - Error en la documentación: `LICENCIAS.md`, `docs/decisiones.md` y `avisos-terceros.json` dicen que se usa «el FFmpeg del Rodaje instalado», pero el código solo lo busca en `RODAJE_FFMPEG`, `RODAJE_ENTORNO` o en `ffmpeg\` junto al exe.
+  - Error en la documentación: `LICENCIAS.md`, `docs/decisiones.md` y `avisos-terceros.json` dicen que se usa «el FFmpeg del Rodaje instalado», pero el código solo lo busca en `RODAJE_FFMPEG`, `RODAJE_ENTORNO` o en `ffmpeg\` junto al exe (corregido en los tres el 11-dic).
   - Riesgo menor: el filtro solo mira las opciones de `configure`. La guía debe decir que `RODAJE_FFMPEG` apunte al FFmpeg LGPL de Rodaje.
 - **Código GPL en el proceso (punto 6):**
   - No hay ninguno de terceros. El cierre de NuGet y las DLL de `native\bin` son permisivos o LGPL enlazada de forma dinámica (OCCT). El único GPL-3.0 dentro del proceso es el propio, de Unicomp y Rodaje.

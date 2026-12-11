@@ -47,7 +47,7 @@ function Nota([string]$texto) { Write-Host "    $texto" }
 function Corto([string]$texto) { return $texto.Replace($Raiz + '\', '') }
 
 function Publicar {
-    & (Join-Path $PSScriptRoot 'empaquetar.ps1')
+    & (Join-Path $PSScriptRoot 'empaquetar.ps1') | Out-Host
     if ($LASTEXITCODE -ne 0) { Mal 'No se pudo preparar la biblioteca de paquetes.'; return $false }
     Titulo 'Compilando Unicomp a código nativo (Native AOT, puede tardar unos minutos)...'
     if (-not (Test-Path -LiteralPath $Dotnet) -or -not (Test-Path -LiteralPath (Join-Path $DotnetDir ".sdk-$Sdk"))) {
@@ -69,7 +69,7 @@ function Publicar {
     $instaladorVs = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
     if (Test-Path -LiteralPath (Join-Path $instaladorVs 'vswhere.exe')) { $env:PATH = "$env:PATH;$instaladorVs" }
 
-    & $Dotnet restore $Proyecto --locked-mode -p:Configuration=Release --nologo -m:2 -nodeReuse:false
+    & $Dotnet restore $Proyecto --locked-mode -p:Configuration=Release --nologo -m:2 -nodeReuse:false | Out-Host
     if ($LASTEXITCODE -ne 0) { Mal 'No se pudo restaurar con los lockfiles.'; return $false }
 
     $resultados = Join-Path $Raiz 'TestResults'
@@ -109,7 +109,7 @@ function Publicar {
 
     Get-ChildItem -LiteralPath $Salida -Filter '*.pdb' -Recurse | Remove-Item -Force
     Get-ChildItem -LiteralPath $Salida -File | Where-Object { $_.Name -like 'Unicomp.*.xml' -or $_.Name -like 'Rodaje.*.xml' } | Remove-Item -Force
-    & (Join-Path $PSScriptRoot 'avisos-terceros.ps1') -Dist $Salida -Entorno $Entorno | ForEach-Object { Nota $_ }
+    & (Join-Path $PSScriptRoot 'avisos-terceros.ps1') -Dist $Salida -Entorno $Entorno -Publicar | ForEach-Object { Nota $_ }
     if ($LASTEXITCODE -ne 0) { Mal 'Faltan avisos de terceros.'; return $false }
     $archivos = Get-ChildItem -LiteralPath $Salida -File -Recurse
     Bien 'Publicado sin advertencias (ni de recorte ni de AOT).'

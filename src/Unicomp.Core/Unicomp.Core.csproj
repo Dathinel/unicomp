@@ -14,7 +14,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <None Include="..\..\native\bin\agx\*.bin;..\..\native\bin\agx\*.sha256" Link="agx\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <None Include="..\..\native\bin\agx\*.cube;..\..\native\bin\agx\*.cube.txt" Link="agx\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
     <!-- Kernel del CAD: las DLL que deja build\compilar-occt.ps1 en native\bin van a occt\ y manifold\ junto al exe y a las pruebas. -->
     <None Include="..\..\native\bin\occt\*.dll;..\..\native\bin\occt\*.txt" Link="occt\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
     <None Include="..\..\native\bin\manifold\*.dll;..\..\native\bin\manifold\*.txt" Link="manifold\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />

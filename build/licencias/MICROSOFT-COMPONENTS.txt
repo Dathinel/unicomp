@@ -1,0 +1,22 @@
+Microsoft components distributed with Unicomp
+
+Binary releases of Unicomp include unmodified files from the Microsoft
+Windows App SDK [exact version] and may include code from the Microsoft
+Windows SDK, the Microsoft Edge WebView2 SDK and the Microsoft Visual
+C++ runtime. These components are Copyright (C) Microsoft Corporation.
+They are not part of the GPL-licensed source code of Unicomp and are not
+licensed under the GNU General Public License.
+
+Each component is provided under its own license terms, reproduced in
+this folder together with its third-party notices. By using or
+redistributing a binary release of Unicomp you agree to those terms for
+the Microsoft components. In particular, for the components under the
+Microsoft Software License Terms, you may redistribute them only
+together with an application that adds significant primary functionality
+to them, and you may not distribute them under any license that requires
+them to be disclosed or distributed in source code form or that gives
+others the right to modify them. The Microsoft Edge WebView2 SDK is
+provided under a BSD-style license, also reproduced here.
+
+The additional permission in LICENSE-EXCEPTION allows Unicomp to be
+conveyed in combination with these components.

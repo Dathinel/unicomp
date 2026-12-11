@@ -62,7 +62,7 @@
                             "textos":  [
                                            "%ENTORNO%\\nuget\\ffmpeg.autogen.bindings.dynamicallylinked\\9.0.1.1\\LICENSE.txt"
                                        ],
-                            "nota":  "FFmpeg no se incluye: se usa el de Rodaje instalado."
+                            "nota":  "FFmpeg no se incluye: Rodaje.Media carga sus DLL LGPL desde RODAJE_FFMPEG, RODAJE_ENTORNO o ffmpeg\\ junto al exe y rechaza las compiladas con --enable-gpl o --enable-nonfree."
                         },
                         {
                             "id":  "windows-app-sdk",
@@ -519,19 +519,20 @@
                         },
                         {
                             "id":  "agx",
-                            "nombre":  "AgX (LUT de Blender, EaryChow/AgX)",
-                            "version":  "LUT de la entrega",
-                            "licencia":  "NOASSERTION",
-                            "copyright":  "Blender / EaryChow/AgX (por confirmar)",
-                            "dondeVa":  "agx\\agx-lut.bin",
+                            "nombre":  "AgX (LUT original de Blender)",
+                            "version":  "Blender 5.1.0",
+                            "licencia":  "GPL-3.0-or-later",
+                            "copyright":  "Troy Sobotka, Zijun Eary Zhou, Mark Faderbauer, Sakari Kapanen",
+                            "dondeVa":  "agx\\AgX_Base_sRGB.cube",
                             "archivos":  [
-                                             "agx\\agx-lut.bin"
+                                             "agx\\AgX_Base_sRGB.cube",
+                                             "agx\\AgX_Base_sRGB.cube.txt"
                                          ],
                             "textos":  [
-
+                                           "%DIST%\\agx\\AgX_Base_sRGB.cube.txt",
+                                           "LICENSE"
                                        ],
-                            "nota":  "pendiente de decidir antes de publicar",
-                            "opcional":  true
+                            "nota":  "Archivo de datos separado, sin modificar salvo posibles finales de linea; no cubierto por LICENSE-EXCEPTION."
                         }
                     ],
     "propios":  [

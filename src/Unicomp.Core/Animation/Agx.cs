@@ -1,4 +1,7 @@
+using System.Globalization;
 using System.Numerics;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace Unicomp.Core.Animation;
 
@@ -6,7 +9,7 @@ namespace Unicomp.Core.Animation;
 public static class Agx
 {
     public const int LutSize = 57;
-    public static string LutPath => Path.Combine(AppContext.BaseDirectory, "agx", "agx-lut.bin");
+    public static string LutPath => Path.Combine(AppContext.BaseDirectory, "agx", "AgX_Base_sRGB.cube");
     public static bool IsAvailable => File.Exists(LutPath);
     private static readonly Lazy<Vector3[]> Data = new(Load);
     public static ReadOnlySpan<Vector3> Lut => Data.Value;
@@ -14,18 +17,79 @@ public static class Agx
     private static Vector3[] Load()
     {
         if (!IsAvailable) throw new FileNotFoundException(@"Falta la LUT de AgX: corre build\obtener-agx.ps1", LutPath);
-        using var stream = File.OpenRead(LutPath);
-        using var reader = new BinaryReader(stream);
-        if (stream.Length != 4 + LutSize * LutSize * LutSize * 12 || reader.ReadInt32() != LutSize)
-            throw new InvalidDataException(@"LUT de AgX inválida: corre build\obtener-agx.ps1");
+        return LoadCube(File.ReadAllBytes(LutPath));
+    }
+
+    internal static Vector3[] LoadCube(ReadOnlySpan<byte> bytes)
+    {
+        string hash = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        if (hash is not ("e707a36f3e90ee79bc342332febf91334c02ce3974cac700ece00ca9d4507491"
+            or "02f4d185608daa67fda01a1a48529bbc1533c8afdc826cde5c78f2eb5bb1b839"))
+            throw new InvalidDataException($@"SHA-256 de AgX no reconocido: {hash}. Se requiere la LUT original de Blender 5.1.0 (LF o CRLF); corre build\obtener-agx.ps1.");
+        return ParseCube(Encoding.UTF8.GetString(bytes));
+    }
+
+    internal static Vector3[] ParseCube(ReadOnlySpan<char> text)
+    {
         var values = new Vector3[LutSize * LutSize * LutSize];
-        for (int i = 0; i < values.Length; i++)
+        int count = 0;
+        bool sizeFound = false;
+        foreach (var sourceLine in text.EnumerateLines())
         {
-            values[i] = new(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle());
-            if (!float.IsFinite(values[i].X) || !float.IsFinite(values[i].Y) || !float.IsFinite(values[i].Z))
-                throw new InvalidDataException("La LUT de AgX contiene un valor no finito.");
+            int comment = sourceLine.IndexOf('#');
+            var line = (comment < 0 ? sourceLine : sourceLine[..comment]).Trim();
+            if (line.IsEmpty) continue;
+            var first = TakeToken(ref line);
+            if (first.SequenceEqual("TITLE"))
+            {
+                if (count != 0 || line.Length < 2 || line[0] != '"' || line[^1] != '"')
+                    throw new InvalidDataException("Cabecera TITLE de AgX inválida.");
+            }
+            else if (first.SequenceEqual("LUT_3D_SIZE"))
+            {
+                if (sizeFound || count != 0 || !line.SequenceEqual("57"))
+                    throw new InvalidDataException("La LUT de AgX debe tener 57 puntos por eje.");
+                sizeFound = true;
+            }
+            else if (first.SequenceEqual("DOMAIN_MIN") || first.SequenceEqual("DOMAIN_MAX"))
+            {
+                var domain = ReadTriple(TakeToken(ref line), line);
+                if (count != 0 || domain != (first.SequenceEqual("DOMAIN_MIN") ? Vector3.Zero : Vector3.One))
+                    throw new InvalidDataException("El dominio de la LUT de AgX debe ser [0, 1].");
+            }
+            else
+            {
+                if (!sizeFound || count >= values.Length)
+                    throw new InvalidDataException("Número de filas o cabecera de la LUT de AgX inválidos.");
+                values[count++] = ReadTriple(first, line);
+            }
         }
+        if (!sizeFound || count != values.Length)
+            throw new InvalidDataException($"LUT de AgX incompleta: {count} filas; se requieren {values.Length}.");
         return values;
+    }
+
+    private static ReadOnlySpan<char> TakeToken(ref ReadOnlySpan<char> line)
+    {
+        int end = 0;
+        while (end < line.Length && !char.IsWhiteSpace(line[end])) end++;
+        var token = line[..end];
+        line = line[end..].TrimStart();
+        return token;
+    }
+
+    private static Vector3 ReadTriple(ReadOnlySpan<char> first, ReadOnlySpan<char> rest)
+    {
+        var value = new Vector3(ReadNumber(first), ReadNumber(TakeToken(ref rest)), ReadNumber(TakeToken(ref rest)));
+        if (!rest.IsEmpty) throw new InvalidDataException("Cada fila de AgX debe contener tres números.");
+        return value;
+    }
+
+    private static float ReadNumber(ReadOnlySpan<char> token)
+    {
+        if (!float.TryParse(token, NumberStyles.Float, CultureInfo.InvariantCulture, out float value) || !float.IsFinite(value))
+            throw new InvalidDataException("La LUT de AgX contiene un número inválido o no finito.");
+        return value;
     }
 
     public static Vector3 Transform(Vector3 linear, float exposure = 0)
