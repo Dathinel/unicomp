@@ -1,0 +1,551 @@
+{
+    "cabecera":  "AVISOS DE TERCEROS DE UNICOMP\n\nCopyright (C) 2026 Dathinel.\nEl código propio de Unicomp se distribuye bajo GPL-3.0-only (solo la versión 3),\nsin garantía. El texto completo va en LICENSE.txt.\nEste archivo acompaña siempre al programa y conserva los avisos y términos\nde los componentes de terceros de la entrega, también de los embebidos en Unicomp.exe.\n\nAVISO DE OCCT: Unicomp usa Open CASCADE Technology (OCCT) 8.0.1,\nCopyright Open CASCADE SAS, bajo LGPL-2.1-only WITH OCCT-exception-1.0.\nSus DLL se enlazan de forma dinámica y pueden sustituirse; los textos completos\nde la LGPL 2.1 y de la excepción de OCCT figuran en este archivo y en occt/.\nLa excepción cubre también el material de sus cabeceras en unicomp_occt.dll.\nCada entrega va acompañada de la fuente exacta de OCCT y de los scripts de compilación.\n\nLos archivos de Microsoft conservan sus propios términos de licencia.",
+    "componentes":  [
+                        {
+                            "id":  "dotnet",
+                            "nombre":  ".NET runtime y Native AOT / ILCompiler",
+                            "version":  "10.0; ILCompiler 10.0.14, SDK 10.0.401",
+                            "licencia":  "MIT",
+                            "copyright":  ".NET Foundation and Contributors",
+                            "dondeVa":  "dentro de Unicomp.exe (Native AOT)",
+                            "archivos":  [
+                                             "Unicomp.exe"
+                                         ],
+                            "textos":  [
+                                           "build\\licencias\\MIT-dotnet.txt",
+                                           "%ENTORNO%\\dotnet\\ThirdPartyNotices.txt",
+                                           "%ENTORNO%\\nuget\\microsoft.dotnet.ilcompiler\\10.0.14\\THIRD-PARTY-NOTICES.TXT"
+                                       ],
+                            "nota":  ""
+                        },
+                        {
+                            "id":  "terrafx",
+                            "nombre":  "TerraFX.Interop.Windows",
+                            "version":  "10.0.26100.6",
+                            "licencia":  "MIT",
+                            "copyright":  "Tanner Gooding and Contributors",
+                            "dondeVa":  "dentro de Unicomp.exe (Native AOT)",
+                            "archivos":  [
+                                             "Unicomp.exe"
+                                         ],
+                            "textos":  [
+                                           "build\\licencias\\MIT-terrafx.txt"
+                                       ],
+                            "nota":  ""
+                        },
+                        {
+                            "id":  "cswinrt",
+                            "nombre":  "CsWinRT / Windows SDK .NET",
+                            "version":  "Microsoft.Windows.SDK.NET.Ref 10.0.26100.57",
+                            "licencia":  "MIT AND LicenseRef-Microsoft-Windows-SDK",
+                            "copyright":  "Microsoft Corporation",
+                            "dondeVa":  "dentro de Unicomp.exe (Native AOT)",
+                            "archivos":  [
+                                             "Unicomp.exe"
+                                         ],
+                            "textos":  [
+                                           "build\\licencias\\MIT-cswinrt.txt",
+                                           "build\\licencias\\Microsoft-Windows-SDK.txt"
+                                       ],
+                            "nota":  "La proyeccion CsWinRT es MIT; el paquete Windows SDK .NET remite ademas a los terminos de Windows SDK. Revision legal pendiente en docs/legal.md."
+                        },
+                        {
+                            "id":  "ffmpeg-autogen",
+                            "nombre":  "FFmpeg.AutoGen",
+                            "version":  "9.0.1.1",
+                            "licencia":  "MIT",
+                            "copyright":  "2025 Ruslan Balanukhin (Rationale One)",
+                            "dondeVa":  "dentro de Unicomp.exe (Native AOT)",
+                            "archivos":  [
+                                             "Unicomp.exe"
+                                         ],
+                            "textos":  [
+                                           "%ENTORNO%\\nuget\\ffmpeg.autogen.bindings.dynamicallylinked\\9.0.1.1\\LICENSE.txt"
+                                       ],
+                            "nota":  "FFmpeg no se incluye: se usa el de Rodaje instalado."
+                        },
+                        {
+                            "id":  "windows-app-sdk",
+                            "nombre":  "Windows App SDK (WinUI, Foundation, InteractiveExperiences)",
+                            "version":  "2.3.9 / 2.3.12 / 2.1.9",
+                            "licencia":  "LicenseRef-Microsoft-Windows-App-SDK",
+                            "copyright":  "Microsoft Corporation y los titulares indicados en NOTICE.txt",
+                            "dondeVa":  "raiz y recursos de idioma",
+                            "archivos":  [
+                                             "af-ZA\\Microsoft.ui.xaml.dll.mui",
+                                             "af-ZA\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "am-ET\\Microsoft.ui.xaml.dll.mui",
+                                             "am-ET\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "ar-SA\\Microsoft.ui.xaml.dll.mui",
+                                             "ar-SA\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "as-IN\\Microsoft.ui.xaml.dll.mui",
+                                             "as-IN\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "az-Latn-AZ\\Microsoft.ui.xaml.dll.mui",
+                                             "az-Latn-AZ\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "bg-BG\\Microsoft.ui.xaml.dll.mui",
+                                             "bg-BG\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "bn-IN\\Microsoft.ui.xaml.dll.mui",
+                                             "bn-IN\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "bs-Latn-BA\\Microsoft.ui.xaml.dll.mui",
+                                             "bs-Latn-BA\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "ca-ES\\Microsoft.ui.xaml.dll.mui",
+                                             "ca-ES\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "ca-Es-VALENCIA\\Microsoft.ui.xaml.dll.mui",
+                                             "ca-Es-VALENCIA\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "CoreMessagingXP.dll",
+                                             "cs-CZ\\Microsoft.ui.xaml.dll.mui",
+                                             "cs-CZ\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "cy-GB\\Microsoft.ui.xaml.dll.mui",
+                                             "cy-GB\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "da-DK\\Microsoft.ui.xaml.dll.mui",
+                                             "da-DK\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "dcompi.dll",
+                                             "de-DE\\Microsoft.ui.xaml.dll.mui",
+                                             "de-DE\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "dwmcorei.dll",
+                                             "DwmSceneI.dll",
+                                             "el-GR\\Microsoft.ui.xaml.dll.mui",
+                                             "el-GR\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "en-GB\\Microsoft.ui.xaml.dll.mui",
+                                             "en-GB\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "en-us\\Microsoft.ui.xaml.dll.mui",
+                                             "en-us\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "es-ES\\Microsoft.ui.xaml.dll.mui",
+                                             "es-ES\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "es-MX\\Microsoft.ui.xaml.dll.mui",
+                                             "es-MX\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "et-EE\\Microsoft.ui.xaml.dll.mui",
+                                             "et-EE\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "eu-ES\\Microsoft.ui.xaml.dll.mui",
+                                             "eu-ES\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "fa-IR\\Microsoft.ui.xaml.dll.mui",
+                                             "fa-IR\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "fi-FI\\Microsoft.ui.xaml.dll.mui",
+                                             "fi-FI\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "fil-PH\\Microsoft.ui.xaml.dll.mui",
+                                             "fil-PH\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "fr-CA\\Microsoft.ui.xaml.dll.mui",
+                                             "fr-CA\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "fr-FR\\Microsoft.ui.xaml.dll.mui",
+                                             "fr-FR\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "ga-IE\\Microsoft.ui.xaml.dll.mui",
+                                             "ga-IE\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "gd-gb\\Microsoft.ui.xaml.dll.mui",
+                                             "gd-gb\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "gl-ES\\Microsoft.ui.xaml.dll.mui",
+                                             "gl-ES\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "gu-IN\\Microsoft.ui.xaml.dll.mui",
+                                             "gu-IN\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "he-IL\\Microsoft.ui.xaml.dll.mui",
+                                             "he-IL\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "hi-IN\\Microsoft.ui.xaml.dll.mui",
+                                             "hi-IN\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "hr-HR\\Microsoft.ui.xaml.dll.mui",
+                                             "hr-HR\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "hu-HU\\Microsoft.ui.xaml.dll.mui",
+                                             "hu-HU\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "hy-AM\\Microsoft.ui.xaml.dll.mui",
+                                             "hy-AM\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "id-ID\\Microsoft.ui.xaml.dll.mui",
+                                             "id-ID\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "is-IS\\Microsoft.ui.xaml.dll.mui",
+                                             "is-IS\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "it-IT\\Microsoft.ui.xaml.dll.mui",
+                                             "it-IT\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "ja-JP\\Microsoft.ui.xaml.dll.mui",
+                                             "ja-JP\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "ka-GE\\Microsoft.ui.xaml.dll.mui",
+                                             "ka-GE\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "kk-KZ\\Microsoft.ui.xaml.dll.mui",
+                                             "kk-KZ\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "km-KH\\Microsoft.ui.xaml.dll.mui",
+                                             "km-KH\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "kn-IN\\Microsoft.ui.xaml.dll.mui",
+                                             "kn-IN\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "kok-IN\\Microsoft.ui.xaml.dll.mui",
+                                             "kok-IN\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "ko-KR\\Microsoft.ui.xaml.dll.mui",
+                                             "ko-KR\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "lb-LU\\Microsoft.ui.xaml.dll.mui",
+                                             "lb-LU\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "lo-LA\\Microsoft.ui.xaml.dll.mui",
+                                             "lo-LA\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "lt-LT\\Microsoft.ui.xaml.dll.mui",
+                                             "lt-LT\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "lv-LV\\Microsoft.ui.xaml.dll.mui",
+                                             "lv-LV\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "marshal.dll",
+                                             "Microsoft.DirectManipulation.dll",
+                                             "Microsoft.Foundation.winmd",
+                                             "Microsoft.Graphics.Display.dll",
+                                             "Microsoft.Graphics.winmd",
+                                             "Microsoft.InputStateManager.dll",
+                                             "Microsoft.Internal.FrameworkUdk.dll",
+                                             "Microsoft.Security.Authentication.OAuth.winmd",
+                                             "Microsoft.UI.Composition.OSSupport.dll",
+                                             "Microsoft.UI.Designer.dll",
+                                             "Microsoft.UI.dll",
+                                             "Microsoft.UI.Input.dll",
+                                             "Microsoft.UI.pri",
+                                             "Microsoft.UI.Text.winmd",
+                                             "Microsoft.UI.Windowing.Core.dll",
+                                             "Microsoft.UI.Windowing.dll",
+                                             "Microsoft.UI.winmd",
+                                             "Microsoft.UI.Xaml.Controls.dll",
+                                             "Microsoft.UI.Xaml.Controls.pri",
+                                             "Microsoft.ui.xaml.dll",
+                                             "Microsoft.UI.Xaml.Internal.dll",
+                                             "Microsoft.UI.Xaml.Phone.dll",
+                                             "Microsoft.ui.xaml.resources.19h1.dll",
+                                             "Microsoft.ui.xaml.resources.common.dll",
+                                             "Microsoft.UI.Xaml.winmd",
+                                             "Microsoft.Windows.ApplicationModel.Background.UniversalBGTask.dll",
+                                             "Microsoft.Windows.ApplicationModel.Background.UniversalBGTask.winmd",
+                                             "Microsoft.Windows.ApplicationModel.Background.winmd",
+                                             "Microsoft.Windows.ApplicationModel.DynamicDependency.winmd",
+                                             "Microsoft.Windows.ApplicationModel.Resources.dll",
+                                             "Microsoft.Windows.ApplicationModel.Resources.winmd",
+                                             "Microsoft.Windows.ApplicationModel.WindowsAppRuntime.winmd",
+                                             "Microsoft.Windows.AppLifecycle.winmd",
+                                             "Microsoft.Windows.AppNotifications.Builder.winmd",
+                                             "Microsoft.Windows.AppNotifications.winmd",
+                                             "Microsoft.Windows.BadgeNotifications.winmd",
+                                             "Microsoft.Windows.Foundation.winmd",
+                                             "Microsoft.Windows.Globalization.winmd",
+                                             "Microsoft.Windows.Management.Deployment.winmd",
+                                             "Microsoft.Windows.Media.Capture.winmd",
+                                             "Microsoft.Windows.PushNotifications.winmd",
+                                             "Microsoft.Windows.Security.AccessControl.winmd",
+                                             "Microsoft.Windows.Storage.Pickers.winmd",
+                                             "Microsoft.Windows.Storage.winmd",
+                                             "Microsoft.Windows.System.Power.winmd",
+                                             "Microsoft.Windows.System.winmd",
+                                             "Microsoft.WindowsAppRuntime.Bootstrap.dll",
+                                             "Microsoft.WindowsAppRuntime.dll",
+                                             "Microsoft.WindowsAppRuntime.pri",
+                                             "mi-NZ\\Microsoft.ui.xaml.dll.mui",
+                                             "mi-NZ\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "mk-MK\\Microsoft.ui.xaml.dll.mui",
+                                             "mk-MK\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "ml-IN\\Microsoft.ui.xaml.dll.mui",
+                                             "ml-IN\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "mr-IN\\Microsoft.ui.xaml.dll.mui",
+                                             "mr-IN\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "MRM.dll",
+                                             "ms-MY\\Microsoft.ui.xaml.dll.mui",
+                                             "ms-MY\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "mt-MT\\Microsoft.ui.xaml.dll.mui",
+                                             "mt-MT\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "nb-NO\\Microsoft.ui.xaml.dll.mui",
+                                             "nb-NO\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "ne-NP\\Microsoft.ui.xaml.dll.mui",
+                                             "ne-NP\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "nl-NL\\Microsoft.ui.xaml.dll.mui",
+                                             "nl-NL\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "nn-NO\\Microsoft.ui.xaml.dll.mui",
+                                             "nn-NO\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "or-IN\\Microsoft.ui.xaml.dll.mui",
+                                             "or-IN\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "pa-IN\\Microsoft.ui.xaml.dll.mui",
+                                             "pa-IN\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "pl-PL\\Microsoft.ui.xaml.dll.mui",
+                                             "pl-PL\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "pt-BR\\Microsoft.ui.xaml.dll.mui",
+                                             "pt-BR\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "pt-PT\\Microsoft.ui.xaml.dll.mui",
+                                             "pt-PT\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "PushNotificationsLongRunningTask.ProxyStub.dll",
+                                             "quz-PE\\Microsoft.ui.xaml.dll.mui",
+                                             "quz-PE\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "RestartAgent.exe",
+                                             "ro-RO\\Microsoft.ui.xaml.dll.mui",
+                                             "ro-RO\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "ru-RU\\Microsoft.ui.xaml.dll.mui",
+                                             "ru-RU\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "sk-SK\\Microsoft.ui.xaml.dll.mui",
+                                             "sk-SK\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "sl-SI\\Microsoft.ui.xaml.dll.mui",
+                                             "sl-SI\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "sq-AL\\Microsoft.ui.xaml.dll.mui",
+                                             "sq-AL\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "sr-Cyrl-BA\\Microsoft.ui.xaml.dll.mui",
+                                             "sr-Cyrl-BA\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "sr-Cyrl-RS\\Microsoft.ui.xaml.dll.mui",
+                                             "sr-Cyrl-RS\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "sr-Latn-RS\\Microsoft.ui.xaml.dll.mui",
+                                             "sr-Latn-RS\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "sv-SE\\Microsoft.ui.xaml.dll.mui",
+                                             "sv-SE\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "ta-IN\\Microsoft.ui.xaml.dll.mui",
+                                             "ta-IN\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "te-IN\\Microsoft.ui.xaml.dll.mui",
+                                             "te-IN\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "th-TH\\Microsoft.ui.xaml.dll.mui",
+                                             "th-TH\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "tr-TR\\Microsoft.ui.xaml.dll.mui",
+                                             "tr-TR\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "tt-RU\\Microsoft.ui.xaml.dll.mui",
+                                             "tt-RU\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "ug-CN\\Microsoft.ui.xaml.dll.mui",
+                                             "ug-CN\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "uk-UA\\Microsoft.ui.xaml.dll.mui",
+                                             "uk-UA\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "ur-PK\\Microsoft.ui.xaml.dll.mui",
+                                             "ur-PK\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "uz-Latn-UZ\\Microsoft.ui.xaml.dll.mui",
+                                             "uz-Latn-UZ\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "vi-VN\\Microsoft.ui.xaml.dll.mui",
+                                             "vi-VN\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "WinUIEdit.dll",
+                                             "wuceffectsi.dll",
+                                             "zh-CN\\Microsoft.ui.xaml.dll.mui",
+                                             "zh-CN\\Microsoft.UI.Xaml.Phone.dll.mui",
+                                             "zh-TW\\Microsoft.ui.xaml.dll.mui",
+                                             "zh-TW\\Microsoft.UI.Xaml.Phone.dll.mui"
+                                         ],
+                            "textos":  [
+                                           "%ENTORNO%\\nuget\\microsoft.windowsappsdk.winui\\2.3.9\\license.txt",
+                                           "%ENTORNO%\\nuget\\microsoft.windowsappsdk.winui\\2.3.9\\NOTICE.txt",
+                                           "%ENTORNO%\\nuget\\microsoft.windowsappsdk.foundation\\2.3.12\\license.txt",
+                                           "%ENTORNO%\\nuget\\microsoft.windowsappsdk.interactiveexperiences\\2.1.9\\license.txt"
+                                       ],
+                            "nota":  ""
+                        },
+                        {
+                            "id":  "webview2",
+                            "nombre":  "Microsoft WebView2 SDK",
+                            "version":  "1.0.3719.77",
+                            "licencia":  "LicenseRef-Microsoft-WebView2",
+                            "copyright":  "Microsoft Corporation y los titulares indicados en NOTICE.txt",
+                            "dondeVa":  "raiz",
+                            "archivos":  [
+                                             "Microsoft.Web.WebView2.Core.dll",
+                                             "WebView2Loader.dll"
+                                         ],
+                            "textos":  [
+                                           "%ENTORNO%\\nuget\\microsoft.web.webview2\\1.0.3719.77\\LICENSE.txt",
+                                           "%ENTORNO%\\nuget\\microsoft.web.webview2\\1.0.3719.77\\NOTICE.txt"
+                                       ],
+                            "nota":  ""
+                        },
+                        {
+                            "id":  "vc-runtime",
+                            "nombre":  "Microsoft Visual C++ Runtime",
+                            "version":  "14.44.35112",
+                            "licencia":  "LicenseRef-Microsoft-Visual-Cpp-Runtime",
+                            "copyright":  "Microsoft Corporation",
+                            "dondeVa":  "occt y manifold",
+                            "archivos":  [
+                                             "occt\\msvcp140.dll",
+                                             "occt\\vcruntime140.dll",
+                                             "occt\\vcruntime140_1.dll",
+                                             "manifold\\msvcp140.dll",
+                                             "manifold\\vcruntime140.dll",
+                                             "manifold\\vcruntime140_1.dll"
+                                         ],
+                            "textos":  [
+                                           "build\\licencias\\MSVC-runtime.txt"
+                                       ],
+                            "nota":  ""
+                        },
+                        {
+                            "id":  "occt",
+                            "nombre":  "Open CASCADE Technology (OCCT)",
+                            "version":  "8.0.1",
+                            "licencia":  "LGPL-2.1-only WITH OCCT-exception-1.0",
+                            "copyright":  "Open CASCADE SAS",
+                            "dondeVa":  "occt",
+                            "archivos":  [
+                                             "occt\\TK*.dll"
+                                         ],
+                            "textos":  [
+                                           "%DIST%\\occt\\LICENSE_LGPL_21.txt",
+                                           "%DIST%\\occt\\OCCT_LGPL_EXCEPTION.txt"
+                                       ],
+                            "nota":  ""
+                        },
+                        {
+                            "id":  "manifold",
+                            "nombre":  "Manifold",
+                            "version":  "3.5.5",
+                            "licencia":  "Apache-2.0",
+                            "copyright":  "The Manifold Authors",
+                            "dondeVa":  "manifold",
+                            "archivos":  [
+                                             "manifold\\manifold.dll",
+                                             "manifold\\manifoldc.dll"
+                                         ],
+                            "textos":  [
+                                           "%DIST%\\manifold\\LICENSE-manifold.txt"
+                                       ],
+                            "nota":  ""
+                        },
+                        {
+                            "id":  "clipper2",
+                            "nombre":  "Clipper2",
+                            "version":  "46f63917",
+                            "licencia":  "BSL-1.0",
+                            "copyright":  "Angus Johnson",
+                            "dondeVa":  "estatico dentro de manifold\\manifold.dll",
+                            "archivos":  [
+                                             "manifold\\manifold.dll"
+                                         ],
+                            "textos":  [
+                                           "build\\licencias\\BSL-1.0.txt"
+                                       ],
+                            "nota":  ""
+                        },
+                        {
+                            "id":  "wasmtime",
+                            "nombre":  "Wasmtime",
+                            "version":  "50.0.1",
+                            "licencia":  "Apache-2.0 WITH LLVM-exception",
+                            "copyright":  "The Wasmtime Project Developers",
+                            "dondeVa":  "wasmtime",
+                            "archivos":  [
+                                             "wasmtime\\wasmtime.dll"
+                                         ],
+                            "textos":  [
+                                           "%DIST%\\wasmtime\\LICENSE-wasmtime.txt"
+                                       ],
+                            "nota":  "Pendiente: THIRD-PARTY-wasmtime.txt (cargo about), ver docs/legal.md."
+                        },
+                        {
+                            "id":  "jolt",
+                            "nombre":  "Jolt Physics (envoltorio propio unicomp_jolt)",
+                            "version":  "5.7.0",
+                            "licencia":  "MIT",
+                            "copyright":  "2021 Jorrit Rouwe; envoltorio propio Dathinel",
+                            "dondeVa":  "jolt",
+                            "archivos":  [
+                                             "jolt\\unicomp_jolt.dll"
+                                         ],
+                            "textos":  [
+                                           "%DIST%\\jolt\\LICENSE-jolt.txt"
+                                       ],
+                            "nota":  ""
+                        },
+                        {
+                            "id":  "renode",
+                            "nombre":  "Placas derivadas de Renode",
+                            "version":  "1.17.0",
+                            "licencia":  "MIT",
+                            "copyright":  "Antmicro (ver texto completo)",
+                            "dondeVa":  "renode",
+                            "archivos":  [
+                                             "renode\\blue_pill.repl",
+                                             "renode\\nucleo_f401re.repl"
+                                         ],
+                            "textos":  [
+                                           "build\\licencias\\MIT-renode.txt"
+                                       ],
+                            "nota":  ""
+                        },
+                        {
+                            "id":  "sala",
+                            "nombre":  "Protocolo de modulos de Sala",
+                            "version":  "33f5b6c (Rodaje 1.0.6)",
+                            "licencia":  "MIT",
+                            "copyright":  "2026 Dathinel",
+                            "dondeVa":  "dentro de Unicomp.exe (Native AOT)",
+                            "archivos":  [
+                                             "Unicomp.exe"
+                                         ],
+                            "textos":  [
+                                           "externo\\rodaje\\externo\\sala\\LICENSE"
+                                       ],
+                            "nota":  ""
+                        },
+                        {
+                            "id":  "rp2040",
+                            "nombre":  "Mapa de registros RP2040 (pico-sdk)",
+                            "version":  "Arduino-Pico 6.4.0",
+                            "licencia":  "BSD-3-Clause",
+                            "copyright":  "2020 Raspberry Pi (Trading) Ltd.",
+                            "dondeVa":  "dentro de Unicomp.exe (Native AOT)",
+                            "archivos":  [
+                                             "Unicomp.exe"
+                                         ],
+                            "textos":  [
+                                           "build\\licencias\\BSD-3-raspberry-pi.txt"
+                                       ],
+                            "nota":  ""
+                        },
+                        {
+                            "id":  "stm32",
+                            "nombre":  "Mapas de registros STM32F103 y STM32F401",
+                            "version":  "Arduino STM32 3.1.0",
+                            "licencia":  "Apache-2.0",
+                            "copyright":  "STMicroelectronics",
+                            "dondeVa":  "dentro de Unicomp.exe (Native AOT)",
+                            "archivos":  [
+                                             "Unicomp.exe"
+                                         ],
+                            "textos":  [
+                                           "build\\licencias\\Apache-2.0.txt"
+                                       ],
+                            "nota":  ""
+                        },
+                        {
+                            "id":  "esp32",
+                            "nombre":  "Mapa de registros ESP32 (ESP-IDF)",
+                            "version":  "esp32-libs 3.3.12",
+                            "licencia":  "Apache-2.0",
+                            "copyright":  "Espressif Systems (Shanghai) CO LTD",
+                            "dondeVa":  "dentro de Unicomp.exe (Native AOT)",
+                            "archivos":  [
+                                             "Unicomp.exe"
+                                         ],
+                            "textos":  [
+                                           "build\\licencias\\Apache-2.0.txt"
+                                       ],
+                            "nota":  ""
+                        },
+                        {
+                            "id":  "avr",
+                            "nombre":  "Mapas de registros AVR (avr-libc)",
+                            "version":  "cabeceras de avr-gcc local: ATmega328P y ATmega2560",
+                            "licencia":  "BSD-3-Clause",
+                            "copyright":  "2007 Atmel Corporation; 2005 Anatoly Sokolov; 2007 Eric B. Weddington; autores de avr-libc (ver textos)",
+                            "dondeVa":  "dentro de Unicomp.exe (Native AOT)",
+                            "archivos":  [
+                                             "Unicomp.exe"
+                                         ],
+                            "textos":  [
+                                           "build\\licencias\\BSD-3-avr-libc.txt",
+                                           "build\\licencias\\BSD-3-avr-cabeceras.txt"
+                                       ],
+                            "nota":  ""
+                        },
+                        {
+                            "id":  "agx",
+                            "nombre":  "AgX (LUT de Blender, EaryChow/AgX)",
+                            "version":  "LUT de la entrega",
+                            "licencia":  "NOASSERTION",
+                            "copyright":  "Blender / EaryChow/AgX (por confirmar)",
+                            "dondeVa":  "agx\\agx-lut.bin",
+                            "archivos":  [
+                                             "agx\\agx-lut.bin"
+                                         ],
+                            "textos":  [
+
+                                       ],
+                            "nota":  "pendiente de decidir antes de publicar",
+                            "opcional":  true
+                        }
+                    ],
+    "propios":  [
+                    "Unicomp.exe",
+                    "Unicomp.pri",
+                    "unicomp.ico",
+                    "occt\\unicomp_occt.dll",
+                    "renode\\unicomp_puente.cs",
+                    "stubs\\**",
+                    "biblioteca\\**",
+                    "occt\\LICENSE_LGPL_21.txt",
+                    "occt\\OCCT_LGPL_EXCEPTION.txt",
+                    "manifold\\LICENSE-manifold.txt",
+                    "wasmtime\\LICENSE-wasmtime.txt",
+                    "jolt\\LICENSE-jolt.txt"
+                ]
+}

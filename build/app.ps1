@@ -105,7 +105,9 @@ function Publicar {
     }
 
     Get-ChildItem -LiteralPath $Salida -Filter '*.pdb' -Recurse | Remove-Item -Force
-    Get-ChildItem -LiteralPath $Salida -Filter 'Unicomp.*.xml' | Remove-Item -Force
+    Get-ChildItem -LiteralPath $Salida -File | Where-Object { $_.Name -like 'Unicomp.*.xml' -or $_.Name -like 'Rodaje.*.xml' } | Remove-Item -Force
+    & (Join-Path $PSScriptRoot 'avisos-terceros.ps1') -Dist $Salida -Entorno $Entorno | ForEach-Object { Nota $_ }
+    if ($LASTEXITCODE -ne 0) { Mal 'Faltan avisos de terceros.'; return $false }
     $archivos = Get-ChildItem -LiteralPath $Salida -File -Recurse
     Bien 'Publicado sin advertencias (ni de recorte ni de AOT).'
     Nota ("Ejecutable: {0} ({1:0.0} MB)" -f (Corto $Exe), ((Get-Item -LiteralPath $Exe).Length / 1MB))

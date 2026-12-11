@@ -181,7 +181,7 @@ Revisión de la ronda F0.6, hecha sobre los archivos de licencia de cada reposit
 - [x] Poner el aviso CC BY 4.0 **dentro** de la entrega de la biblioteca: `dist\biblioteca\LICENCIA.md` (17-nov).
 - [ ] Confirmar con un abogado la convivencia de la GPLv3 con los términos del Windows App SDK antes de publicar **binarios** (publicar el código fuente no depende de esto).
 - [ ] Aviso de Open CASCADE en «Acerca de» (excepción OCCT 1.0) y el zip de la fuente de OCCT 8.0.1 adjunto a cada release (sección del kernel del CAD, arriba).
-- [ ] Acompañar el ejecutable de los avisos MIT del runtime de .NET y de TerraFX, y de los avisos de terceros del runtime.
+- [x] Acompañar el ejecutable de los avisos MIT del runtime de .NET y de TerraFX, y de los avisos de terceros del runtime: `build/avisos-terceros.ps1`, integrado en `Publicar`, genera `AVISOS-TERCEROS.txt` desde `build/avisos-terceros.json` y exige cobertura de cada binario (11-dic-2026). Cabecera legal en borrador para revisión de Claude.
 - [ ] Comprobar que no se sube ningún `.env`, token, informe de fallo ni ruta personal (`C:\Users\…`, `D:\cosas uni\…`). En las rutas duras del repositorio: `build\exportar-biblioteca.py` apunta a `D:\cosas uni\Modelado 3D` — es la ruta de la máquina del autor y debe quedar documentada como tal o parametrizada.
 - [ ] Si para entonces hay guías o materiales de clase de terceros, verificar su licencia antes de incluirlos (hoy las 4 guías son propias).
 - [ ] `unicomp-mcu-esp32`: COPYING, el LICENSE y el COPYING.LIB de QEMU, `licencias/` de MSYS2, `LEEME.md` con URL y SHA-256, y `-fuente.tar` en la misma release (commit de `qemu-unicomp`, módulo, scripts y `*.src.tar.zst` de cada DLL de MSYS2 que lo acompañe).
@@ -189,6 +189,10 @@ Revisión de la ronda F0.6, hecha sobre los archivos de licencia de cada reposit
 - [ ] La ROM del ESP32 generada desde `espressif/esp-rom-elfs` (Apache-2.0), o verificada byte a byte, con su aviso.
 - [ ] La cadena de Arduino, Renode y MicroPython se descargan del origen oficial con SHA-256 fijado; si alguno se empaqueta, su fuente va en la misma release. El servidor de lenguaje nunca se expone por red (AGPL §13).
 - [ ] Ninguna imagen de firmware (`.bin`) en git sin los avisos de LGPL-2.1 y Apache-2.0.
-- [ ] Los avisos MIT de Jolt y joltc, el LICENSE de Wasmtime y `THIRD-PARTY-wasmtime.txt` (`cargo about`) junto a sus DLL, y en «Acerca de».
+- [x] Incluir el aviso MIT de Jolt y el LICENSE de Wasmtime en `AVISOS-TERCEROS.txt`, además de sus textos junto a las DLL (11-dic-2026). El envoltorio propio enlaza Jolt directamente; no se entrega joltc.
+- [ ] Pendiente: generar `THIRD-PARTY-wasmtime.txt` con `cargo about` e incorporarlo a la tabla. Por decisión de este encargo, su ausencia no bloquea el generador; Wasmtime lleva entretanto `LICENSE-wasmtime.txt`.
+- [ ] Completar los avisos de Jolt/Wasmtime en «Acerca de».
+- [ ] AgX (LUT de Blender, EaryChow/AgX): `agx/agx-lut.bin`, licencia `NOASSERTION`, pendiente de decidir antes de publicar. La entrada opcional se avisa aunque el archivo aún no esté.
+- [ ] Revisar los términos de Windows SDK .NET: su `.nuspec` remite a https://aka.ms/WinSDKLicenseURL, además de la MIT del código CsWinRT. Ambos textos se incluyen en los avisos.
 - [ ] Nombres de marca solo de forma descriptiva: QEMU, Arduino, Espressif/ESP32.
 - [ ] Cotejar la entrada *MereAggregation* de la FAQ de la GPL (no se pudo leer el 15-nov) y la versión real de `clangd` del Arduino IDE.
