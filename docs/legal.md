@@ -218,7 +218,7 @@ Daniel pidió dejar cada punto en la posición más protegida (textos propuestos
 **Rodaje y Sala**
 
 - Rodaje: rama local `licencia/permiso-microsoft` (7581fccb, sin empujar). Añade el término 5 a sus términos de la sección 7, con la misma lista; los términos 1 a 4 de atribución quedan igual. Incluye `LICENSE-EXCEPTION`, README, CONTRIBUTING y su `docs/legal.md`. Faltan la mención en su Acerca de y en las notas de la versión, y la carpeta de licencias de Microsoft en `distribuir.ps1`: los lleva la sesión de Rodaje. DirectML no está en la lista porque Rodaje.App no lo publica; si un módulo lo redistribuye, hay que añadirlo en los dos repositorios.
-- **Sala no cuadra:** es **MIT**, no GPL. Un permiso de la sección 7 de la GPL no tiene efecto en ella, porque la MIT ya permite combinarla con componentes privativos. No se cambia. Si algún día pasa a GPL, lleva el mismo permiso.
+- Sala: rama local `licencia/permiso-microsoft` (f421da4, sin empujar) en `C:\Programas de uso libre\Sala`, con `LICENSE-EXCEPTION` y una línea en el README (Daniel, 11-dic). Sala sigue siendo **MIT**, que ya permite combinarla con estos componentes, así que el permiso rige cuando Sala o una parte de ella se distribuye bajo la GPLv3, como dentro de Rodaje y de Unicomp; no cambia ni restringe la MIT. `LICENCIAS.md` de Sala no se tocó porque la rama `b11/conectados` lo está editando: al unirla, añadir allí una línea que cite `LICENSE-EXCEPTION`.
 
 **Lo que no cuadra con el código**
 
