@@ -156,7 +156,7 @@ internal sealed partial class MainWindow
             string preview = Path.Combine(EditorServices.LibraryLocations.Own, ".vista-" + Guid.NewGuid().ToString("N") + ".glb");
             try
             {
-                byte[] glb = GlbWriter.Write(part.Detail?.Combine(mesh) ?? mesh, part.Surface);
+                byte[] glb = GlbWriter.Write(part.Detail?.Combine(mesh) ?? mesh, part.Surface?.Resolve(session.Views.Assembly.Mechanics.Files));
                 File.WriteAllBytes(preview, glb);
                 var definition = new ComponentDefinition("vista-" + Guid.NewGuid().ToString("N"), part.Name, "propios", "P", [], new(ElectricalModel.None), new(SymbolKind.Module))
                 {

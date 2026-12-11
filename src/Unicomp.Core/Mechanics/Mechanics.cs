@@ -286,6 +286,7 @@ public sealed class MechanicsModel
     public IEnumerable<string> UsedFiles() =>
         PartDefinitions.SelectMany(d => d.Features).Where(f => f.Kind == FeatureKinds.Imported).Select(f => f.Param("file")).OfType<string>()
             .Concat(Parts.SelectMany(p => p.Scad?.Files ?? []))
+            .Concat(PartDefinitions.SelectMany(p => p.Surface?.TextureFiles() ?? []))
             .Distinct(StringComparer.Ordinal).Where(Files.ContainsKey);
 
     /// <summary>La malla de una pieza importada o la teselación al día de una modelada; null si no tiene o falta.</summary>

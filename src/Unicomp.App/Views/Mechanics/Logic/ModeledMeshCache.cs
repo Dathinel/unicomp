@@ -11,7 +11,7 @@ internal sealed class ModeledMeshCache
 
     public TriangleMesh Get(SolidMesh mesh, PbrSurface? surface, Func<SolidMesh, TriangleMesh> create)
     {
-        if (_meshes.TryGetValue(mesh, out var previous) && ReferenceEquals(previous.Surface, surface)) return previous;
+        if (_meshes.TryGetValue(mesh, out var previous) && Equals(previous.Surface, surface)) return previous;
         var result = create(mesh);
         result.Surface = surface;
         _meshes.Remove(mesh);

@@ -44,6 +44,8 @@ public static class OwnParts
                 });
                 files ??= context.Files;
             }
+            if (files is not null)
+                foreach (var (name, bytes) in files) document.Mechanics.Files.Add(name, bytes);
             File.WriteAllText(Path.Combine(staging, "pieza.json"), AssemblyJson.Write(document));
             foreach (string file in part.Features.Where(f => f.Kind == FeatureKinds.Imported).Select(f => f.Param("file")).OfType<string>().Distinct(StringComparer.Ordinal))
             {
@@ -53,7 +55,16 @@ public static class OwnParts
                 Directory.CreateDirectory(Path.GetDirectoryName(attachment)!);
                 File.WriteAllBytes(attachment, data);
             }
-            File.WriteAllBytes(Path.Combine(staging, "modelo.glb"), GlbWriter.Write(mesh, part.Surface));
+            var surface = document.Mechanics.PartDefinitions[0].Surface;
+            foreach (string file in surface?.TextureFiles().Distinct(StringComparer.Ordinal) ?? [])
+            {
+                if (!document.Mechanics.Files.TryGetValue(file, out var data)) throw new InvalidDataException($"Falta la textura {file} de la pieza.");
+                ProjectAssets.Check(file, data);
+                string attachment = LibrarySet.Inside(staging, file);
+                Directory.CreateDirectory(Path.GetDirectoryName(attachment)!);
+                File.WriteAllBytes(attachment, data);
+            }
+            File.WriteAllBytes(Path.Combine(staging, "modelo.glb"), GlbWriter.Write(mesh, surface?.Resolve(document.Mechanics.Files)));
             File.WriteAllBytes(Path.Combine(staging, "cache.brep"), brep);
             File.WriteAllBytes(Path.Combine(staging, "miniatura.png"), thumbnail);
             var min = new[] { float.MaxValue, float.MaxValue, float.MaxValue };
@@ -77,6 +88,23 @@ public static class OwnParts
             return target;
         }
         finally { if (Directory.Exists(staging)) Directory.Delete(staging, true); }
+    }
+
+    public static Assembly Load(string directory)
+    {
+        var document = AssemblyJson.Read(File.ReadAllText(LibrarySet.Inside(directory, "pieza.json")));
+        var files = document.Mechanics.PartDefinitions.SelectMany(p => p.Features.Where(f => f.Kind == FeatureKinds.Imported)
+            .Select(f => f.Param("file")).OfType<string>().Concat(p.Surface?.TextureFiles() ?? []));
+        foreach (string name in files.Distinct(StringComparer.Ordinal))
+        {
+            string path = LibrarySet.Inside(directory, name);
+            if (!File.Exists(path)) continue;
+            if (ProjectAssets.IsValid(name) && new FileInfo(path).Length > ProjectAssets.MaxBytes) throw new InvalidDataException($"La textura «{name}» supera 8 MB.");
+            byte[] bytes = File.ReadAllBytes(path);
+            if (ProjectAssets.IsValid(name)) ProjectAssets.Check(name, bytes);
+            document.Mechanics.Files[name] = bytes;
+        }
+        return document;
     }
 
     public static void Export(string directory, string destination)

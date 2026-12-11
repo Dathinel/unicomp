@@ -8,6 +8,12 @@
 - Previa con luces y final usan AgX del display sRGB de Blender 5.1 mediante LUT tetraédrica. `build/obtener-agx.ps1` genera la LUT local y su SHA-256; no se versiona y su distribución queda pendiente de licencia.
 - Conserva acumulación lineal, muestras Halton, AO, fondo, plano captador, progreso y cancelación. Las superficies del final siguen opacas incluso con BaseColor alfa menor que 1. Identidad A4-v2 para impedir reanudar cuadros de la iluminación anterior.
 
+### Texturas y HDRI como adjuntos (formato v6)
+
+- Los cuatro mapas PBR y el ambiente HDRI se guardan como `texturas/<sha256>.png` o `.hdr`; `montaje.json` solo contiene referencias. Las imágenes iguales comparten archivo y los adjuntos sin uso dejan de guardarse.
+- Migración automática al abrir los montajes v5 con base64, también en carpetas, autoguardados e historial. Los archivos v6 requieren una versión de Unicomp que lea este formato; las anteriores los rechazan.
+- El `.unicomp` incluye las texturas en su ZIP; en `.unicompdir` están en la carpeta `texturas/`. Convertir entre ambos conserva los bytes del ZIP. La biblioteca propia y Cycles transportan los archivos de textura y HDRI.
+- Se validan el formato, el límite de 8 MB y la huella de cada adjunto. Un archivo que falta permite abrir sin esa textura y aparece en la comprobación de unión. Abrir o guardar una carpeta rechaza enlaces en archivos y carpetas propios del proyecto.
 
 ### C6 (base): caja de la electrónica (10-dic-2026, codex/ucc6)
 

@@ -697,7 +697,7 @@ internal sealed partial class PartView : UserControl, IEditorView
             : shown?.Blocks == true ? CheckStatus.Warning : CheckStatus.Pass;
         mesh = part.Detail?.Combine(mesh) ?? mesh;
         var triangle = PartPanel.ToMesh(mesh, part.Surface is { } surface ? new Vector4(surface.BaseColor[0], surface.BaseColor[1], surface.BaseColor[2], surface.BaseColor[3]) : PartPanel.Appearance(part));
-        triangle.Surface = part.Surface;
+        triangle.Surface = part.Surface?.Resolve(Part.Mechanics.Files);
         SceneChanged?.Invoke([new MechanicsSceneItem(instance?.Id ?? part.Id, triangle, MechanicsMesh.World(instance?.Pose ?? default), tint)]);
     }
 

@@ -90,6 +90,13 @@ public static class BlenderBridge
     {
         lighting?.Validate();
         string script = Path.Combine(work, "render.py"), lights = Path.Combine(work, "luces.json");
+        if (lighting?.Hdri is { } hdri)
+        {
+            string path = Path.GetFullPath(Path.Combine(work, "ambiente.hdr"));
+            File.WriteAllBytes(path, hdri);
+            lighting = lighting with { Hdri = null, HdriFile = path };
+        }
+        else if (lighting is not null) lighting = lighting with { HdriFile = null };
         File.WriteAllText(script, RenderScript);
         File.WriteAllText(lights, JsonSerializer.Serialize(lighting, SceneLightingJsonContext.Default.SceneLighting));
         var start = new ProcessStartInfo(executable) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = work };
@@ -99,7 +106,7 @@ public static class BlenderBridge
     }
 
     private const string RenderScript = """
-        import bpy, sys, math, json, base64, os
+        import bpy, sys, math, json
         from mathutils import Vector
         args = sys.argv[sys.argv.index('--') + 1:]
         with open(args[4], encoding='utf-8') as source:
@@ -174,12 +181,9 @@ public static class BlenderBridge
         background = nodes.get('Background')
         background.inputs['Color'].default_value = (1, 1, 1, 1)
         background.inputs['Strength'].default_value = lighting['ambient'] if lighting else 0.15
-        if lighting and lighting.get('hdri'):
-            hdri = os.path.join(os.path.dirname(args[4]), 'ambiente.hdr')
-            with open(hdri, 'wb') as destination:
-                destination.write(base64.b64decode(lighting['hdri']))
+        if lighting and lighting.get('hdriFile'):
             environment = nodes.new('ShaderNodeTexEnvironment')
-            environment.image = bpy.data.images.load(hdri)
+            environment.image = bpy.data.images.load(lighting['hdriFile'])
             scene.world.node_tree.links.new(environment.outputs['Color'], background.inputs['Color'])
         scene.render.resolution_x = int(args[2])
         scene.render.resolution_y = int(args[3])

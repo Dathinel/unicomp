@@ -37,6 +37,22 @@ public class MaterialRenderRevisionTests
     }
 
     [Fact]
+    public void Resolving_project_textures_preserves_the_cached_mesh_until_the_bytes_change()
+    {
+        var cache = new ModeledMeshCache();
+        var solid = new SolidMesh([], [], [], []);
+        var files = new Dictionary<string, byte[]>();
+        var surface = new PbrSurface { ColorTexture = PngWriter.Encode([255, 0, 0, 255], 1, 1) }.Intern(files);
+        var first = cache.Get(solid, surface.Resolve(files), _ => Triangle());
+        Assert.Same(first, cache.Get(solid, surface.Resolve(files), _ => throw new InvalidOperationException()));
+        files.Clear();
+        var missing = cache.Get(solid, surface.Resolve(files), _ => Triangle());
+        Assert.NotSame(first, missing);
+        Assert.Null(missing.Surface!.ColorTexture);
+        Assert.NotNull(first.Surface!.ColorTexture);
+    }
+
+    [Fact]
     public void Material_changes_and_undo_replace_the_cached_mesh_without_mutating_previous_instances()
     {
         var cache = new ModeledMeshCache();

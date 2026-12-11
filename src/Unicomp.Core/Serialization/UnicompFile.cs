@@ -36,7 +36,9 @@ public static class UnicompFile
         var mechanics = assembly.Mechanics;
         var meshes = mechanics.Parts.Select(p => p.MeshFile).OfType<string>().Distinct(StringComparer.Ordinal)
             .Where(mechanics.Meshes.ContainsKey).Select(f => (File: f, Mesh: mechanics.Meshes[f])).ToList();
-        var files = mechanics.UsedFiles().Concat(Takes(assembly)).Distinct(StringComparer.Ordinal).Select(f => (Name: f, Data: mechanics.Files[f])).ToList();
+        var files = mechanics.UsedFiles().Concat(Takes(assembly)).Concat(new[] { assembly.Lighting?.HdriFile }.OfType<string>())
+            .Distinct(StringComparer.Ordinal).Where(mechanics.Files.ContainsKey).Select(f => (Name: f, Data: mechanics.Files[f])).ToList();
+        foreach (var (name, bytes) in files.Where(f => f.Name.StartsWith(ProjectAssets.Folder, StringComparison.Ordinal))) ProjectAssets.Check(name, bytes);
         var entries = (extra ?? new Dictionary<string, byte[]>()).ToList();
         foreach (var (name, _) in entries)
             if (name is AssemblyEntry or ThumbnailEntry || IsAttached(name) || name.Contains("..", StringComparison.Ordinal))
@@ -116,12 +118,15 @@ public static class UnicompFile
             s.CopyTo(memory);
             assembly.Mechanics.Meshes[e.FullName] = Mechanics.PartMesh.FromStl(memory.ToArray());
         }
-        foreach (var e in zip.Entries.Where(e => e.FullName.StartsWith(ImportedFolder, StringComparison.Ordinal) || e.FullName.StartsWith(ScadFolder, StringComparison.Ordinal) || e.FullName.StartsWith(AnimFolder, StringComparison.Ordinal)))
+        foreach (var e in zip.Entries.Where(e => e.FullName.StartsWith(ImportedFolder, StringComparison.Ordinal) || e.FullName.StartsWith(ScadFolder, StringComparison.Ordinal) || e.FullName.StartsWith(AnimFolder, StringComparison.Ordinal) || ProjectAssets.IsValid(e.FullName)))
         {
+            if (ProjectAssets.IsValid(e.FullName) && e.Length > ProjectAssets.MaxBytes) throw new InvalidDataException($"La textura «{e.FullName}» supera 8 MB.");
             using var s = e.Open();
             using var memory = new MemoryStream();
             s.CopyTo(memory);
-            assembly.Mechanics.Files[e.FullName] = memory.ToArray();
+            byte[] bytes = memory.ToArray();
+            if (ProjectAssets.IsValid(e.FullName)) ProjectAssets.Check(e.FullName, bytes);
+            assembly.Mechanics.Files[e.FullName] = bytes;
         }
 
         return assembly;
@@ -133,7 +138,7 @@ public static class UnicompFile
     /// <summary>Las fuentes de OpenSCAD de las piezas importadas de un .scad.</summary>
     public const string ScadFolder = MeshFolder + "scad/";
 
-    private static bool IsAttached(string name) => name.StartsWith(MeshFolder, StringComparison.Ordinal) || name.StartsWith(ImportedFolder, StringComparison.Ordinal) || name.StartsWith(AnimFolder, StringComparison.Ordinal);
+    private static bool IsAttached(string name) => name.StartsWith(MeshFolder, StringComparison.Ordinal) || name.StartsWith(ImportedFolder, StringComparison.Ordinal) || name.StartsWith(AnimFolder, StringComparison.Ordinal) || name.StartsWith(ProjectAssets.Folder, StringComparison.Ordinal);
 
     /// <summary>Las tomas de la simulación (A2, <c>anim/&lt;id&gt;.bin</c>): van con los archivos adjuntos y solo se guardan las que usa la animación.</summary>
     public const string AnimFolder = "anim/";

@@ -53,10 +53,12 @@ public sealed partial class AssemblyJsonContext : JsonSerializerContext;
 
 public static class AssemblyJson
 {
-    /// <summary>JSON canónico (v5): orden fijo de claves, sangría de dos espacios y LF; da Uid a los componentes que no lo tengan.</summary>
+    /// <summary>JSON canónico (v6): referencias a texturas, orden fijo de claves, sangría de dos espacios y LF.</summary>
     public static string Write(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
+        foreach (var part in assembly.Mechanics.PartDefinitions) part.Surface = part.Surface?.Intern(assembly.Mechanics.Files);
+        assembly.Lighting = assembly.Lighting?.Intern(assembly.Mechanics.Files);
         assembly.Circuit.EnsureUids();
         if (assembly.DefinitionCatalog is { } catalog) AssemblyLibrary.Capture(assembly, catalog);
         var root = (JsonObject)JsonSerializer.SerializeToNode(assembly, AssemblyJsonContext.Default.Assembly)!;
@@ -67,9 +69,13 @@ public static class AssemblyJson
     public static Assembly Read(string json)
     {
         JsonObject root;
+        var assets = new Dictionary<string, byte[]>(StringComparer.Ordinal);
         try
         {
             root = JsonNode.Parse(json) as JsonObject ?? throw new JsonException("montaje.json vacío.");
+            int version = root["version"]?.GetValue<int>() ?? 1;
+            if (version > FormatVersion.Current) throw new JsonException($"montaje.json versión {version}; esta app lee hasta la {FormatVersion.Current}.");
+            MigrateTextures(root, version, assets);
             ComponentReferences.Restore(root);
         }
         // Un archivo roto o con tipos cambiados se rechaza siempre igual, como JSON no válido.
@@ -79,7 +85,6 @@ public static class AssemblyJson
         }
 
         var a = root.Deserialize(AssemblyJsonContext.Default.Assembly) ?? throw new JsonException("montaje.json vacío.");
-        if (a.Version > FormatVersion.Current) throw new JsonException($"montaje.json versión {a.Version}; esta app lee hasta la {FormatVersion.Current}.");
         // Un null explícito (archivo escrito a mano o dañado) pasa el deserializador y fallaría después, lejos, con NullReferenceException.
         (string, object?)[] checks =
         [
@@ -133,7 +138,41 @@ public static class AssemblyJson
             a.Mechanics.Sketches = null;
         }
         a.Version = FormatVersion.Current;
+        foreach (var (name, bytes) in assets) a.Mechanics.Files.Add(name, bytes);
         return a;
+    }
+
+    private static void MigrateTextures(JsonObject root, int version, Dictionary<string, byte[]> files)
+    {
+        try
+        {
+            if (root["mechanics"] is JsonObject mechanics && mechanics["partDefinitions"] is JsonArray parts)
+                foreach (var part in parts.OfType<JsonObject>())
+                    if (part["surface"] is JsonObject surface)
+                        foreach (string key in new[] { "colorTexture", "normalTexture", "metallicRoughnessTexture", "emissionTexture" })
+                            Migrate(surface, key, "png");
+            if (root["lighting"] is JsonObject lighting) Migrate(lighting, "hdri", "hdr");
+        }
+        catch (Exception ex) when (ex is FormatException or InvalidDataException or InvalidOperationException)
+        {
+            throw new JsonException("montaje.json: textura antigua no válida. " + ex.Message, ex);
+        }
+
+        void Migrate(JsonObject owner, string key, string extension)
+        {
+            if (!owner.TryGetPropertyValue(key, out var value)) return;
+            if (version >= 6) throw new JsonException($"montaje.json v6 no admite «{key}»; usa «{key}File».");
+            if (value is not null)
+            {
+                string encoded = value.GetValue<string>();
+                if (encoded.Length > (ProjectAssets.MaxBytes + 2) / 3 * 4) throw new InvalidDataException("La textura supera 8 MB.");
+                string name = ProjectAssets.Add(files, Convert.FromBase64String(encoded), extension);
+                if (owner[key + "File"] is { } reference && reference.GetValue<string>() != name)
+                    throw new InvalidDataException($"«{key}» y «{key}File» no coinciden.");
+                owner[key + "File"] = name;
+            }
+            owner.Remove(key);
+        }
     }
 
     /// <summary>Quita del montaje las piezas cuyo modelo no está en el catálogo (con sus cables lógicos y físicos, símbolos, medidas y rótulos) y devuelve (referencia, definitionId) de cada una; vacío si todas eran conocidas.</summary>

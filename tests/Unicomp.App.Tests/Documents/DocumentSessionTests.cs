@@ -26,6 +26,54 @@ public sealed class DocumentSessionTests
 
     private static Task<byte[]?> NoThumbnail() => Task.FromResult<byte[]?>(null);
 
+    [Fact]
+    public async Task Agent_project_save_round_trips_textures_and_refuses_a_texture_junction()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string folder = dir.File("texturas.unicompdir"), file = dir.File("original.unicomp"), back = dir.File("vuelta.unicomp");
+        byte[] png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==");
+        byte[] hdr = [.. System.Text.Encoding.ASCII.GetBytes("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n"), 0, 128, 0, 129];
+        doc.Editor.Views.EditCad("texturas", () =>
+        {
+            var a = doc.Editor.Views.Assembly;
+            a.Mechanics.PartDefinitions.Add(new() { Id = "pieza", Surface = new Core.Meshes.PbrSurface { ColorTexture = png }.Intern(a.Mechanics.Files) });
+            a.Lighting = new Core.Meshes.SceneLighting { Hdri = hdr }.Intern(a.Mechanics.Files);
+        });
+        var dispatcher = new AgentDispatcher(new AgentHost
+        {
+            Session = () => doc.Editor, Policy = new AgentPolicy([Path.GetDirectoryName(file)!]),
+            DocumentPath = () => doc.Path, AuthorizeAsync = (_, _) => Task.FromResult(true),
+            SaveAsync = async (target, validateWrite) => { await doc.SaveAsync(target!, doc.Editor.Views, NoThumbnail, validateWrite: validateWrite); },
+        }, doc.Editor.Views.Catalog);
+        async Task<System.Text.Json.JsonElement> Save(string target)
+        {
+            string args = "{\"path\":\"" + target.Replace("\\", "\\\\", StringComparison.Ordinal) + "\"}";
+            string response = await dispatcher.ExecuteAsync(AgentStdio.Request("project.save", args, false), "prueba");
+            using var json = System.Text.Json.JsonDocument.Parse(response); return json.RootElement.Clone();
+        }
+        Assert.True((await Save(file)).GetProperty("ok").GetBoolean());
+        doc.Open(file);
+        Assert.True((await Save(folder)).GetProperty("ok").GetBoolean());
+        doc.Open(folder);
+        Assert.True((await Save(back)).GetProperty("ok").GetBoolean());
+        Assert.Equal(File.ReadAllBytes(file), File.ReadAllBytes(back));
+        Assert.Equal(2, UnicompFolder.Load(folder).Mechanics.Files.Count);
+        string link = Path.Combine(folder, "texturas"), outside = dir.File("fuera");
+        Directory.Move(link, outside);
+        using var process = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{outside}\"")
+            { CreateNoWindow = true, UseShellExecute = false })!;
+        process.WaitForExit(); Assert.Equal(0, process.ExitCode);
+        try
+        {
+            var response = await Save(folder);
+            Assert.False(response.GetProperty("ok").GetBoolean());
+            Assert.Equal("path_not_allowed", response.GetProperty("error").GetProperty("code").GetString());
+            Assert.Equal(2, Directory.GetFiles(outside).Length);
+        }
+        finally { Directory.Delete(link); }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -605,6 +653,9 @@ public sealed class DocumentSessionTests
         string folder = dir.File("grupo" + UnicompFolder.Extension);
         string r = doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
         string uid = doc.Editor.Views.Circuit.Component(r).Uid;
+        byte[] png = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLttAAAAABJRU5ErkJggg==");
+        doc.Editor.Views.EditCad("textura", () => doc.Editor.Views.Assembly.Mechanics.PartDefinitions.Add(new()
+            { Id = "pieza", Surface = new Core.Meshes.PbrSurface { ColorTexture = png }.Intern(doc.Editor.Views.Assembly.Mechanics.Files) }));
         Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(folder, doc.Editor.Views, () => Task.FromResult<byte[]?>([1, 2, 3])));
         Assert.True(File.Exists(Path.Combine(folder, "circuito.json")));
         Assert.Equal("grupo.unicompdir", doc.Name);
@@ -613,6 +664,9 @@ public sealed class DocumentSessionTests
         other.Open(Path.Combine(folder, UnicompFolder.IndexFile));
         Assert.Equal(Path.GetFullPath(folder), other.Path);
         Assert.Equal(uid, other.Editor.Views.Circuit.Component(r).Uid);
+        var reopened = other.Editor.Views.Assembly;
+        Assert.Equal(png, reopened.Mechanics.PartDefinitions[0].Surface!.Resolve(reopened.Mechanics.Files).ColorTexture);
+        Assert.Single(Directory.GetFiles(Path.Combine(folder, "texturas")));
         Assert.False(other.HasChanges);
 
         var recent = Unicomp.App.Views.Start.Logic.RecentList.Build([folder], other.Autosave);
@@ -623,6 +677,11 @@ public sealed class DocumentSessionTests
         // Una copia de autoguardado más nueva que el último archivo del proyecto se ofrece; una más vieja, no.
         other.Editor.Views.AddComponent("r330", new Point2(20, 10));
         Assert.True(await other.WriteAutosaveAsync());
+        using (var stream = File.OpenRead(other.Autosave.PathFor(other.Path)))
+        {
+            var autosaved = UnicompFile.Load(stream);
+            Assert.Equal(png, autosaved.Mechanics.PartDefinitions[0].Surface!.Resolve(autosaved.Mechanics.Files).ColorTexture);
+        }
         File.SetLastWriteTime(other.Autosave.PathFor(other.Path), DateTime.Now.AddMinutes(5));
         Assert.NotNull(other.Autosave.NewerCopy(other.Path));
         File.SetLastWriteTime(other.Autosave.PathFor(other.Path), DateTime.Now.AddDays(-5));

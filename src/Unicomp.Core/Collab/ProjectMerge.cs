@@ -236,6 +236,9 @@ public sealed partial class ProjectMerge
         ArgumentNullException.ThrowIfNull(snapshot); ArgumentNullException.ThrowIfNull(catalog);
         var result = new List<MergeProblem>();
         var a = snapshot.Assembly;
+        foreach (string file in a.Mechanics.PartDefinitions.SelectMany(p => p.Surface?.TextureFiles() ?? [])
+            .Concat(new[] { a.Lighting?.HdriFile }.OfType<string>()).Distinct(StringComparer.Ordinal))
+            if (!a.Mechanics.Files.ContainsKey(file)) result.Add(new("mechanics", "textura:" + file, "Falta la textura o el HDRI: " + file));
         var modeled = new Dictionary<string, TriangleMesh>(StringComparer.Ordinal);
         try
         {

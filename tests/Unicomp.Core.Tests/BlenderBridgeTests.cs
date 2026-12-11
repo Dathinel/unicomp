@@ -27,7 +27,7 @@ public class BlenderBridgeTests
             Assert.Contains("json.load(source)", script, StringComparison.Ordinal);
             Assert.Contains("lighting['lights']", script, StringComparison.Ordinal);
             Assert.Contains("lighting['camera']", script, StringComparison.Ordinal);
-            Assert.Contains("base64.b64decode(lighting['hdri'])", script, StringComparison.Ordinal);
+            Assert.Contains("bpy.data.images.load(lighting['hdriFile'])", script, StringComparison.Ordinal);
         }
         finally { Directory.Delete(folder, true); }
     }

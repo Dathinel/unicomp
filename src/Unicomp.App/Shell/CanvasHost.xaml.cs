@@ -175,7 +175,7 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
                 var (mesh, fresh, result) = part.Shown(def, p);
                 if (mesh is null) continue;
                 // Con su color (Appearance) y los colores de cara que trajo un STEP; la malla guardada del archivo, sin resultado, va con el de la pieza.
-                var tri = _modeledMeshes.Get(mesh, def.Surface, m => Views.Mechanics.Logic.PartPanel.ToMesh(m, Views.Mechanics.Logic.PartPanel.Appearance(def),
+                var tri = _modeledMeshes.Get(mesh, def.Surface?.Resolve(part.Mechanics.Files), m => Views.Mechanics.Logic.PartPanel.ToMesh(m, Views.Mechanics.Logic.PartPanel.Appearance(def),
                     result?.Body is { } body ? Core.Cad.PartRegenerator.FaceColors(def, body) : null));
                 var status = result?.Features.Any(f => f.Status is Core.Cad.FeatureStatus.Error or Core.Cad.FeatureStatus.Blocked) == true ? Core.Mechanics.CheckStatus.Fail
                     : result?.Blocks == true ? Core.Mechanics.CheckStatus.Warning : Core.Mechanics.CheckStatus.Pass;

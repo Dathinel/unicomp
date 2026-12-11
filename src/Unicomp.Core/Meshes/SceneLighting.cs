@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text.Json.Serialization;
+using Unicomp.Core.Serialization;
 
 namespace Unicomp.Core.Meshes;
 
@@ -36,12 +37,25 @@ public sealed record SceneLighting
 
     public List<SceneLight> Lights { get; init; } = [new()];
     public bool Shadows { get; init; } = true;
-    public byte[]? Hdri { get; init; }
+    public string? HdriFile { get; init; }
+    [JsonIgnore] public byte[]? Hdri { get; init; }
     public float Ambient { get; init; } = .2f;
     public float[]? Camera { get; init; }
 
+    public SceneLighting Intern(Dictionary<string, byte[]> files)
+    {
+        if (Hdri is null) return this;
+        Validate();
+        return this with { HdriFile = ProjectAssets.Add(files, Hdri, "hdr"), Hdri = null };
+    }
+
+    public SceneLighting Resolve(IReadOnlyDictionary<string, byte[]> files) =>
+        HdriFile is null ? this : this with { Hdri = files.GetValueOrDefault(HdriFile) };
+
     public void Validate()
     {
+        if (HdriFile is not null && (!ProjectAssets.IsValid(HdriFile) || !HdriFile.EndsWith(".hdr", StringComparison.Ordinal)))
+            throw new InvalidDataException($"Referencia HDRI no válida: «{HdriFile}».");
         if (Lights is null || Lights.Contains(null!) || Lights.Count > 4 || !float.IsFinite(Ambient) || Ambient < 0 || Ambient > 10
             || Hdri is { Length: > 8_388_608 } || Camera is not null && (Camera.Length != 7 || Camera.Any(v => !float.IsFinite(v))))
             throw new InvalidDataException("Escena inválida: hasta cuatro luces y HDRI de hasta 8 MB.");

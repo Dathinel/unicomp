@@ -152,7 +152,7 @@ internal sealed partial class PartView : IDisposable
     private void FillSurface(PartDefinition part, Action<string> text, Action<string, Action> button)
     {
         text("Material PBR");
-        var surface = part.Surface ?? PbrSurface.ForMaterial(part.MaterialId);
+        var surface = part.Surface?.Resolve(Part.Mechanics.Files) ?? PbrSurface.ForMaterial(part.MaterialId);
         var color = new TextBox { Header = "Color base #RRGGBB", Text = FaceColorMap.Hex(((int)(surface.BaseColor[0] * 255) << 16) | ((int)(surface.BaseColor[1] * 255) << 8) | (int)(surface.BaseColor[2] * 255)) }; MeshTools.Children.Add(color);
         var metal = new NumberBox { Header = "Metálico", Minimum = 0, Maximum = 1, Value = surface.Metallic }; MeshTools.Children.Add(metal);
         var rough = new NumberBox { Header = "Rugosidad", Minimum = 0, Maximum = 1, Value = surface.Roughness }; MeshTools.Children.Add(rough);
@@ -170,7 +170,7 @@ internal sealed partial class PartView : IDisposable
                     Emission = [(float)emission.Value, (float)emission.Value, (float)emission.Value],
                     ColorTexture = texture.Text.Length > 0 ? File.ReadAllBytes(texture.Text) : surface.ColorTexture,
                     NormalTexture = normal.Text.Length > 0 ? File.ReadAllBytes(normal.Text) : surface.NormalTexture };
-                next.Validate(); _services!.Session.Views.EditCad("material PBR", () => Part.Definition!.Surface = next); PushScene(Part.Definition!);
+                next.Validate(); _services!.Session.Views.EditCad("material PBR", () => Part.Definition!.Surface = next.Intern(Part.Mechanics.Files)); PushScene(Part.Definition!);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException) { Status.Text = ex.Message; }
         });
@@ -184,14 +184,14 @@ internal sealed partial class PartView : IDisposable
     private void FillLighting(Action<string> text, Action<string, Action> button)
     {
         var assembly = _services!.Session.Views.Assembly;
-        var lighting = assembly.Lighting ?? new SceneLighting();
+        var lighting = assembly.Lighting?.Resolve(assembly.Mechanics.Files) ?? new SceneLighting();
         text("Luces de la escena");
         void Save(SceneLighting next)
         {
             try
             {
                 next.Validate();
-                _services.Session.Views.EditCad("luces", () => assembly.Lighting = next);
+                _services.Session.Views.EditCad("luces", () => assembly.Lighting = next.Intern(assembly.Mechanics.Files));
                 _services.Shell.Refresh();
                 FillMesh();
             }
@@ -242,7 +242,7 @@ internal sealed partial class PartView : IDisposable
         var shadows = new CheckBox { Content = "Sombras", IsChecked = lighting.Shadows }; MeshTools.Children.Add(shadows);
         var ambient = new NumberBox { Header = "Ambiente", Minimum = 0, Maximum = 10, Value = lighting.Ambient }; MeshTools.Children.Add(ambient);
         var hdri = new TextBox { Header = "Ruta HDRI .hdr (opcional; vacía conserva el actual)" }; MeshTools.Children.Add(hdri);
-        button("Quitar HDRI", () => Save(lighting with { Hdri = null }));
+        button("Quitar HDRI", () => Save(lighting with { Hdri = null, HdriFile = null }));
         button("Aplicar luces", () =>
         {
             try
@@ -270,8 +270,8 @@ internal sealed partial class PartView : IDisposable
             var mesh = Part.Service.Mesh(part.Id, result.Body); mesh = part.Detail?.Combine(mesh) ?? mesh;
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(output))!);
             glb = output + "." + Guid.NewGuid().ToString("N") + ".glb";
-            await File.WriteAllBytesAsync(glb, GlbWriter.Write(mesh, part.Surface), token);
-            var render = await BlenderBridge.RenderAsync(BlenderBridge.Find(executable), glb, output, 1920, 1080, new Progress<string>(s => Status.Text = s), token, _services!.Session.Views.Assembly.Lighting);
+            await File.WriteAllBytesAsync(glb, GlbWriter.Write(mesh, part.Surface?.Resolve(Part.Mechanics.Files)), token);
+            var render = await BlenderBridge.RenderAsync(BlenderBridge.Find(executable), glb, output, 1920, 1080, new Progress<string>(s => Status.Text = s), token, _services!.Session.Views.Assembly.Lighting?.Resolve(Part.Mechanics.Files));
             Status.Text = render.Message;
         }
         catch (OperationCanceledException) { Status.Text = "Render Cycles cancelado."; }
@@ -289,7 +289,7 @@ internal sealed partial class PartView : IDisposable
         {
             Directory.CreateDirectory(folder);
             string input = Path.Combine(folder, "detalle.glb");
-            await File.WriteAllBytesAsync(input, GlbWriter.Write(detail.Evaluate().Triangulate(), Part.Definition.Surface), stop.Token);
+            await File.WriteAllBytesAsync(input, GlbWriter.Write(detail.Evaluate().Triangulate(), Part.Definition.Surface?.Resolve(Part.Mechanics.Files)), stop.Token);
             byte[]? edited = await BlenderBridge.EditAsync(BlenderBridge.Find(executable) ?? throw new IOException("Blender no está instalado."), input, stop.Token);
             stop.Token.ThrowIfCancellationRequested();
             if (edited is null) return;
@@ -297,7 +297,7 @@ internal sealed partial class PartView : IDisposable
             var triangles = TriangleMesh.FromGlb(GlbReader.Read(edited));
             float[] positions = triangles.Positions.SelectMany(p => new[] { p.X * 1000, -p.Z * 1000, p.Y * 1000 }).ToArray();
             var next = MeshDetail.FromMesh(EditMesh.FromTriangles(positions, triangles.Indices.ToArray()));
-            _services.Session.Views.EditCad("detalle devuelto por Blender", () => { Part.Definition!.Detail = next; Part.Definition.Surface = triangles.Surface; });
+            _services.Session.Views.EditCad("detalle devuelto por Blender", () => { Part.Definition!.Detail = next; Part.Definition.Surface = triangles.Surface?.Intern(Part.Mechanics.Files); });
             PushScene(Part.Definition); FillMesh();
         }
         catch (OperationCanceledException) { Status.Text = "Edición en Blender cancelada al cerrar o cambiar la pieza."; }

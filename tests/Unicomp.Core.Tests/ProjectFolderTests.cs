@@ -122,7 +122,7 @@ public sealed class ProjectFolderTests : IDisposable
             if (text != "[]\n") Assert.Contains("\n  ", text, StringComparison.Ordinal);
         }
         string index = File.ReadAllText(Path.Combine(Dir("p"), "unicomp.json"));
-        Assert.Contains("\"version\": 5", index, StringComparison.Ordinal);
+        Assert.Contains("\"version\": 6", index, StringComparison.Ordinal);
         Assert.Contains("\"circuit\": \"circuito.json\"", index, StringComparison.Ordinal);
         Assert.Contains("\"partDefinitions\": [\n    \"PD1\",\n    \"PD2\"\n  ]", File.ReadAllText(Path.Combine(Dir("p"), "mecanica.json")), StringComparison.Ordinal);
         Assert.Equal(".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n.unicomp-guardar.lock\n*.unicomp-tmp\n.unicomp-pendientes.json\n.unicomp-union/\n", File.ReadAllText(Path.Combine(Dir("p"), ".gitignore")));
@@ -208,12 +208,12 @@ public sealed class ProjectFolderTests : IDisposable
     public void A_v4_assembly_gets_deterministic_Uids()
     {
         var (views, _, _) = Rich();
-        string v5 = AssemblyJson.Write(views.Assembly);
-        string v4 = System.Text.RegularExpressions.Regex.Replace(v5, "\\s*\"uid\": \"[0-9a-f]{32}\",", "").Replace("\"version\": 5", "\"version\": 4", StringComparison.Ordinal);
+        string current = AssemblyJson.Write(views.Assembly);
+        string v4 = System.Text.RegularExpressions.Regex.Replace(current, "\\s*\"uid\": \"[0-9a-f]{32}\",", "").Replace("\"version\": 6", "\"version\": 4", StringComparison.Ordinal);
         Assert.DoesNotContain("\"uid\"", v4, StringComparison.Ordinal);
         var a = AssemblyJson.Read(v4);
         var b = AssemblyJson.Read(v4);
-        Assert.Equal(5, a.Version);
+        Assert.Equal(6, a.Version);
         Assert.Equal(a.Circuit.Components.Select(c => c.Uid), b.Circuit.Components.Select(c => c.Uid));
         Assert.Equal(ComponentUid.FromReference("R1"), a.Circuit.Component("R1").Uid);
         Assert.Equal(a.Circuit.Components.Count, a.Circuit.Components.Select(c => c.Uid).Distinct().Count());

@@ -43,7 +43,7 @@ public static partial class UnicompFolder
     // El candado y sus cerrojos son de cada equipo; los comentarios (equipo/comentarios.json) sí viajan: son del grupo (§8.5).
     private const string GitIgnore = ".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n.unicomp-guardar.lock\n*.unicomp-tmp\n.unicomp-pendientes.json\n.unicomp-union/\n";
     // E3 añadirá aquí merge=unicomp y diff=unicomp.
-    private const string GitAttributes = "*.json text eol=lf\n*.ino text eol=lf\n*.py text eol=lf\n*.h text eol=lf\n*.cpp text eol=lf\n*.stl binary\n*.png binary\n*.brep binary\n";
+    private const string GitAttributes = "*.json text eol=lf\n*.ino text eol=lf\n*.py text eol=lf\n*.h text eol=lf\n*.cpp text eol=lf\n*.stl binary\n*.png binary\n*.brep binary\n*.hdr binary\n";
 
     private static readonly JsonWriterOptions Canonical = new() { Indented = true, NewLine = "\n" };
 
@@ -89,6 +89,7 @@ public static partial class UnicompFolder
         ArgumentNullException.ThrowIfNull(entries);
         var files = Split(entries);
         var root = Path.GetFullPath(folder);
+        CheckWriteLinks(root, files);
         validateWrite?.Invoke(root);
         // Dos guardados a la vez (otra instancia): el segundo espera al primero; sin esto, la carpeta quedaba con circuito.json de uno y montaje3d.json del otro.
         Collab.AtomicFile.Exclusive(Path.Combine(root, SaveGate), () =>
@@ -101,6 +102,7 @@ public static partial class UnicompFolder
 
     private static void WriteLocked(string root, List<KeyValuePair<string, byte[]>> files)
     {
+        CheckWriteLinks(root, files);
         Directory.CreateDirectory(root);
         // Cada archivo por temporal y renombrado; unicomp.json, con las huellas, el último (Split lo deja al final).
         WriteFiles(root, files);
@@ -216,6 +218,7 @@ public static partial class UnicompFolder
         void WriteChanged(string name, byte[] data)
         {
             string path = Path.GetFullPath(Path.Combine(root, name));
+            CheckNoLinks(root, path);
             if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(data)) return;
             Collab.AtomicFile.Write(path, data);
         }
@@ -254,6 +257,8 @@ public static partial class UnicompFolder
     {
         var root = Path.GetFullPath(folder);
         string index = Path.Combine(root, IndexFile);
+        CheckNoLinks(root, index);
+        _ = ProjectFiles(root);
         if (!File.Exists(index)) throw new FileNotFoundException($"La carpeta no es un proyecto de Unicomp: falta {IndexFile}.", index);
         for (int attempt = 1; ; attempt++)
         {
@@ -287,6 +292,8 @@ public static partial class UnicompFolder
     /// </summary>
     private static Dictionary<string, byte[]> ReadOnce(string root, List<string> mismatched)
     {
+        CheckNoLinks(root, Path.Combine(root, IndexFile));
+        _ = ProjectFiles(root);
         // La misma identidad de rutas que al guardar: pines.h y Pines.h son el mismo archivo en Windows.
         var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         byte[] indexBytes = File.ReadAllBytes(Path.Combine(root, IndexFile));
@@ -308,11 +315,13 @@ public static partial class UnicompFolder
         }
         foreach (var (name, hash) in hashes)
         {
-            if (Path.IsPathRooted(name) || name.Contains("..", StringComparison.Ordinal)) throw new InvalidDataException($"{IndexFile}: «{name}» no vale como archivo del proyecto.");
+            CheckEntryName(name.StartsWith(CacheFolder, StringComparison.Ordinal) ? name[CacheFolder.Length..] : name);
             string path = Path.Combine(root, name);
+            CheckNoLinks(root, path);
             if (!File.Exists(path))
             {
-                mismatched.Add(name);
+                // Una textura ausente abre sin imagen; ProjectMerge.Check conserva el aviso de la referencia.
+                if (!ProjectAssets.IsValid(name)) mismatched.Add(name);
                 continue;
             }
             byte[] data = File.ReadAllBytes(path);
@@ -434,22 +443,61 @@ public static partial class UnicompFolder
     private static List<string> ProjectFiles(string root)
     {
         var result = new List<string>();
+        CheckNoLinks(root, root);
         if (!Directory.Exists(root)) return result;
-        foreach (var path in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
-        {
-            string name = Path.GetRelativePath(root, path).Replace('\\', '/');
-            string inside = name.StartsWith(CacheFolder, StringComparison.Ordinal) ? name[CacheFolder.Length..] : name;
-            if (inside.Split('/').Any(s => s.StartsWith('.')) || name.EndsWith(".unicomp-tmp", StringComparison.Ordinal)) continue;
-            if (Path.GetFileName(name) is "Thumbs.db" or "desktop.ini") continue;
-            result.Add(name);
-        }
+        Visit(root);
         return result;
+
+        void Visit(string folder)
+        {
+            foreach (var path in Directory.EnumerateFileSystemEntries(folder))
+            {
+                string name = Path.GetRelativePath(root, path).Replace('\\', '/');
+                if (name != CacheFolder.TrimEnd('/'))
+                {
+                    string inside = name.StartsWith(CacheFolder, StringComparison.Ordinal) ? name[CacheFolder.Length..] : name;
+                    if (inside.Split('/').Any(s => s.StartsWith('.')) || name.EndsWith(".unicomp-tmp", StringComparison.Ordinal)) continue;
+                }
+                if (Path.GetFileName(name) is "Thumbs.db" or "desktop.ini") continue;
+                var attributes = File.GetAttributes(path);
+                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    if (Owned(name) || Owned(name + "/")) throw new InvalidDataException($"El archivo o carpeta del proyecto «{name}» es un enlace.");
+                    continue;
+                }
+                if ((attributes & FileAttributes.Directory) != 0) Visit(path);
+                else result.Add(name);
+            }
+        }
+    }
+
+    private static void CheckNoLinks(string root, string path)
+    {
+        for (string? current = Path.GetFullPath(path); current is not null; current = Path.GetDirectoryName(current))
+        {
+            try
+            {
+                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                    throw new InvalidDataException($"El archivo o carpeta del proyecto «{current}» es un enlace.");
+            }
+            catch (FileNotFoundException) { }
+            catch (DirectoryNotFoundException) { }
+            if (string.Equals(current, root, StringComparison.OrdinalIgnoreCase)) break;
+        }
+    }
+
+    private static void CheckWriteLinks(string root, List<KeyValuePair<string, byte[]>> files)
+    {
+        _ = ProjectFiles(root);
+        foreach (string name in files.Select(f => f.Key).Concat(new[] { IndexFile, PendingFiles, SaveGate + ".lock", ".gitignore", ".gitattributes" }))
+            CheckNoLinks(root, Path.Combine(root, name));
     }
 
     private static void RemoveEmptyFolders(string folder, string root)
     {
         foreach (var sub in Directory.EnumerateDirectories(folder))
         {
+            if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) continue;
             if (Path.GetFileName(sub).StartsWith('.') && !string.Equals(Path.GetFileName(sub), CacheFolder.TrimEnd('/'), StringComparison.Ordinal)) continue;
             RemoveEmptyFolders(sub, root);
             if (!Directory.EnumerateFileSystemEntries(sub).Any()) Directory.Delete(sub);
@@ -471,7 +519,7 @@ public static partial class UnicompFolder
         IsGenerated(name) || name.StartsWith(CacheFolder, StringComparison.Ordinal)
         || OwnedFolders.Any(f => name.StartsWith(f, StringComparison.OrdinalIgnoreCase));
 
-    private static readonly string[] OwnedFolders = [UnicompFile.MeshFolder, CadFolder, Code.CodeWorkspace.Folder, UnicompFile.AnimFolder];
+    private static readonly string[] OwnedFolders = [UnicompFile.MeshFolder, CadFolder, Code.CodeWorkspace.Folder, UnicompFile.AnimFolder, ProjectAssets.Folder];
 
     /// <summary>Una entrada del zip que no puede salir de la carpeta ni esconderse en ella.</summary>
     private static void CheckEntryName(string name)

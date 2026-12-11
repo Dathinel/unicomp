@@ -16,11 +16,19 @@ Añade espejo, matriz lineal o circular, subdivisión Catmull–Clark, solidific
 
 Ajusta color hexadecimal, metálico, rugosidad, opacidad y emisión. Las rutas PNG opcionales cargan texturas de color y normales. **Aplicar material** guarda un paso del historial y actualiza la vista. El GLB exportado incorpora material, UV y texturas.
 
+El proyecto admite hasta cuatro mapas PNG por pieza: color, normales, metálico/rugosidad y emisión, de hasta 8 MB cada uno. Las imágenes se copian al proyecto; no necesitas conservar su ruta de origen. Se guardan en `texturas/` con un nombre calculado a partir de su contenido (SHA-256). Dos piezas que usan la misma imagen comparten archivo.
+
+Desde el formato v6, `montaje.json` guarda referencias a esos archivos y al HDRI, sin base64. En un `.unicompdir` puedes verlos dentro de `texturas/`; al guardar como `.unicomp` quedan empaquetados dentro del único archivo ZIP. Los montajes v5 se convierten automáticamente al abrirlos. Una versión anterior de Unicomp no puede abrir los v6.
+
+No cambies los nombres ni el contenido de estos adjuntos a mano: su huella se comprueba al abrir. Si falta uno, el montaje abre sin esa textura y la comprobación al unir proyectos lo lista. Al guardar se eliminan los adjuntos que ya no usa el montaje. Las piezas guardadas en **Mis piezas** también llevan sus texturas al exportar el paquete.
+
 ## Luces de la escena
 
 Configura hasta cuatro luces puntuales, focos, áreas o soles. Sus posiciones y tamaños están en metros; las direcciones son vectores y el cono se expresa en grados. Ajusta color `#RRGGBB`, potencia, **Sombras** y **Ambiente**. Una ruta `.hdr` carga un ambiente HDRI; una ruta vacía conserva el actual y **Quitar HDRI** lo retira. **Aplicar luces** valida y guarda con deshacer. La primera luz proyecta sombras en la vista 3D y el vídeo; las demás aportan iluminación.
 
 Los proyectos que no tienen configuración de luces conservan la iluminación anterior.
+
+El HDRI debe ser Radiance `.hdr` de hasta 8 MB. Se copia al proyecto con las mismas reglas que las texturas PNG. **Quitar HDRI** retira su referencia y permite deshacer el cambio.
 
 ## Blender y Cycles
 
