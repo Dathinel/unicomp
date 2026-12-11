@@ -72,20 +72,26 @@ public class FinalRenderRevisionTests
                 for (int i = 4; i < 7; i++) Assert.True(views[i] != null);
             }
             finally { for (int i = 0; i < 7; i++) GpuDevice.Release(ref views[i]); }
-            ID3D11SamplerState** samplers = stackalloc ID3D11SamplerState*[3];
-            gpu.Context->PSGetSamplers(0, 3, samplers);
+            ID3D11SamplerState** samplers = stackalloc ID3D11SamplerState*[4];
+            gpu.Context->PSGetSamplers(0, 4, samplers);
             try
             {
-                for (int i = 0; i < 3; i++)
+                for (int i = 0; i < 4; i++)
                 {
                     Assert.True(samplers[i] != null);
                     D3D11_SAMPLER_DESC desc;
                     samplers[i]->GetDesc(&desc);
                     Assert.Equal(i == 1 ? D3D11_FILTER.D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT
                         : D3D11_FILTER.D3D11_FILTER_MIN_MAG_MIP_LINEAR, desc.Filter);
+                    Assert.Equal(i == 1 ? D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_BORDER
+                        : i == 2 ? D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP
+                        : D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_WRAP, desc.AddressU);
+                    Assert.Equal(i == 1 ? D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_BORDER
+                        : i == 3 ? D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_WRAP
+                        : D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP, desc.AddressV);
                 }
             }
-            finally { for (int i = 0; i < 3; i++) GpuDevice.Release(ref samplers[i]); }
+            finally { for (int i = 0; i < 4; i++) GpuDevice.Release(ref samplers[i]); }
             ID3D11BlendState* blend = null;
             gpu.Context->OMGetBlendState(&blend, null, null);
             try { Assert.True(blend == null); }

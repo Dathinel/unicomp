@@ -9,7 +9,7 @@ namespace Unicomp.App.Tests
 {
     public class ProjectAssetsLightingTests
     {
-        [Fact]
+        [AgxFact]
         public unsafe void Hdri_undo_reuses_the_uploaded_gpu_resource()
         {
             var views = new CircuitViews(new ComponentCatalog(1, []));
@@ -30,7 +30,7 @@ namespace Unicomp.App.Tests
                 Assert.Same(hdr, renderer.Lighting.Hdri);
                 renderer.PrepareShadows(camera, () => { });
                 Assert.Equal((nint)uploaded, (nint)renderer.ProjectAssetsEnvironment);
-                Assert.Same(hdr, renderer.ProjectAssetsEnvironmentBytes);
+                Assert.Same(hdr, renderer.ProjectAssetsEnvironmentKey);
                 Assert.NotEmpty(renderer.RenderToTexture(16, 16, camera, () => { }));
             }
             finally { uploaded->Release(); }
@@ -43,6 +43,6 @@ namespace Unicomp.App.Gpu
     internal sealed unsafe partial class SceneRenderer
     {
         internal ID3D11ShaderResourceView* ProjectAssetsEnvironment => _environment;
-        internal byte[]? ProjectAssetsEnvironmentBytes => _environmentBytes;
+        internal object? ProjectAssetsEnvironmentKey => _environmentKey;
     }
 }

@@ -49,6 +49,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     private ID3D11Buffer* _labelVertices;
     private uint _labelCapacity;
     private ID3D11SamplerState* _sampler;
+    private ID3D11SamplerState* _materialSampler;
     private ID3D11BlendState* _blend;
     private ID3D11DepthStencilState* _noDepth;
     private ID3D11DepthStencilState* _depthReadOnly;
@@ -363,7 +364,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             context->OMSetBlendState(_final is null && mesh.Surface is not null ? _blend : null, null, 0xFFFFFFFF);
             ID3D11ShaderResourceView** textures = stackalloc ID3D11ShaderResourceView*[4] { mesh.ColorTexture, mesh.NormalTexture, mesh.MetallicRoughnessTexture, mesh.EmissionTexture };
             context->PSSetShaderResources(0, 4, textures);
-            ID3D11SamplerState* sampler = _sampler; context->PSSetSamplers(0, 1, &sampler);
+            ID3D11SamplerState* sampler = _materialSampler; context->PSSetSamplers(3, 1, &sampler);
         }
         BindLighting();
         FillLighting(ref frame);
@@ -639,6 +640,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         GpuDevice.Release(ref _noDepth);
         GpuDevice.Release(ref _blend);
         GpuDevice.Release(ref _sampler);
+        GpuDevice.Release(ref _materialSampler);
         GpuDevice.Release(ref _labelVertices);
         GpuDevice.Release(ref _labelLayout);
         GpuDevice.Release(ref _labelPixelShader);
@@ -670,6 +672,9 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         ID3D11SamplerState* samplerState;
         GpuDevice.Check(_gpu.Device->CreateSamplerState(&sampler, &samplerState), "CreateSamplerState");
         _sampler = samplerState;
+        sampler.AddressU = sampler.AddressV = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_WRAP;
+        GpuDevice.Check(_gpu.Device->CreateSamplerState(&sampler, &samplerState), "Muestreo de materiales");
+        _materialSampler = samplerState;
 
         // El atlas lleva alfa premultiplicada (Direct2D).
         var blend = new D3D11_BLEND_DESC();

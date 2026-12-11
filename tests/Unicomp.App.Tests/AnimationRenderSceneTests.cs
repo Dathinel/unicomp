@@ -9,7 +9,7 @@ namespace Unicomp.App.Tests;
 
 public class AnimationRenderSceneTests
 {
-    [AgxFact]
+    [Fact]
     public void A_hidden_component_does_not_leave_its_reference_label_in_the_export()
     {
         string library = AnimationRenderLibrary.Directory;
@@ -33,7 +33,7 @@ public class AnimationRenderSceneTests
         Assert.Equal(empty, Render());
     }
 
-    [AgxFact]
+    [Fact]
     public void Offline_scene_shows_the_recorded_board_LED()
     {
         string root = NoLooseColorsTest.RepositoryRoot();

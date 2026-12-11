@@ -4,15 +4,16 @@ float4 PsMain(PsInput input) : SV_Target
     {
         float alpha;
         float3 color = SurfaceFromInput(input, alpha);
+        if (Material.w == 0) alpha = 1;
         return float4(Agx(color, 0) * alpha, alpha);
     }
     float diffuse = abs(dot(normalize(input.Normal), LightDirection));
     if (Material.w > 0)
     {
         float4 color = BaseColor * Tint;
-        if (TextureFlags.x > 0) color *= ColorMap.Sample(Linear, input.Uv);
+        if (TextureFlags.x > 0) color *= ColorMap.Sample(MaterialLinear, input.Uv);
         float metal = Material.x, rough = max(Material.y, 0.04);
-        if (TextureFlags.z > 0) { float4 mr = MetallicRoughnessMap.Sample(Linear, input.Uv); metal *= mr.b; rough *= mr.g; }
+        if (TextureFlags.z > 0) { float4 mr = MetallicRoughnessMap.Sample(MaterialLinear, input.Uv); metal *= mr.b; rough *= mr.g; }
         float3 n = normalize(input.Normal);
         if (TextureFlags.y > 0)
         {
@@ -22,7 +23,7 @@ float4 PsMain(PsInput input) : SV_Target
             if (dot(t, t) > 1e-15)
             {
                 t = normalize(t - n * dot(n, t));
-                float3 map = NormalMap.Sample(Linear, input.Uv).xyz * 2 - 1;
+                float3 map = NormalMap.Sample(MaterialLinear, input.Uv).xyz * 2 - 1;
                 n = normalize(t * map.x + cross(n, t) * map.y + n * map.z);
             }
         }
@@ -37,7 +38,7 @@ float4 PsMain(PsInput input) : SV_Target
         float3 f = f0 + (1 - f0) * pow(1 - saturate(dot(h, v)), 5);
         float3 specular = d * g * f / max(4 * nv * nl, 0.001);
         float3 emission = Emission.rgb;
-        if (TextureFlags.w > 0) emission *= EmissionMap.Sample(Linear, input.Uv).rgb;
+        if (TextureFlags.w > 0) emission *= EmissionMap.Sample(MaterialLinear, input.Uv).rgb;
         float3 lit = ((1 - f) * (1 - metal) * color.rgb / 3.14159265 + specular) * nl * 2 + color.rgb * 0.2 + emission;
         return float4(saturate(lit) * color.a, color.a);
     }

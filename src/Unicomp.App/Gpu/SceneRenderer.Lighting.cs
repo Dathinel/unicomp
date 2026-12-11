@@ -22,6 +22,7 @@ internal sealed unsafe partial class SceneRenderer
     private ID3D11SamplerState* _brdfSampler;
     private static readonly Lazy<HdriEnvironment> StudioEnvironment = new(HdriEnvironment.Studio);
     private static readonly Lazy<HdriEnvironment> UniformEnvironment = new(() => HdriEnvironment.Uniform(1));
+    private static readonly ConditionalWeakTable<byte[], Lazy<HdriEnvironment>> HdriEnvironments = new();
     private static readonly Lazy<System.Numerics.Vector2[]> Brdf = new(() => HdriEnvironment.IntegrateBrdf());
     // Sin la LUT (no se versiona) el lienzo sigue con su Lambert; solo el render final la exige con un error claro.
     private static readonly bool AgxReady = Agx.IsAvailable;
@@ -75,7 +76,7 @@ internal sealed unsafe partial class SceneRenderer
         if (_final is not null) return;
         _shadowReady = false;
         UpdateEnvironment();
-        if (Lighting is not { Shadows: true, Lights.Count: > 0 } lighting) return;
+        if (EffectiveLighting is not { Shadows: true, Lights.Count: > 0 } lighting) return;
         EnsureShadowMap();
         RenderShadow(ShadowMatrix(lighting.Lights[0], camera, System.Numerics.Vector2.Zero), draw);
     }
@@ -157,7 +158,8 @@ internal sealed unsafe partial class SceneRenderer
         if (lighting is null) return;
         object key = lighting.Hdri is { } bytes ? bytes : ReferenceEquals(lighting, SceneLighting.Studio) ? StudioEnvironment : UniformEnvironment;
         if (ReferenceEquals(key, _environmentKey)) return;
-        var map = lighting.Hdri is { } hdr ? HdriEnvironment.FromRadiance(RadianceImage.Read(hdr))
+        var map = lighting.Hdri is { } hdr ? HdriEnvironments.GetValue(hdr,
+            static data => new(() => HdriEnvironment.FromRadiance(RadianceImage.Read(data)))).Value
             : ReferenceEquals(lighting, SceneLighting.Studio) ? StudioEnvironment.Value : UniformEnvironment.Value;
         ID3D11Texture2D* texture = null;
         ID3D11ShaderResourceView* environment = null;

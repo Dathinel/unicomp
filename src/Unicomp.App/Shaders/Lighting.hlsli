@@ -27,6 +27,7 @@ Texture2D<float> ShadowMap : register(t4);
 Texture2D EnvironmentMap : register(t5);
 SamplerComparisonState ShadowSampler : register(s1);
 SamplerState Linear : register(s0);
+SamplerState MaterialLinear : register(s3);
 Texture2D<float2> Brdf : register(t6);
 SamplerState ClampLinear : register(s2);
 
@@ -122,11 +123,11 @@ float3 ScenePbr(float3 position, float3 n, float3 v, float3 color, float metal, 
 float3 SurfaceFromInput(PsInput input, out float alpha)
 {
     float4 color = Material.w > 0 ? BaseColor * Tint : input.Color * Tint;
-    if (Material.w > 0 && TextureFlags.x > 0) color *= ColorMap.Sample(Linear, input.Uv);
+    if (Material.w > 0 && TextureFlags.x > 0) color *= ColorMap.Sample(MaterialLinear, input.Uv);
     alpha = color.a;
     float metal = Material.w > 0 ? Material.x : 0;
     float rough = Material.w > 0 ? Material.y : .32;
-    if (TextureFlags.z > 0) { float4 mr = MetallicRoughnessMap.Sample(Linear, input.Uv); metal *= mr.b; rough *= mr.g; }
+    if (TextureFlags.z > 0) { float4 mr = MetallicRoughnessMap.Sample(MaterialLinear, input.Uv); metal *= mr.b; rough *= mr.g; }
     rough = max(rough, .04);
     float3 n = normalize(input.Normal);
     if (TextureFlags.y > 0)
@@ -137,13 +138,13 @@ float3 SurfaceFromInput(PsInput input, out float alpha)
         if (dot(t, t) > 1e-15)
         {
             t = normalize(t - n * dot(n, t));
-            float3 map = NormalMap.Sample(Linear, input.Uv).xyz * 2 - 1;
+            float3 map = NormalMap.Sample(MaterialLinear, input.Uv).xyz * 2 - 1;
             n = normalize(t * map.x + cross(n, t) * map.y + n * map.z);
         }
     }
     float3 v = normalize(Eye.xyz - input.WorldPosition);
     if (dot(n, v) < 0) n = -n;
     float3 emission = Emission.rgb;
-    if (TextureFlags.w > 0) emission *= EmissionMap.Sample(Linear, input.Uv).rgb;
+    if (TextureFlags.w > 0) emission *= EmissionMap.Sample(MaterialLinear, input.Uv).rgb;
     return ScenePbr(input.WorldPosition, n, v, pow(max(color.rgb, 0), 2.2), metal, rough) + emission;
 }

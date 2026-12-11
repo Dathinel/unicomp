@@ -188,7 +188,7 @@ public sealed class AnimationRenderRevisionTests
 
     private static string Library() => AnimationRenderLibrary.Directory;
 
-    [AgxFact]
+    [Fact]
     public void Recorded_warning_icons_remain_visible_with_frozen_static_analysis()
     {
         string library = Library();

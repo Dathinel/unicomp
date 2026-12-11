@@ -15,7 +15,7 @@ public sealed class AnimationLibraryEnvironment;
 [Collection("Animation library environment")]
 public sealed class AnimationRenderPackageTests
 {
-    [AgxTheory]
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public void Export_restores_models_from_installed_and_own_packages_and_detects_package_changes(bool own)
@@ -66,7 +66,7 @@ public sealed class AnimationRenderPackageTests
         }
     }
 
-    [AgxFact]
+    [Fact]
     public void Mechanical_scene_loads_tables_from_bundled_packages()
     {
         var session = new EditorSession(AnimationRenderLibrary.Load());

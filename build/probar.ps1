@@ -19,6 +19,8 @@ if ($LASTEXITCODE -ne 0) { Write-Host "[probar] No compila (o hay advertencias).
 
 Write-Host "[probar] Corriendo las pruebas..."
 $argumentos = @('test', $Solucion, '--no-build', '-c', 'Debug', '--nologo', "-m:$Procesos", '-nodeReuse:false')
+$resultados = Join-Path $Raiz ('dist\pruebas\' + [guid]::NewGuid().ToString('N'))
+$argumentos += @('--logger', 'trx', '--results-directory', $resultados)
 # dotnet-local.cmd reenvía %*: el filtro va entre comillas para que cmd.exe no lo parta.
 if ($Filtro) { $argumentos += @('--filter', ('"FullyQualifiedName~' + $Filtro + '"')) }
 # Las pruebas con QEMU (EstacionFirmwareTests) se omiten sin el módulo, arduino-cli o el sketch: se cuentan para que no pase
@@ -31,6 +33,17 @@ $resumenes = 0
     if ($_ -match '(Superado|Passed):\s+\d+') { $resumenes++ }
 }
 $codigo = $LASTEXITCODE
+$agxOmitidas = 0
+foreach ($archivo in Get-ChildItem -LiteralPath $resultados -Filter '*.trx' -ErrorAction SilentlyContinue) {
+    [xml]$informe = Get-Content -LiteralPath $archivo.FullName -Raw -Encoding UTF8
+    foreach ($prueba in $informe.SelectNodes("//*[local-name()='UnitTestResult' and @outcome='NotExecuted']")) {
+        if ($prueba.InnerText -like '*Falta la LUT de AgX*') { $agxOmitidas++ }
+    }
+}
+Remove-Item -LiteralPath $resultados -Recurse -Force -ErrorAction SilentlyContinue
+if ($agxOmitidas -gt 0) {
+    Write-Host "[probar] Omitidas por falta de la LUT de AgX: $agxOmitidas; corre build\obtener-agx.ps1"
+}
 # Un filtro que no coincide con nada sale con 0 sin correr ninguna prueba: eso no es un verde.
 if ($codigo -eq 0 -and $resumenes -eq 0) { Write-Host "[probar] No corrió ninguna prueba (¿el filtro no coincide con nada?)."; exit 1 }
 if ($qemuOmitidas -gt 0) {
