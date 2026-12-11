@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using Unicomp.Core.Meshes;
 
@@ -9,8 +10,13 @@ public static class ProjectAssets
     public const string Folder = "texturas/";
     public const int MaxBytes = 8 << 20;
     private static readonly SearchValues<char> HexDigits = SearchValues.Create("0123456789abcdef");
+    // Files comparte estos bytes inmutables entre el montaje, deshacer y los guardados.
+    private static readonly ConditionalWeakTable<byte[], string> Hashes = new();
+    private static readonly ConditionalWeakTable<byte[], object> ValidatedHdri = new();
 
-    public static string Name(byte[] bytes, string extension) => Folder + Convert.ToHexStringLower(SHA256.HashData(bytes)) + "." + extension;
+    internal static string HashOf(byte[] bytes) => Hashes.GetValue(bytes, static data => Convert.ToHexStringLower(SHA256.HashData(data)));
+
+    public static string Name(byte[] bytes, string extension) => Folder + HashOf(bytes) + "." + extension;
 
     public static bool IsValid(string name) => name.Length == Folder.Length + 68
         && name.StartsWith(Folder, StringComparison.Ordinal) && (name.EndsWith(".png", StringComparison.Ordinal) || name.EndsWith(".hdr", StringComparison.Ordinal))
@@ -34,7 +40,11 @@ public static class ProjectAssets
     internal static void Validate(byte[] bytes, string extension)
     {
         if (bytes.Length > MaxBytes) throw new InvalidDataException("Las texturas y el HDRI deben ocupar como máximo 8 MB.");
-        if (extension == "hdr") _ = RadianceImage.Read(bytes);
+        if (extension == "hdr")
+        {
+            if (ValidatedHdri.TryGetValue(bytes, out _)) _ = RadianceImage.ReadHeader(bytes);
+            else _ = ValidatedHdri.GetValue(bytes, static data => { _ = RadianceImage.Read(data); return new object(); });
+        }
         else if (extension != "png" || bytes.Length < 8 || !bytes.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
             throw new InvalidDataException("Las texturas deben ser PNG de hasta 8 MB.");
     }

@@ -151,7 +151,7 @@ public sealed class ProjectAssetsTests : IDisposable
     }
 
     [Fact]
-    public void Missing_textures_open_untextured_and_are_reported()
+    public void Missing_textures_open_untextured_only_after_confirming_folder_mismatches()
     {
         var entries = Entries(Save(Textured()));
         string file = ProjectAssets.Name(Png, "png"); entries.RemoveAll(e => e.Key == file);
@@ -160,7 +160,9 @@ public sealed class ProjectAssetsTests : IDisposable
         Assert.Contains(ProjectMerge.Check(new(a, new Dictionary<string, byte[]>()), TestCatalog.Create()), p => p.Message.Contains(file, StringComparison.Ordinal));
         UnicompFolder.FromZip(new MemoryStream(Save(Textured())), _root);
         File.Delete(Path.Combine(_root, file));
-        var folder = UnicompFolder.Load(_root);
+        Assert.Throws<ProjectMismatchException>(() => UnicompFolder.Load(_root));
+        using var accepted = UnicompFolder.OpenAsZip(_root, acceptDisk: true);
+        var folder = UnicompFile.Load(accepted);
         Assert.False(folder.Mechanics.Files.ContainsKey(file));
         Assert.Null(folder.Mechanics.PartDefinitions[0].Surface!.Resolve(folder.Mechanics.Files).ColorTexture);
     }
@@ -237,7 +239,7 @@ public sealed class ProjectAssetsTests : IDisposable
     [InlineData("mecanica")]
     [InlineData("cad")]
     [InlineData("anim")]
-    [InlineData("texturas/archivo.png")]
+    [InlineData("texturas/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png")]
     [InlineData("unicomp.json")]
     public void ProjectFolder_rejects_owned_links_on_read_and_write(string relative)
     {

@@ -5,7 +5,7 @@ namespace Unicomp.Core.Meshes;
 
 public sealed record RadianceImage(int Width, int Height, float[] Pixels)
 {
-    public static RadianceImage Read(byte[] data)
+    internal static (int Width, int Height, int Offset) ReadHeader(byte[] data)
     {
         ArgumentNullException.ThrowIfNull(data);
         int offset = 0;
@@ -25,6 +25,12 @@ public sealed record RadianceImage(int Width, int Height, float[] Pixels)
             || !int.TryParse(resolution[3], NumberStyles.None, CultureInfo.InvariantCulture, out int width)
             || width < 1 || height < 1 || width > 4096 || height > 2048)
             throw new InvalidDataException("HDRI inválido: orientación -Y +X y máximo 4096 × 2048.");
+        return (width, height, offset);
+    }
+
+    public static RadianceImage Read(byte[] data)
+    {
+        var (width, height, offset) = ReadHeader(data);
         byte Byte() => offset < data.Length ? data[offset++] : throw new InvalidDataException("Píxeles HDRI incompletos.");
         var pixels = new float[width * height * 4]; var row = new byte[width * 4];
         for (int y = 0; y < height; y++)

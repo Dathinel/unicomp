@@ -139,7 +139,7 @@ public static partial class UnicompFolder
         }
     }
 
-    private static string HashOf(byte[] data) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant();
+    private static string HashOf(byte[] data) => ProjectAssets.HashOf(data);
 
     private static HashSet<string> PendingWritten(string root)
     {
@@ -152,8 +152,9 @@ public static partial class UnicompFolder
                 throw new InvalidDataException($"{PendingFiles}: el inventario pendiente no es válido.");
             foreach (var item in array)
             {
-                if (item is not JsonValue value || !value.TryGetValue<string>(out var name) || !Owned(name))
+                if (item is not JsonValue value || !value.TryGetValue<string>(out var name) || (!Owned(name) && !StudentAsset(name)))
                     throw new InvalidDataException($"{PendingFiles}: contiene una ruta no válida.");
+                if (StudentAsset(name)) continue;
                 CheckEntryName(name.StartsWith(CacheFolder, StringComparison.Ordinal) ? name[CacheFolder.Length..] : name);
                 result.Add(name);
             }
@@ -189,6 +190,7 @@ public static partial class UnicompFolder
         // Se borra solo lo que el guardado anterior escribió (lo que nombraban sus huellas) y ya no está; lo que se añadió por fuera
         // (un .h de Git o del editor) se queda. Sin huellas anteriores (proyecto de antes), como siempre: lo propio que sobra.
         var keep = files.Select(f => f.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        keep.UnionWith(InventoriedAssets(files));
         foreach (var name in ProjectFiles(root))
             if (!keep.Contains(name) && Owned(name) && (written is null || written.Contains(name) || name.StartsWith(CacheFolder, StringComparison.Ordinal)))
                 File.Delete(Path.Combine(root, name));
@@ -315,13 +317,13 @@ public static partial class UnicompFolder
         }
         foreach (var (name, hash) in hashes)
         {
+            if (StudentAsset(name)) continue;
             CheckEntryName(name.StartsWith(CacheFolder, StringComparison.Ordinal) ? name[CacheFolder.Length..] : name);
             string path = Path.Combine(root, name);
             CheckNoLinks(root, path);
             if (!File.Exists(path))
             {
-                // Una textura ausente abre sin imagen; ProjectMerge.Check conserva el aviso de la referencia.
-                if (!ProjectAssets.IsValid(name)) mismatched.Add(name);
+                mismatched.Add(name);
                 continue;
             }
             byte[] data = File.ReadAllBytes(path);
@@ -365,6 +367,13 @@ public static partial class UnicompFolder
         if (montaje is null) throw new InvalidDataException($"El montaje no trae {UnicompFile.AssemblyName}.");
 
         var root = JsonNode.Parse(montaje) as JsonObject ?? throw new InvalidDataException($"{UnicompFile.AssemblyName} no es un objeto JSON.");
+        var referencedAssets = new HashSet<string>(StringComparer.Ordinal);
+        if (root["lighting"]?["hdriFile"] is JsonValue hdri) referencedAssets.Add(hdri.GetValue<string>());
+        if (root["mechanics"]?[PartDefinitions] is JsonArray parts)
+            foreach (var part in parts)
+                if (part?["surface"] is JsonObject surface)
+                    foreach (string key in new[] { "colorTextureFile", "normalTextureFile", "metallicRoughnessTextureFile", "emissionTextureFile" })
+                        if (surface[key] is JsonValue texture) referencedAssets.Add(texture.GetValue<string>());
         foreach (var (key, file) in Sections)
         {
             if (root[key] is not { } section) continue;
@@ -388,6 +397,9 @@ public static partial class UnicompFolder
         var hashes = new JsonObject();
         foreach (var (name, data) in result.Where(f => !f.Key.StartsWith(CacheFolder, StringComparison.Ordinal)).OrderBy(f => f.Key, StringComparer.Ordinal))
             hashes[name] = HashOf(data);
+        // Una descarga tardía sigue siendo esperada aunque se haya confirmado abrir sin ella.
+        foreach (string name in referencedAssets.Where(ProjectAssets.IsValid).Order(StringComparer.Ordinal))
+            if (!hashes.ContainsKey(name)) hashes[name] = name.Substring(ProjectAssets.Folder.Length, 64);
         root[HashesKey] = hashes;
         Add(IndexFile, Text(root, newline: true));
         return result;
@@ -460,7 +472,7 @@ public static partial class UnicompFolder
                 }
                 if (Path.GetFileName(name) is "Thumbs.db" or "desktop.ini") continue;
                 var attributes = File.GetAttributes(path);
-                if ((attributes & FileAttributes.ReparsePoint) != 0)
+                if (new FileInfo(path).LinkTarget is not null)
                 {
                     if (Owned(name) || Owned(name + "/")) throw new InvalidDataException($"El archivo o carpeta del proyecto «{name}» es un enlace.");
                     continue;
@@ -477,7 +489,7 @@ public static partial class UnicompFolder
         {
             try
             {
-                if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                if (new FileInfo(current).LinkTarget is not null)
                     throw new InvalidDataException($"El archivo o carpeta del proyecto «{current}» es un enlace.");
             }
             catch (FileNotFoundException) { }
@@ -489,15 +501,18 @@ public static partial class UnicompFolder
     private static void CheckWriteLinks(string root, List<KeyValuePair<string, byte[]>> files)
     {
         _ = ProjectFiles(root);
-        foreach (string name in files.Select(f => f.Key).Concat(new[] { IndexFile, PendingFiles, SaveGate + ".lock", ".gitignore", ".gitattributes" }))
+        foreach (string name in files.Select(f => f.Key).Concat(InventoriedAssets(files)).Concat(new[] { IndexFile, PendingFiles, SaveGate + ".lock", ".gitignore", ".gitattributes" }))
             CheckNoLinks(root, Path.Combine(root, name));
     }
+
+    private static IEnumerable<string> InventoriedAssets(List<KeyValuePair<string, byte[]>> files) =>
+        JsonNode.Parse(files.Single(f => f.Key == IndexFile).Value)![HashesKey]!.AsObject().Select(h => h.Key).Where(ProjectAssets.IsValid);
 
     private static void RemoveEmptyFolders(string folder, string root)
     {
         foreach (var sub in Directory.EnumerateDirectories(folder))
         {
-            if ((File.GetAttributes(sub) & FileAttributes.ReparsePoint) != 0) continue;
+            if (new DirectoryInfo(sub).LinkTarget is not null) continue;
             if (Path.GetFileName(sub).StartsWith('.') && !string.Equals(Path.GetFileName(sub), CacheFolder.TrimEnd('/'), StringComparison.Ordinal)) continue;
             RemoveEmptyFolders(sub, root);
             if (!Directory.EnumerateFileSystemEntries(sub).Any()) Directory.Delete(sub);
@@ -516,10 +531,12 @@ public static partial class UnicompFolder
     /// </summary>
     // shortcut: una entrada nueva fuera de estas carpetas no se borra cuando sobra; quien la añada al montaje, que añada aquí su carpeta.
     private static bool Owned(string name) =>
-        IsGenerated(name) || name.StartsWith(CacheFolder, StringComparison.Ordinal)
+        IsGenerated(name) || name.StartsWith(CacheFolder, StringComparison.Ordinal) || ProjectAssets.IsValid(name)
         || OwnedFolders.Any(f => name.StartsWith(f, StringComparison.OrdinalIgnoreCase));
 
-    private static readonly string[] OwnedFolders = [UnicompFile.MeshFolder, CadFolder, Code.CodeWorkspace.Folder, UnicompFile.AnimFolder, ProjectAssets.Folder];
+    private static readonly string[] OwnedFolders = [UnicompFile.MeshFolder, CadFolder, Code.CodeWorkspace.Folder, UnicompFile.AnimFolder];
+
+    private static bool StudentAsset(string name) => name.StartsWith(ProjectAssets.Folder, StringComparison.OrdinalIgnoreCase) && !ProjectAssets.IsValid(name);
 
     /// <summary>Una entrada del zip que no puede salir de la carpeta ni esconderse en ella.</summary>
     private static void CheckEntryName(string name)

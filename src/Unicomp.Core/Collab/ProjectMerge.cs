@@ -74,6 +74,11 @@ public sealed partial class ProjectMerge
         foreach (string file in bf.Keys.Concat(mf.Keys).Concat(tf.Keys).Distinct(StringComparer.Ordinal))
         {
             bf.TryGetValue(file, out var b); mf.TryGetValue(file, out var m); tf.TryGetValue(file, out var t);
+            if (ProjectAssets.IsValid(file))
+            {
+                _files[file] = m ?? t ?? b!;
+                continue;
+            }
             static bool Same(byte[]? a, byte[]? c) => a is null ? c is null : c is not null && a.AsSpan().SequenceEqual(c);
             var selected = m;
             if (Same(b, m)) selected = t;
@@ -86,7 +91,7 @@ public sealed partial class ProjectMerge
             foreach (string file in _code.Keys.Except(working.Code.Keys).ToArray()) _code.Remove(file);
             foreach (var (file, bytes) in working.Code)
                 if (!HasCodeMarkers(file, bytes) || !_code.ContainsKey(file)) _code[file] = bytes;
-            _files.Clear();
+            foreach (string file in _files.Keys.Where(f => !ProjectAssets.IsValid(f)).ToArray()) _files.Remove(file);
             foreach (var (file, bytes) in Assets(working)) _files[file] = bytes;
             _meshFiles.UnionWith(working.Assembly.Mechanics.Meshes.Keys);
         }
