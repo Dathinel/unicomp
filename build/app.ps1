@@ -1,4 +1,11 @@
-﻿# Publica Unicomp (src\Unicomp.App: WinUI 3 sin empaquetar, autocontenido, Native AOT) en dist\Unicomp y lo abre.
+﻿# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
+# Publica Unicomp (src\Unicomp.App: WinUI 3 sin empaquetar, autocontenido, Native AOT) en dist\Unicomp y lo abre.
 # Uso:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File build\app.ps1
 #   ... -SinPublicar     abre el exe ya publicado sin recompilar

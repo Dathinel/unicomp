@@ -1,3 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 # unicomp_jolt.dll: el envoltorio C de Jolt Physics para Unicomp (diseno-micros-fisica.md §5.1). Lo compila build\compilar-jolt.ps1
 # con -DJOLT_PHYSICS_ROOT=<fuente de Jolt 5.7.0>; Jolt entra estático y con el runtime de C++ estático (solo pide KERNEL32).
 cmake_minimum_required(VERSION 3.21)

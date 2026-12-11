@@ -1,3 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 """Revisa la biblioteca exportada antes de publicarla (diseno-cad.md §7.6): falla si catalogo.json o
 los GLB (extras, nombres de nodo y de malla) traen una ruta absoluta, un nombre propio de
 build\\privado.txt (no se versiona) o una marca de build\\marcas.txt (palabra entera, sin distinguir

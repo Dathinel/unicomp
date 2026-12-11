@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
+<!--
     Panel de la pestaña Mecánica (diseno-mecanica.md §9, ronda M1.8): árbol de piezas por grupo, inspector con el cambio de
     material en cadena, comprobaciones de nivel 1 (lo que bloquea arriba), lista de materiales y el asistente Fabricar, que no
     exporta con algo en rojo. Las filas se montan en el código, como en Avisos.

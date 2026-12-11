@@ -1,3 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 # eFuse del ESP32 para la máquina esp32-picsimlab (124 B, BLK0..BLK3): solo la MAC de fábrica con su CRC8,
 # en los bytes 0x4-0x9 y 0xA como dice el README de lcgamboa, y ADC_VREF = 1100 mV. El resto en cero.
 #   python efuse.py salida.efuse [24:0A:C4:00:00:01]

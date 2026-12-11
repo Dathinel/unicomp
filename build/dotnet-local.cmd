@@ -1,4 +1,11 @@
 @echo off
+rem SPDX-License-Identifier: GPL-3.0-only
+rem Copyright (C) 2026 Dathinel
+rem
+rem This file is part of Unicomp, licensed under the GNU General Public
+rem License version 3 only, with an additional permission under section 7
+rem for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 rem Ejecuta el SDK de .NET del entorno propio (.entorno\dotnet) con la cache NuGet local.
 setlocal
 set "RAIZ=%~dp0.."

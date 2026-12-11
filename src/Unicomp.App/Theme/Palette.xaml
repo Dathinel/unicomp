@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
+<!--
     Paleta grafito de Unicomp con el acento verde protoboard (diseno.md §3.9, pregunta 1). Las vistas usan solo estas
     claves (StaticResource), nunca colores sueltos: NoLooseColorsTest lo comprueba. Los valores viven también en
     Services/Settings/Themes.cs (Grafito y Claro) para la prueba de contraste AA; una prueba exige que coincidan.

@@ -1,4 +1,11 @@
-﻿# Compila y corre las pruebas con el SDK de .entorno\ (o UNICOMP_ENTORNO), con -warnaserror. Sale con 0 si todo pasó.
+﻿# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
+# Compila y corre las pruebas con el SDK de .entorno\ (o UNICOMP_ENTORNO), con -warnaserror. Sale con 0 si todo pasó.
 # Uso: powershell -NoProfile -ExecutionPolicy Bypass -File build\probar.ps1 [-Filtro "texto"] [-Procesos 2]
 param([string]$Filtro = '', [int]$Procesos = 2)
 

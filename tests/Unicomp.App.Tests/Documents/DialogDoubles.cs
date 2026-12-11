@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Dathinel
+//
+// This file is part of Unicomp, licensed under the GNU General Public
+// License version 3 only, with an additional permission under section 7
+// for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 // Solo el límite nativo: los fuentes de DialogGate y ProjectMismatchDialog son los de producción.
 // WinUI rechaza un segundo ContentDialog simultáneo. Este doble reproduce ese contrato sin interfaz.
 namespace Microsoft.UI.Xaml

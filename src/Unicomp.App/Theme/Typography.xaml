@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
+<!--
     Tipografía (diseno.md §3.9): Segoe UI Variable en Micro 10, Caption 11, Body 12, Title 13, Header 14 y Subtitle 20;
     Display 28 en Consolas para la lectura del multímetro. Pesos: normal y SemiBold, nada más. Íconos (Segoe Fluent):
     14 y 16. Las vistas usan solo estas claves y estilos.

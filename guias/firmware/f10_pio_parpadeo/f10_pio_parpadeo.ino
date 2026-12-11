@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Dathinel
+//
+// This file is part of Unicomp, licensed under the GNU General Public
+// License version 3 only, with an additional permission under section 7
+// for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 // Parpadeo por PIO en la Pico (F10): el programa blink.pio de los ejemplos del pico-sdk, ensamblado a mano, hace parpadear el LED de
 // la placa (GP25) a 2 Hz sin el procesador, que solo le da el retardo por la FIFO y se queda dormido en delay().
 #include <hardware/pio.h>

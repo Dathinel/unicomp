@@ -1,3 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 """Modela las placas compatibles con Uno R3, Nano y Mega 2560 y el conversor de nivel BSS138 de 4 canales (ronda F9) con los helpers de la biblioteca y los deja como componentes de la
 categoria micros en una carpeta con la forma de «Modelado 3D» (componentes\\micros\\*.blend e INDICE.json), lista para
 build\\exportar-biblioteca.py --origen <carpeta> --solo Placa_Uno_R3 Placa_Nano Placa_Mega_2560 Conversor_Nivel_BSS138_4ch. Se corre con Blender en lote:

@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Dathinel
+//
+// This file is part of Unicomp, licensed under the GNU General Public
+// License version 3 only, with an additional permission under section 7
+// for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 // F8: emisor de ESP-NOW. Manda MENSAJES mensajes numerados cada PERIODO_MS ms (10), con la hora del emisor (micros) dentro, a la dirección
 // de difusión (sin ACK ni reintentos: lo que no llega es de la radio) o, con UNICAST = 1, a la MAC del receptor (con ACK).
 // Imprime «EMISOR_FIN enviados=… ok=… fallo=…» cuando acaba (ok y fallo son los de la retrollamada de envío).

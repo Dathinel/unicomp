@@ -1,4 +1,11 @@
-﻿# Compila libqemu-xtensa.dll y qemu-system-xtensa.exe del fork de lcgamboa (rama picsimlab-esp32, commit fijado) con
+﻿# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
+# Compila libqemu-xtensa.dll y qemu-system-xtensa.exe del fork de lcgamboa (rama picsimlab-esp32, commit fijado) con
 # los parches de native\qemu-esp32\parches, con MSYS2 UCRT64; después el módulo unicomp-mcu-esp32 (native\unicomp-mcu-esp32)
 # y, de tools\qemu-anfitrion, el anfitrión mínimo y el mundo de prueba. Todo queda fuera de git, en .entorno\ del árbol
 # principal; el módulo listo para usar, en .entorno\qemu-esp32\modulo.

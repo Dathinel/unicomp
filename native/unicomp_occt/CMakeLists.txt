@@ -1,3 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 # unicomp_occt.dll: el envoltorio C de OCCT para Unicomp. Lo compila build\compilar-occt.ps1.
 cmake_minimum_required(VERSION 3.21)
 project(unicomp_occt LANGUAGES CXX)

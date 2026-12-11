@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
 <!-- Marca propia (diseno.md §2): protoboard estilizada de 3×3 huecos con un cable en diagonal; pinceles de la paleta. build\icono.py dibuja lo mismo en unicomp.ico. -->
 <UserControl
     x:Class="Unicomp.App.Shell.AppLogo"

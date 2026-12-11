@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Dathinel
+//
+// This file is part of Unicomp, licensed under the GNU General Public
+// License version 3 only, with an additional permission under section 7
+// for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 // El AHT20 por I2C en la Pico (F10): Wire va por GP4 (SDA) y GP5 (SCL); humedad y temperatura por el USB cada medio segundo.
 #include <Wire.h>
 

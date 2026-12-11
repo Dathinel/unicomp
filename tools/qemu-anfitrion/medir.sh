@@ -1,4 +1,11 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 # F0.3: velocidad del ESP32 emulado con el firmware de la estación (tres corridas por caso; la mediana va a experimentos.md).
 #   medir.sh <carpeta qemu-esp32> <caso>...   caso = libre | icount:N | cuanto:N:NS | sincuanto:N:NS (temporizador sin barrera)
 # Cada línea: caso corrida MEDIDA virtual_s pared_s factor cpu_s cuantos

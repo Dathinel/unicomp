@@ -1,4 +1,11 @@
-﻿# Abre un informe de ejemplo sin interfaz, cuenta páginas y lo guarda como PDF.
+﻿# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
+# Abre un informe de ejemplo sin interfaz, cuenta páginas y lo guarda como PDF.
 param([string]$Document = 'TestResults\informe-ieee\estacion-ieee.docx')
 
 $ErrorActionPreference = 'Stop'

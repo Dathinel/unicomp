@@ -1,4 +1,11 @@
-﻿# Compila con MSVC el motor de física (diseno-micros-fisica.md §5.1):
+﻿# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
+# Compila con MSVC el motor de física (diseno-micros-fisica.md §5.1):
 #   - Jolt Physics 5.7.0 (estático, en precisión simple y determinista entre plataformas)
 #   - dentro del envoltorio propio native\unicomp_jolt (API en C, como unicomp_occt), como unicomp_jolt.dll.
 # Deja unicomp_jolt.dll y la licencia de Jolt en native\bin\jolt (sin versionar). La DLL lleva el runtime de C++ estático: no pide msvcp140.

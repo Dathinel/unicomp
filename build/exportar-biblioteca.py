@@ -1,3 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 """Exporta la biblioteca de Blender (<Modelado 3D>\\componentes) a GLB, una coleccion por archivo,
 y genera dist\\biblioteca\\catalogo.json (formato en docs\\biblioteca.md: el ComponentCatalog de Unicomp.Core, en ingles),
 fusionando el modelo electrico escrito a mano en build\\electrico.json. Se corre con Blender en lote:

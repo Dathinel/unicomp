@@ -1,3 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 """Saca build\\perifericos-rp2040.json (el mapa del panel Periféricos del depurador para el RP2040, F10) del RP2040.svd del pico-sdk que
 trae el núcleo rp2040:rp2040 de Arduino-Pico (BSD-3-Clause): los periféricos que se emulan, cada registro con sus campos, acceso y
 valor de reinicio. No legibles (leerlos tiene efecto): las FIFO de datos (UARTDR, SSPDR, IC_DATA_CMD, RXFn, FIFO del ADC, FIFO_RD),

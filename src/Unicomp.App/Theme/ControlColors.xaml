@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
+<!--
     Las claves de WinUI redefinidas con los grises de Palette.xaml y el acento verde, para que los controles de fábrica
     (botones, campos, menús, listas, diálogos) la tomen. Palette.xaml lo usa para Default, Light y Dark: fuera del
     contraste alto la app nunca muestra el acento del sistema.

@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
+<!--
     Catálogo (panel izquierdo, diseno.md §3.1): búsqueda arriba (Ctrl+F) y secciones plegables (Favoritos, Recientes y
     las categorías) en cuadrícula o lista; las celdas y las secciones se montan en el código. Las miniaturas son de B2.
 -->

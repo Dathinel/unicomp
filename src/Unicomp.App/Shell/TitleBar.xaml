@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
+<!--
     Barra de título propia (diseno.md §2): marca, menús que lanzan acciones por su id (Tag, un solo manejador; el
     registro de atajos les pone la tecla en ShowShortcuts), nombre del montaje con «•» si hay cambios (zona de arrastre),
     Simular e Informe, y 138 px libres para los botones de la ventana.

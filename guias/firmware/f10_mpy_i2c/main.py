@@ -1,3 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 # I2C en la Pico (F10): busca los dispositivos del bus (I2C0 en GP0/GP1) y lee el AHT20 (0x38) cada segundo.
 from machine import I2C, Pin
 import time

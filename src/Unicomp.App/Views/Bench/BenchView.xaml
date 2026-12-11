@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
+<!--
     Banco (fila inferior, bajo el montaje): un instrumento por pestaña y lo que mide a la vista en la propia pestaña
     («Multímetro · 3,284 V»). Multímetro: selector de seis funciones, pantalla y anotar. Osciloscopio y Generador: sus vistas.
     Micro (F1.6–F1.7): el programa del ESP32 emulado, «Compilar y cargar», el monitor serie y el puerto TCP del 3333.

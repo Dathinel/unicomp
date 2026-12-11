@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Dathinel
+//
+// This file is part of Unicomp, licensed under the GNU General Public
+// License version 3 only, with an additional permission under section 7
+// for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 namespace Unicomp.Core.Code;
 
 /// <summary>Qué es cada trozo de una línea, para el color (y el tipo que pondrán encima los tokens semánticos del LSP).</summary>

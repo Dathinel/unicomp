@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Dathinel
+//
+// This file is part of Unicomp, licensed under the GNU General Public
+// License version 3 only, with an additional permission under section 7
+// for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 // F8: Wi-Fi en modo estación. Escanea las redes, se une a la del montaje y dice su estado. La red del montaje la pone Unicomp
 // (la que pide el programa con WiFi.begin, o la que fija quien abre el micro); aquí se pide por su nombre.
 #include <WiFi.h>

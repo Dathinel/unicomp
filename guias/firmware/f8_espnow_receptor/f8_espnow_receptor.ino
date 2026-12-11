@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Dathinel
+//
+// This file is part of Unicomp, licensed under the GNU General Public
+// License version 3 only, with an additional permission under section 7
+// for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 // F8: receptor de ESP-NOW. Cuenta lo que llega y mide, con la hora de su propio reloj contra la que trae el mensaje, cuánto tardó:
 // una vez por segundo imprime «RESUMEN n=… suma_us=… min_us=… max_us=… repetidos=… rssi=… ultimo=…» (acumulado).
 // Los relojes de los dos micros no empiezan a la vez: lo que vale es la diferencia entre dos corridas (la latencia configurada).

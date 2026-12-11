@@ -1,4 +1,11 @@
-﻿# Prueba de humo del módulo unicomp-mcu-esp32 (F1.2) con el mundo mínimo de mundo-prueba.exe, sin Unicomp:
+﻿# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
+# Prueba de humo del módulo unicomp-mcu-esp32 (F1.2) con el mundo mínimo de mundo-prueba.exe, sin Unicomp:
 #   1. vectores de conformidad del §2.4.6;
 #   2. la estación (firmware real) arranca dentro del módulo y saca sus tramas CSV por el anillo UART, con el ADC, el
 #      anemómetro (G27), el I2C por llamada, una orden por UART_RX (p0=…, guardada en NVS) y un reinicio por EN;

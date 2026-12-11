@@ -1,4 +1,13 @@
 <!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
+<!--
     Osciloscopio de cuatro canales: a la izquierda las sondas (color, punto y «Sonda» para ponerla con un clic en el montaje o el
     esquema) y el disparo; en el centro la pantalla con base de tiempo, V/div y los dos cursores; a la derecha la tabla de medidas.
 -->

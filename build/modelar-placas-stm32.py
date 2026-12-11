@@ -1,3 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 """Modela las placas Blue Pill (STM32F103C8) y Nucleo-64 con el STM32F401RE (ronda F11) con los helpers de la biblioteca y las deja
 como componentes de la categoria micros en una carpeta con la forma de «Modelado 3D» (componentes\\micros\\*.blend, sus vistas e
 INDICE.json completado), lista para build\\exportar-biblioteca.py --origen <carpeta>. Se corre con Blender en lote, como build\\modelar-placas-rp2040.py:

@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Dathinel
+//
+// This file is part of Unicomp, licensed under the GNU General Public
+// License version 3 only, with an additional permission under section 7
+// for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 // El puente de Unicomp dentro de Renode (ronda F11, diseno-micros-fisica.md §2.1 y «Resultado de F11»). Renode lo compila al
 // cargarlo («include @unicomp_puente.cs»). Lleva el micro en paso cerrado con el mundo por un socket TCP a 127.0.0.1: Unicomp manda
 // las entradas con su sello y el instante hasta el que corre; aquí se corre con RunFor y se devuelven las fotos de los puertos y de

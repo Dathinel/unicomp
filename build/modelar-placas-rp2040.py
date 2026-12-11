@@ -1,3 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 """Modela las placas Pico y Pico W (RP2040, ronda F10) con los helpers de la biblioteca y las deja como componentes de la categoria
 micros en una carpeta con la forma de «Modelado 3D» (componentes\\micros\\*.blend, sus vistas e INDICE.json completado), lista para
 build\\exportar-biblioteca.py --origen <carpeta>. Se corre con Blender en lote, como build\\modelar-placas-avr.py:

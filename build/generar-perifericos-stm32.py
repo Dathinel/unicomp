@@ -1,3 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 r"""Saca build\perifericos-stm32f103.json y build\perifericos-stm32f401.json (los mapas del panel Periféricos del depurador para la Blue
 Pill y la Nucleo F401RE, F11) de las cabeceras CMSIS de dispositivo que trae el núcleo STM32 de Arduino (system\Drivers\CMSIS\Device\ST,
 Apache-2.0): las estructuras *_TypeDef dan los registros y su desplazamiento, las *_BASE la dirección de cada periférico y las

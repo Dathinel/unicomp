@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
+<!--
     Subvista Planos de Mecánica (diseno-mecanica.md §7 y §9, ronda M3): el plano de una pieza tal como sale en PDF (se pinta con el
     lector de PDF de Windows a partir del mismo PDF que se exporta) y, a la derecha, el formato, la escala, las vistas, el cajetín sin
     datos personales (el autor es un alias), la cota elegida (clic en su texto; arrastrar la mueve), lo que bloquea y Exportar.

@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Dathinel
+//
+// This file is part of Unicomp, licensed under the GNU General Public
+// License version 3 only, with an additional permission under section 7
+// for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 // F1.2: cuenta los flancos de bajada de G27 (como la ISR de la estación) y su sello en µs, con loop() sin dormir.
 // Con un PIN_LEVEL por flanco, el número de flancos y su separación tienen que salir exactos.
 volatile uint32_t n, t_ult, dt_min = 0xFFFFFFFF, dt_max;

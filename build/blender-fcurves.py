@@ -1,3 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 # Curvas de referencia para el evaluador de F-curves de Unicomp (ronda A0).
 # Uso (en segundo plano, sin ventana):
 #   blender -b --factory-startup --python build\blender-fcurves.py -- tests\Unicomp.Core.Tests\Datos\blender-fcurves.json

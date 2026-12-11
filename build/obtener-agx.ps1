@@ -1,4 +1,11 @@
-﻿param([string]$Blender = 'C:\Program Files\Blender Foundation\Blender 5.1')
+﻿# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
+param([string]$Blender = 'C:\Program Files\Blender Foundation\Blender 5.1')
 
 $ErrorActionPreference = 'Stop'
 if (Test-Path -LiteralPath $Blender -PathType Leaf) { $Blender = Split-Path -Parent $Blender }

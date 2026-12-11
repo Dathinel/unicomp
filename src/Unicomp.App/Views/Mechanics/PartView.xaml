@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
+<!--
     Contexto Pieza del CAD (diseno-cad.md §4.2 y §8.1, ronda C2.9), dentro de la pestaña Mecánica: ruta, barra de operaciones
     propia, el árbol con la barra de retroceso, el inspector de la operación elegida (con vista previa en vivo al escribir),
     variables y variantes, y medir, sección y propiedades. Las filas se montan en el código, como en Mecánica. Los botones

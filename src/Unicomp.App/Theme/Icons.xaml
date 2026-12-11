@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
+<!--
     Iconos de la barra de herramientas y de las vistas (diseno.md §3.3): glifos de Segoe Fluent Icons, fuente del
     sistema que no se redistribuye. Un botón los usa como Content con ToolButtonStyle, ToolToggleButtonStyle o
     ToolTabStyle, que ponen la fuente de iconos; el nombre accesible y la pista van en el botón.

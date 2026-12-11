@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Dathinel
+//
+// This file is part of Unicomp, licensed under the GNU General Public
+// License version 3 only, with an additional permission under section 7
+// for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 // Unicomp, ronda del emulador (diseno-micros-fisica.md, «Resultado de la ronda del emulador, 17-nov»): lo que el ESP32
 // emulado tiene que hacer como la placa. Montaje: un dispositivo SPI con el CS en G5 (VSPI: SCK G18, MISO G19, MOSI G23), uno
 // UART en la UART2 (RX G16, TX G17) que contesta en mayúsculas y G27 sin nada conectado.

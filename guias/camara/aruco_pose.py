@@ -1,3 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 """Posición de un marcador ArUco visto por una cámara virtual de Unicomp (guía docs/guia/camara-audio.md).
 
 Abre el flujo MJPEG con cv2.VideoCapture, detecta marcadores del diccionario DICT_4X4_50 con el refinado de esquinas a subpíxel y saca

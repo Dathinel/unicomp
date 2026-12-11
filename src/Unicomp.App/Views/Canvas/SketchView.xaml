@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
+<!--
     Contexto Boceto del CAD (diseno-cad.md §3 y §8.1, ronda C1): ruta, barra de boceto propia (la de Montaje se oculta),
     lienzo 2D con marco del acento y panel con el estado, los problemas, las restricciones y las variables. Todo se pinta
     en el Canvas con Line/Path/Ellipse/TextBlock (AOT-seguro, como el esquema). Los botones lanzan acciones del router

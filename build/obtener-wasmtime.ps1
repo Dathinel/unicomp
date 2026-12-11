@@ -1,4 +1,11 @@
-﻿# Baja la API en C publicada de Wasmtime (diseno-micros-fisica.md §4.3, ronda F0.5) para los comportamientos en WebAssembly.
+﻿# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
+# Baja la API en C publicada de Wasmtime (diseno-micros-fisica.md §4.3, ronda F0.5) para los comportamientos en WebAssembly.
 # Deja wasmtime.dll y su licencia en native\bin\wasmtime (sin versionar). La descarga queda en <entorno>\wasmtime.
 # Uso: powershell -NoProfile -ExecutionPolicy Bypass -File build\obtener-wasmtime.ps1
 $ErrorActionPreference = 'Stop'

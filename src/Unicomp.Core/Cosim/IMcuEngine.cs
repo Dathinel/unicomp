@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Dathinel
+//
+// This file is part of Unicomp, licensed under the GNU General Public
+// License version 3 only, with an additional permission under section 7
+// for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 namespace Unicomp.Core.Cosim;
 
 /// <summary>Por qué un micro dejó de correr: el montaje lo enseña en rojo (§2.4.6, «Vigilancia»).</summary>

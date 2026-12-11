@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Dathinel
+//
+// This file is part of Unicomp, licensed under the GNU General Public
+// License version 3 only, with an additional permission under section 7
+// for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 // El AHT20 por I2C en la Blue Pill (F11): Wire va por PB7 (SDA) y PB6 (SCL), el I2C1; humedad y temperatura por Serial (la USART1,
 // PA9 y PA10) cada medio segundo.
 #include <Wire.h>

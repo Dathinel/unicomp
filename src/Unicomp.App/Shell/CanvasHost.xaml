@@ -1,5 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
+<!--
     El lienzo (diseno.md §3.2): montaje 3D, esquema o los dos lado a lado (Dividido); en Mecánica, el 3D de Mechanics con su panel a la derecha. En Esquema el 3D se oculta y deja
     de pintar (Assembly3DView.Active). Es enfocable porque el SwapChainPanel no lo es: toma el foco al pulsar y lo
     muestra con un borde de la paleta (diseno.md §2).

@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Dathinel
+//
+// This file is part of Unicomp, licensed under the GNU General Public
+// License version 3 only, with an additional permission under section 7
+// for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 // F6: un aplauso en el micrófono (MAX4466) enciende un LED por umbral. El micrófono está polarizado a VCC/2; el nivel medio sigue despacio
 // ese reposo y el LED se enciende 300 ms cuando la lectura se aparta del medio más que el umbral (un aplauso mueve ~±700 mV, el ruido ~±20 mV).
 const int MICROFONO = 34;     // ADC1_CH6

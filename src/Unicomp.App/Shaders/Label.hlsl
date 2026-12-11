@@ -1,3 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Dathinel
+//
+// This file is part of Unicomp, licensed under the GNU General Public
+// License version 3 only, with an additional permission under section 7
+// for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
 // Rótulos: quad ya orientado en el mundo con su recorte del atlas (alfa premultiplicada), teñido con Tint y con un fondo
 // oscuro de alfa Backdrop bajo el texto (0,55 en los pines; 0 en los rótulos de la protoboard y en los iconos de aviso).
 cbuffer Frame : register(b0)

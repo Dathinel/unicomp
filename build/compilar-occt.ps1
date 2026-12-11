@@ -1,4 +1,11 @@
-﻿# Compila con MSVC el kernel del CAD (diseno-cad.md §2.3, ronda C0):
+﻿# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
+# Compila con MSVC el kernel del CAD (diseno-cad.md §2.3, ronda C0):
 #   - Open CASCADE (OCCT) 8.0.1, solo los toolkits de modelado, STEP y líneas ocultas, en <entorno>\occt;
 #   - Manifold 3.5.5 con su API en C (manifoldc), en <entorno>\manifold;
 #   - el envoltorio propio native\unicomp_occt (unicomp_occt.dll).

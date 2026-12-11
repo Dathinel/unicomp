@@ -1,4 +1,11 @@
-﻿# La tabla del ADC del ESP32 emulado (diseno-micros-fisica.md §2.4.7, «La tabla»): compila tools\qemu-anfitrion\barrido_adc con el
+﻿# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
+# La tabla del ADC del ESP32 emulado (diseno-micros-fisica.md §2.4.7, «La tabla»): compila tools\qemu-anfitrion\barrido_adc con el
 # arduino-cli del Arduino IDE, lo corre en el módulo (mundo-prueba) y deja native\unicomp-mcu-esp32\adc-esp32-vref1100.csv: para cada
 # cuenta 0-4095, los mV que da la calibración del núcleo (la de analogReadMilliVolts) en ADC1 y ADC2 con las cuatro atenuaciones.
 # Comprueba los cuatro puntos medidos en F0 (ADC1 a 11 dB). Se vuelve a correr al cambiar de núcleo esp32.

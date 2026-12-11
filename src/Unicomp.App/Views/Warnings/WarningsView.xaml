@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
 <!-- Avisos del montaje (pestaña del panel derecho, diseno.md §3.6): agrupados por gravedad, cada uno con título corto y, desplegado, qué pasa, por qué y cómo arreglarlo («Arreglar» cuando es trivial); el clic selecciona y centra la pieza. Las filas se montan en el código. -->
 <UserControl
     x:Class="Unicomp.App.Views.Warnings.WarningsView"

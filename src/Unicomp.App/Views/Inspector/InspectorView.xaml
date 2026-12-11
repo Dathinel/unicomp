@@ -1,5 +1,14 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <!--
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Dathinel
+
+This file is part of Unicomp, licensed under the GNU General Public
+License version 3 only, with an additional permission under section 7
+for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+-->
+
+<!--
     Inspector (panel derecho, diseno.md §3.4): sin selección, el montaje; con una pieza, identidad, valor (con las bandas
     de la resistencia), colocación, lectura en vivo y notas; con varias, solo lo común; con un cable, color, largo y red.
     Cada cuadro de texto aplica con Intro (o al perder el foco) y Esc lo deja como estaba; todo pasa por comandos con deshacer.

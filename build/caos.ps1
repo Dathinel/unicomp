@@ -1,4 +1,11 @@
-﻿# Modo caos (docs\caos.md): corre el exe publicado con --caos <semilla> <minutos> --proyecto <proyecto> (de fondo, la ventana no se
+﻿# SPDX-License-Identifier: GPL-3.0-only
+# Copyright (C) 2026 Dathinel
+#
+# This file is part of Unicomp, licensed under the GNU General Public
+# License version 3 only, with an additional permission under section 7
+# for certain Microsoft components. See LICENSE and LICENSE-EXCEPTION.
+
+# Modo caos (docs\caos.md): corre el exe publicado con --caos <semilla> <minutos> --proyecto <proyecto> (de fondo, la ventana no se
 # ve) para cada semilla, una tras otra, y resume qué semillas fallaron (excepción, cuelgue, aviso en inglés, deshacer que no vuelve,
 # guardado distinto, proyecto ilegible, memoria o procesos hijos sin tope, hijos huérfanos al cerrar, rastro fuera de su carpeta).
 # Uso:
