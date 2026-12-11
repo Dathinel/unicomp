@@ -242,3 +242,17 @@ Daniel pidió dejar cada punto en la posición más protegida (textos propuestos
 - **Módulo QEMU** (ya pendiente, no se reparte hoy): antes de distribuirlo, la fuente correspondiente en la misma release (§3a), un aviso de cambio con fecha en cada archivo modificado (GPL-2 §2a), los parches 0010–0014 descritos en este documento y la licencia de la ROM aclarada.
 - `LICENCIAS.md` debería añadir OpenSCAD, ngspice (solo pruebas) y git (del usuario), y precisar que Blender también se lanza para el render con Cycles.
 - **Sigue pendiente la consulta al abogado** sobre la cláusula 3.b de la licencia del Windows App SDK. Hasta entonces no se publican binarios.
+- **Cláusula 3(c)(ii) de la licencia del Windows App SDK** (lectura del 11-dic sobre el `license.txt` de los paquetes que usa Unicomp: WinUI 2.3.9, Foundation 2.3.12, InteractiveExperiences 2.1.9 y Base 2.0.4, los cuatro con el mismo texto). Es una lectura, no asesoría legal.
+  - **Qué dice.** Prohíbe «modificar o distribuir el código fuente de cualquier código distribuible» de modo que alguna parte quede sujeta a una licencia que exija revelarlo en código fuente o dar a otros el derecho a modificarlo. Es la cláusula contra el copyleft.
+  - **Por qué no se ve un choque directo.**
+    - Unicomp no tiene ni reparte el código fuente del SDK. Solo reparte los binarios que coloca el paquete NuGet, que la cláusula 3(a)(i) declara redistribuibles, también en el despliegue autocontenido.
+    - `LICENSE-EXCEPTION` dice que esos componentes no quedan bajo la GPL y conservan los términos de Microsoft, y que la fuente correspondiente no tiene que incluirlos.
+  - **Riesgo que queda.**
+    - Se podría sostener que repartir sus DLL dentro de una obra combinada GPL las «sujeta» a la GPL. El permiso adicional existe justo para negarlo, pero esa interpretación es la que debe confirmar el abogado.
+    - Quien reciba Unicomp puede quitar el permiso, como deja la sección 7. Si lo quita, esa persona ya no podría repartir el programa con el SDK; el riesgo pasa a ella.
+  - **Más concretos que la 3(c)(ii)**, para la misma consulta:
+    - **3(b)(ii):** los usuarios deben aceptar términos que protejan a Microsoft al menos tanto como su licencia. Eso cubre la aceptación en el primer arranque. Falta confirmar que el texto mostrado basta y que no es una «restricción adicional» de la GPL §10, que no debería serlo porque recae sobre componentes que no están bajo la GPL.
+    - **3(b)(iii):** quien distribuye indemniza a Microsoft ante reclamaciones por la distribución o el uso de la aplicación. Es una obligación personal de Daniel como distribuidor.
+    - **3(a)(i):** solo son redistribuibles los archivos que coloca el NuGet. Hay que comprobar que `dist\Unicomp` no lleva otros archivos del SDK.
+    - **4(c):** no se pueden quitar avisos. Se cumple con `licenses\`.
+  - **Conclusión provisional.** No hace falta cambiar el permiso adicional. Se añade la 3(c)(ii) a las preguntas del abogado, junto con la 3(b)(ii) y la 3(b)(iii). Sigue sin publicarse ningún binario.
