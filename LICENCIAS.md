@@ -29,7 +29,7 @@ La fuente del archivo entregado `AVISOS-TERCEROS.txt` es [`build/avisos-terceros
 | Placas de Renode para Unicomp (`native\renode\blue_pill.repl`, `nucleo_f401re.repl`, copiadas junto al exe en `renode\`) | derivadas de `platforms\cpus\stm32f103.repl` y `stm32f4.repl` de Renode 1.17.0 | **MIT**, © Antmicro | `LICENSE` de `renode/renode` | El aviso MIT va en los avisos de terceros. El puente (`unicomp_puente.cs`) es código propio GPLv3. |
 | Segoe Fluent Icons / Segoe MDL2 Assets (los glifos de la interfaz) y Segoe UI Variable (el texto) | las del sistema | Fuentes del sistema operativo: **no se redistribuyen** | `src\Unicomp.App\Theme\Typography.xaml` (`IconFontFamily`, `UiFontFamily`) | Se referencian por nombre y las pone Windows; Unicomp no copia ningún archivo de fuente. Por eso `IconFontFamily` declara `Segoe MDL2 Assets` de reserva: en un Windows sin la fuente nueva los glifos siguen saliendo. |
 
-## Solo para compilar y probar (no salen del equipo)
+## Para compilar, probar o lanzar desde el equipo (no se redistribuyen)
 
 | Componente | Versión | Licencia | Fuente verificada |
 |---|---|---|---|
@@ -41,6 +41,9 @@ La fuente del archivo entregado `AVISOS-TERCEROS.txt` es [`build/avisos-terceros
 | `coverlet.collector` | 10.1.0 | MIT | `.entorno\nuget\coverlet.collector\10.1.0\*.nuspec` |
 | Visual Studio 2022 Build Tools (MSVC 19.44, y el CMake 3.31 y el Ninja que trae) | 17.x | Términos de licencia de Microsoft para Build Tools | instalación del equipo | Compila OCCT, Manifold y `unicomp_occt.dll`; las herramientas no se redistribuyen (su runtime de C++, sí: fila de arriba). |
 | Blender (genera la biblioteca de componentes) | 5.1.2 | GPL-2.0-or-later | https://www.blender.org/about/license/ — es una herramienta externa que no se distribuye ni se enlaza: **lo que produce es del autor del modelo**, la GPL de Blender no alcanza a los `.glb` exportados |
+| ngspice (oráculo de `SpiceCompareTests` y de las pruebas `Ngspice`; ruta en `UNICOMP_NGSPICE`) | la del equipo | BSD-3-Clause modificada (la mayor parte); algunos archivos con otras licencias libres | https://ngspice.sourceforge.io/ — `COPYING` de la distribución. No se distribuye ni se enlaza; Archivo › Exportar solo escribe un netlist de texto |
+| OpenSCAD (exportar e importar `.scad`, C8) | la del usuario | GPL-2.0-or-later | https://openscad.org/ — programa externo que el usuario instala; Unicomp lo lanza como proceso y no lo redistribuye |
+| Git para Windows (colaboración, `Unicomp.Core.Collab.Git`) | la del usuario | GPL-2.0-only (Git); MinGW y otros componentes con sus licencias | https://gitforwindows.org/ — `git.exe` del sistema, lanzado como proceso. Si algún día se empaqueta MinGit, lleva su `LICENSE.txt` y la oferta de fuente |
 
 ## Previstas para micros, IDE y física (D-016; verificadas el 15-nov, todavía no se usan)
 
