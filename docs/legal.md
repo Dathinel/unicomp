@@ -222,7 +222,7 @@ Daniel pidió dejar cada punto en la posición más protegida (textos propuestos
 
 **Lo que no cuadra con el código**
 
-- **Instalador:** Unicomp se entrega como carpeta o zip, sin instalador (regla de la raíz), así que no hay paso de aceptación de los términos de Microsoft. Opciones: aceptarlos en el primer arranque, o un instalador solo para la versión publicada. Lo decide Daniel. Mientras tanto se usa la carpeta `licenses\` del publicado.
+- **Aceptación de los términos de Microsoft:** Unicomp no tiene instalador, así que se aceptan en el primer arranque con ventana (Daniel, 11-dic). Es un diálogo con «Ver los términos» (la carpeta `licenses\`), «Acepto» y «Salir». Se guarda la versión de los términos aceptada y se vuelve a preguntar si cambia. Los modos automatizados y sin ventana no preguntan. Lo lleva el encargo `ucterm`; al unirlo, anotar aquí qué modos cargan WinUI sin preguntar.
 - **Alcance del permiso:** solo cubre el material del que Dathinel es titular. No cubre el módulo `unicomp-mcu-esp32` (QEMU, GPL-2.0, proceso aparte), los datos BSD o MIT (`perifericos-rp2040.json`) ni la tabla de AgX, que conservan su propia licencia. Su texto ya dice «applies only to the components listed», pero conviene que `LICENCIAS.md` lo diga también.
 - **FFmpeg (punto 4):**
   - Unicomp no lo redistribuye. Lo usa solo para exportar ProRes y AV1, a través de `Rodaje.Media`: carga las DLL de forma dinámica y lanza `ffmpeg.exe` como proceso aparte.
