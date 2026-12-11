@@ -14,6 +14,12 @@
 - Migración automática al abrir los montajes v5 con base64, también en carpetas, autoguardados e historial. Los archivos v6 requieren una versión de Unicomp que lea este formato; las anteriores los rechazan.
 - El `.unicomp` incluye las texturas en su ZIP; en `.unicompdir` están en la carpeta `texturas/`. Convertir entre ambos conserva los bytes del ZIP. La biblioteca propia y Cycles transportan los archivos de textura y HDRI.
 - Se validan el formato, el límite de 8 MB y la huella de cada adjunto. Un archivo que falta permite abrir sin esa textura y aparece en la comprobación de unión. Abrir o guardar una carpeta rechaza enlaces en archivos y carpetas propios del proyecto.
+### SDK 10.0.403 y lockfiles (11-dic-2026, codex/ucsdk)
+
+- SDK alineado con Rodaje y Sala en 10.0.403, con `rollForward: disable` y SHA-512 win-x64 verificado contra los metadatos oficiales de .NET y Rodaje.
+- Lockfiles activados en `Directory.Build.props`; retiradas las propiedades que los desactivaban y desviaban los de Rodaje a `obj`.
+- `build/probar.ps1` y `build/app.ps1` restauran con `--locked-mode` antes de compilar o publicar, sin restauración implícita posterior.
+- Quitado el pin de `Microsoft.DotNet.ILCompiler` 10.0.14: el SDK 10.0.403 ya trae esa versión y NuGet avisaba al publicar. Se conserva `PublishAotUsingRuntimePack`.
 
 ### C6 (base): caja de la electrónica (10-dic-2026, codex/ucc6)
 
@@ -636,7 +642,7 @@ Verificación: 1051 pruebas (751 Core + 300 App), compilación con 0 advertencia
   - **M16:** una edición que falla a medias se revierte entera y no entra a deshacer.
   - **M17:** si el cálculo de avisos falla, la lista dice «Avisos sin calcular» en vez de quedarse vacía.
   - **M18:** un valor ≤ 0 avisa `VALOR_NO_VALIDO` y se simula con el mínimo: ni corto ni `NaN`.
-- Build: `Microsoft.DotNet.ILCompiler` fijado a 10.0.14 por la CVE-2026-111497 del que trae el SDK 10.0.401 (la auditoría NU1903 tumbaba el build); quitar el pin cuando el SDK traiga 10.0.14 o más.
+- Build: `Microsoft.DotNet.ILCompiler` fijado a 10.0.14 por la CVE-2026-111497 del que traía el SDK anterior (la auditoría NU1903 tumbaba el build); quitar el pin cuando el SDK traiga 10.0.14 o más.
 
 ### Ronda C: el lab guiado (1 a 6-nov)
 

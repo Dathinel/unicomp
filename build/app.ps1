@@ -69,6 +69,9 @@ function Publicar {
     $instaladorVs = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
     if (Test-Path -LiteralPath (Join-Path $instaladorVs 'vswhere.exe')) { $env:PATH = "$env:PATH;$instaladorVs" }
 
+    & $Dotnet restore $Proyecto --locked-mode -p:Configuration=Release --nologo -m:2 -nodeReuse:false
+    if ($LASTEXITCODE -ne 0) { Mal 'No se pudo restaurar con los lockfiles.'; return $false }
+
     $resultados = Join-Path $Raiz 'TestResults'
     New-Item -ItemType Directory -Force -Path $resultados | Out-Null
     $log = Join-Path $resultados 'app-publicar.log'
@@ -78,7 +81,7 @@ function Publicar {
     $anterior = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        & $Dotnet publish $Proyecto -c Release -o $Salida --nologo -m:$(if ($env:UNICOMP_MSBUILD_NODOS) { $env:UNICOMP_MSBUILD_NODOS } else { 4 }) 2>&1 | ForEach-Object { $lineas.Add("$_") }
+        & $Dotnet publish $Proyecto -c Release -o $Salida --no-restore --nologo -m:$(if ($env:UNICOMP_MSBUILD_NODOS) { $env:UNICOMP_MSBUILD_NODOS } else { 4 }) 2>&1 | ForEach-Object { $lineas.Add("$_") }
         $codigo = $LASTEXITCODE
     } finally {
         $ErrorActionPreference = $anterior

@@ -1,7 +1,3 @@
 <Project>
-  <PropertyGroup>
-    <!-- dotnet no aplica Directory.Build.rsp; tampoco debe reutilizar los lockfiles existentes de Rodaje. -->
-    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
-    <NuGetLockFilePath>$(MSBuildProjectExtensionsPath)packages.lock.json</NuGetLockFilePath>
-  </PropertyGroup>
+  <!-- Corta la búsqueda hacia arriba: ni Unicomp ni Rodaje heredan nada de carpetas superiores -->
 </Project>

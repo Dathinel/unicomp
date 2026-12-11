@@ -9,8 +9,12 @@ $Raiz = Split-Path -Parent $PSScriptRoot
 $Dotnet = Join-Path $PSScriptRoot 'dotnet-local.cmd'
 $Solucion = Join-Path $Raiz 'Unicomp.slnx'
 
+Write-Host "[probar] Restaurando con los lockfiles..."
+& $Dotnet restore $Solucion --locked-mode --nologo "-m:$Procesos" -nodeReuse:false
+if ($LASTEXITCODE -ne 0) { Write-Host "[probar] No se pudo restaurar con los lockfiles."; exit 1 }
+
 Write-Host "[probar] Compilando $Solucion..."
-& $Dotnet build $Solucion -c Debug --nologo -warnaserror "-m:$Procesos" -nodeReuse:false -p:UseSharedCompilation=false
+& $Dotnet build $Solucion -c Debug --no-restore --nologo -warnaserror "-m:$Procesos" -nodeReuse:false -p:UseSharedCompilation=false
 if ($LASTEXITCODE -ne 0) { Write-Host "[probar] No compila (o hay advertencias)."; exit 1 }
 
 Write-Host "[probar] Corriendo las pruebas..."

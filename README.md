@@ -6,7 +6,7 @@ Estado (11-nov-2026): fases 0 a 3 hechas y fase 4 (acabado al nivel de Rodaje: c
 
 ## Cómo se compila y prueba
 
-- `Probar.bat`: deja el SDK de .NET 10.0.401 en `.entorno\` la primera vez (copiado de Rodaje si está al lado, o descargado y verificado), compila sin advertencias y corre las pruebas.
+- `Probar.bat`: deja el SDK de .NET 10.0.403 en `.entorno\` la primera vez (copiado de Rodaje si está al lado, o descargado y verificado), compila sin advertencias y corre las pruebas.
 - `build\dotnet-local.cmd <args>`: el `dotnet` del proyecto, sin tocar nada global.
 - `Unicomp.bat`: publica la app con Native AOT en `dist\Unicomp` (solo si cambió `src\`) y la abre; `-SoloPublicar` para no abrirla.
 

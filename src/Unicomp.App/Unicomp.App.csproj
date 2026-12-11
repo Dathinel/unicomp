@@ -27,7 +27,7 @@
     <EnableMsixTooling>true</EnableMsixTooling>
 
     <PublishAot>true</PublishAot>
-    <!-- Con ILCompiler fijado a mano el SDK no resuelve el paquete runtime NativeAOT y la publicación falla pidiendo PrivateSdkAssemblies. -->
+    <!-- Sin el paquete runtime NativeAOT la publicación falla pidiendo PrivateSdkAssemblies. -->
     <PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>
     <CsWinRTAotWarningLevel>2</CsWinRTAotWarningLevel>
     <IsTrimmable>true</IsTrimmable>
@@ -82,8 +82,6 @@
 
   <ItemGroup>
     <!-- Componentes del Windows App SDK en vez del metapaquete, que arrastra Windows ML, Widgets, Search y AI. -->
-    <!-- El SDK 10.0.401 fija ILCompiler 10.0.12, con CVE-2026-111497 (Brotli): se fija 10.0.14 hasta que el SDK lo traiga. -->
-    <PackageReference Include="Microsoft.DotNet.ILCompiler" Version="10.0.14" />
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.3.9" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.3.12" />
     <PackageReference Include="Microsoft.WindowsAppSDK.InteractiveExperiences" Version="2.1.9" />

@@ -1,4 +1,4 @@
-﻿# Instala en .entorno\ el SDK de .NET fijado y la caché NuGet, sin tocar nada global.
+# Instala en .entorno\ el SDK de .NET fijado y la caché NuGet, sin tocar nada global.
 # Uso: powershell -NoProfile -ExecutionPolicy Bypass -File build\preparar-entorno.ps1 [-Forzar]
 #
 # Si Rodaje ya tiene el mismo SDK en su .entorno\dotnet (con su marca .sdk-<versión>), se copia de ahí en vez de
@@ -12,9 +12,9 @@ $ProgressPreference = 'SilentlyContinue'
 
 # Fuente: https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json
 # Se actualiza junto con global.json, que es lo que leen los demás scripts.
-$SdkVersion = '10.0.401'
+$SdkVersion = '10.0.403'
 $SdkUrl     = "https://builds.dotnet.microsoft.com/dotnet/Sdk/$SdkVersion/dotnet-sdk-$SdkVersion-win-x64.zip"
-$SdkSha512  = '24b670ad3d923bfcf47df6c3b034152398b42f6dbc388e10d783aee1cfb5e5817d399fc0ae2a12cfa822a55e61d34830ccb15c50ef6efee437ab874bb7c79430'
+$SdkSha512  = '7a114c318fa7f1d9822991b534b2814d0e78386ceda816b371f5141acefe741d87ccb606ede06cadac8f9ac5070e32b708a67bbd1619ff5e5a7858a27874ef48'
 
 function Paso([string]$texto) { Write-Host "[entorno] $texto" }
 

@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net10.0": {
+      "rodaje.core": {
+        "type": "Project"
+      },
+      "rodaje.packages": {
+        "type": "Project"
+      },
+      "unicomp.core": {
+        "type": "Project",
+        "dependencies": {
+          "Rodaje.Core": "[1.0.6, )",
+          "Rodaje.Packages": "[1.0.6, )"
+        }
+      }
+    }
+  }
+}

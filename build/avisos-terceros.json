@@ -4,7 +4,7 @@
                         {
                             "id":  "dotnet",
                             "nombre":  ".NET runtime y Native AOT / ILCompiler",
-                            "version":  "10.0; ILCompiler 10.0.14, SDK 10.0.401",
+                            "version":  "10.0; ILCompiler 10.0.14, SDK 10.0.403",
                             "licencia":  "MIT",
                             "copyright":  ".NET Foundation and Contributors",
                             "dondeVa":  "dentro de Unicomp.exe (Native AOT)",
