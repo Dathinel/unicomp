@@ -40,7 +40,9 @@ public sealed class AssemblyDataReviewTests
     public void Null_light_is_a_format_error()
     {
         Assert.Throws<InvalidDataException>(() => new SceneLighting { Lights = [null!] }.Validate());
-        var error = Assert.Throws<JsonException>(() => AssemblyJson.Read("""{"lighting":{"lights":[null]}}"""));
+        var root = System.Text.Json.Nodes.JsonNode.Parse(AssemblyJson.Write(new Assembly()))!.AsObject();
+        root["lighting"] = System.Text.Json.Nodes.JsonNode.Parse("""{"lights":[null]}""");
+        var error = Assert.Throws<JsonException>(() => AssemblyJson.Read(root.ToJsonString()));
         Assert.IsType<InvalidDataException>(error.InnerException);
     }
 

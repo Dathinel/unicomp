@@ -30,7 +30,7 @@ internal sealed partial class MainWindow
         }
 
         await Task.Delay(800).ConfigureAwait(true);
-        while ((DialogGate.IsOpen || ModalLayer.Visibility == Visibility.Visible) && !_closed)
+        while (!_closed && (DialogGate.IsOpen || ModalLayer.Visibility == Visibility.Visible))
         {
             await Task.Delay(500).ConfigureAwait(true);
         }

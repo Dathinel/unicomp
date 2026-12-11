@@ -81,11 +81,13 @@ try {
             if ($Puerta) {
                 # Datos efímeros por app: no se leen las preferencias de la persona.
                 $env:UNICOMP_AGENTE_TOKEN = [Guid]::NewGuid().ToString('N') + [Guid]::NewGuid().ToString('N')
-                @{
-                    AgentGate = $true
-                    AgentTokenHash = Hash $env:UNICOMP_AGENTE_TOKEN
-                    AgentFolders = @($output)
-                } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $data 'ajustes.json') -Encoding UTF8
+                # Claves en camelCase: la app distingue mayúsculas y descartaría las otras.
+                $settings = @{
+                    agentGate = $true
+                    agentTokenHash = Hash $env:UNICOMP_AGENTE_TOKEN
+                    agentFolders = @($output)
+                } | ConvertTo-Json
+                [IO.File]::WriteAllText((Join-Path $data 'ajustes.json'), $settings, (New-Object Text.UTF8Encoding $false))
                 $hash = (Hash ([IO.Path]::GetFullPath($data).ToUpperInvariant())).Substring(0, 16)
                 $close = New-Object Threading.EventWaitHandle($false, [Threading.EventResetMode]::AutoReset, "Local\unicomp-cerrar-$hash")
                 try {
