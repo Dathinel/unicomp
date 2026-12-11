@@ -10,4 +10,4 @@ Estado (11-nov-2026): fases 0 a 3 hechas y fase 4 (acabado al nivel de Rodaje: c
 - `build\dotnet-local.cmd <args>`: el `dotnet` del proyecto, sin tocar nada global.
 - `Unicomp.bat`: publica la app con Native AOT en `dist\Unicomp` (solo si cambió `src\`) y la abre; `-SoloPublicar` para no abrirla.
 
-Windows x64, .NET 10, Native AOT. Licencia GPLv3.
+Windows x64, .NET 10, Native AOT. Licencia GPL-3.0-only ([LICENSE](LICENSE)) con un permiso adicional de la sección 7 para enlazar con el Windows App SDK, el Windows SDK, WebView2 y el runtime de Visual C++ ([LICENSE-EXCEPTION](LICENSE-EXCEPTION)); esos componentes siguen bajo sus términos de Microsoft (carpeta `licenses` del publicado). Basado en el editor de video de código abierto de Dathinel / [Rodaje](https://github.com/Dathinel/rodaje). Aportes: [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -120,7 +120,9 @@ internal sealed partial class MainWindow
         body.Children.Add(header);
         body.Children.Add(new Border { Height = 1, Background = ThemeResources.Brush("StrokeBrush") });
         body.Children.Add(new TextBlock { Text = $"GPU: {Canvas.Assembly.AdapterName}", Style = ThemeResources.Style("BodyTextStyle"), IsTextSelectionEnabled = true });
-        body.Children.Add(new TextBlock { Text = "Copyright (C) 2026 Dathinel. Software libre bajo la GPL v3: se puede usar, estudiar, copiar y mejorar; las licencias de lo que incluye están en LICENCIAS.md junto al programa.", Style = ThemeResources.Style("CaptionTextStyle"), TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None });
+        body.Children.Add(new TextBlock { Text = "Copyright (C) 2026 Dathinel. Software libre bajo la GPL v3 (solo la versión 3), con un permiso adicional de la sección 7 para ciertos componentes de Microsoft (LICENSE-EXCEPTION): se puede usar, estudiar, copiar y mejorar. Las licencias de lo que incluye están en LICENCIAS.md, AVISOS-TERCEROS.txt y la carpeta licenses junto al programa.", Style = ThemeResources.Style("CaptionTextStyle"), TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None });
+        // Lo exige la sección 7 de la licencia de Rodaje, cuyo código enlaza Unicomp.
+        body.Children.Add(new HyperlinkButton { Content = "Basado en el editor de video de código abierto de Dathinel / Rodaje (https://github.com/Dathinel/rodaje)", NavigateUri = new Uri("https://github.com/Dathinel/rodaje"), Padding = new Thickness(0) });
         OpenPage("Acerca de Unicomp", body);
     }
 }
