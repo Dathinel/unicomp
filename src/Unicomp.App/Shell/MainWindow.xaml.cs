@@ -52,8 +52,11 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     public MainWindow(SettingsStore settings, bool selfTest, bool measure, Services.Capture.CaptureOptions? capture = null, Services.Chaos.ChaosOptions? chaos = null)
     {
         _settings = settings;
-        _automated = selfTest || measure || capture is not null || chaos is not null;
+        _automated = selfTest || measure || capture is not null || chaos is not null
+            || Environment.GetCommandLineArgs().Contains("--escenario", StringComparer.OrdinalIgnoreCase);
+        _termsPending = Services.Onboarding.MicrosoftTerms.ShouldAsk(settings.Current, _automated || Program.Background);
         InitializeComponent();
+        InteractionHost.IsEnabled = !_termsPending;
         Program.Metrics.Milestone("ventana_componentes");
         SetUpNotifications();
         _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
@@ -119,12 +122,15 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         SetView(_settings.Current.DefaultView);
         ShowRecentFiles();
         SetUpAutosave();
-        if (!_automated)
-        {
-            if (_settings.Current.ShowStartPage) OpenStart();
-            OfferRecovery();
-            UiTask.Run(OfferTourAsync());
-        }
+        if (!_termsPending) OfferStartPages();
+    }
+
+    private void OfferStartPages()
+    {
+        if (_automated || Program.Background) return;
+        if (_settings.Current.ShowStartPage) OpenStart();
+        OfferRecovery();
+        UiTask.Run(OfferTourAsync());
     }
 
     /// <summary>El primer cuadro ya está presentado (o venció el tope): la ventana se muestra y después corre lo que no hacía falta para pintarlo.</summary>
@@ -138,13 +144,14 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _firstFrame = true;
         StartupSplash.Reveal(_hwnd);
         // En baja prioridad: XAML compone este cuadro antes de que el catálogo ocupe el hilo.
-        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Unicomp.App.Shell.UiTimers.Guard(FinishStartup));
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, Unicomp.App.Shell.UiTimers.Guard(() => UiTask.Run(FinishStartupAsync())));
     }
 
     /// <summary>Lo que el primer cuadro no necesita (experimentos.md §9): las 150 celdas del catálogo con el hash de sus GLB, el menú de guías y el aviso de versión.</summary>
-    private void FinishStartup()
+    private async Task FinishStartupAsync()
     {
-        if (_closed)
+        bool startDeferred = _termsPending;
+        if (_closed || !await AcceptMicrosoftTermsAsync())
         {
             return;
         }
@@ -158,6 +165,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         Program.Metrics.Milestone("catalogo_listo");
         StartUpdateCheck();
         ApplyAgentGate();
+        if (startDeferred) OfferStartPages();
     }
 
     /// <summary>La ventana suelta lo que tiene hilo propio (pitidos C3, simulación, autoguardado) y el renderizador; la llama <c>Closed</c>.</summary>
@@ -279,7 +287,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
             return;
         }
 
-        // El catálogo se adjunta tras el primer cuadro (FinishStartup).
+        // El catálogo se adjunta tras el primer cuadro (FinishStartupAsync).
         foreach (IEditorView view in new IEditorView[] { Canvas, Inspector, Guide, Warnings, Connections, Bench, Timeline, Team })
         {
             view.Attach(_services);

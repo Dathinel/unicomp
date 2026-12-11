@@ -20,6 +20,7 @@
     xmlns:team="using:Unicomp.App.Views.Team"
     Title="Unicomp">
 
+    <ContentControl x:Name="InteractionHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" IsTabStop="False">
     <Grid x:Name="Root" Background="{StaticResource BackgroundBrush}">
         <Grid.Resources>
             <!-- Menú contextual del lienzo (diseno.md §3.2), uno por lo que hay bajo el clic derecho; mismos ids que el teclado. -->
@@ -244,4 +245,5 @@
             </Border>
         </Grid>
     </Grid>
+    </ContentControl>
 </Window>

@@ -276,6 +276,7 @@ internal sealed partial class MainWindow
 
     private void Execute(string id)
     {
+        if (_termsPending) return;
         if (Session is not { } session)
         {
             if (id == "file.exit") Close();

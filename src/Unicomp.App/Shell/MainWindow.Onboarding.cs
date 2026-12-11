@@ -1,5 +1,7 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Controls;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
@@ -20,11 +22,75 @@ internal sealed partial class MainWindow
     private DispatcherQueueTimer? _hintTimer;
     private int _tourStep = -1;
     private int? _pendingTourStep;
+    private bool _termsPending;
+
+    internal bool CanSaveSettings => !_termsPending;
+
+    private async Task<bool> AcceptMicrosoftTermsAsync()
+    {
+        if (!_termsPending) return true;
+
+        var message = new TextBlock
+        {
+            Text = "Unicomp es software libre (GPLv3). Incluye componentes de Microsoft que no son libres: Windows App SDK, WinUI 3, WebView2 y el runtime de Visual C++.\n\n"
+                + "Estos componentes se distribuyen con sus propios términos. Para usar Unicomp hay que aceptarlos.",
+            TextWrapping = TextWrapping.Wrap,
+        };
+        var notice = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        AutomationProperties.SetLiveSetting(notice, AutomationLiveSetting.Polite);
+        var content = new StackPanel { Spacing = 12, MaxWidth = 460 };
+        content.Children.Add(message);
+        content.Children.Add(notice);
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Root.XamlRoot,
+            Title = "Componentes de Microsoft",
+            Content = content,
+            PrimaryButtonText = "Acepto",
+            SecondaryButtonText = "Ver los términos",
+            CloseButtonText = "Salir",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        dialog.SecondaryButtonClick += (_, args) =>
+        {
+            args.Cancel = true;
+            try
+            {
+                string folder = Path.Combine(AppContext.BaseDirectory, "licenses");
+                string fallback = Path.Combine(AppContext.BaseDirectory, "LICENCIAS.md");
+                if (Directory.Exists(folder)) SystemAccess.OpenFolder(folder);
+                else if (File.Exists(fallback)) SystemAccess.Open(fallback);
+                else notice.Text = "Esta compilación no incluye la carpeta licenses. Consulta LICENCIAS.md en el código fuente.";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+            {
+                notice.Text = "No se pudieron abrir los términos. " + Services.Notifications.ErrorText.Of(ex);
+            }
+
+            if (notice.Text.Length > 0)
+                FrameworkElementAutomationPeer.CreatePeerForElement(notice)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+        };
+
+        ContentDialogResult? result = await DialogGate.ShowWhenAvailableAsync(dialog, () => !_closed);
+        if (_closed) return false;
+        if (result != ContentDialogResult.Primary)
+        {
+            _allowClose = true;
+            Close();
+            return false;
+        }
+
+        string? warning = MicrosoftTerms.Accept(_settings);
+        _termsPending = false;
+        InteractionHost.IsEnabled = true;
+        if (warning is not null) Notify(NotificationSeverity.Warning, "Componentes de Microsoft", warning);
+        return true;
+    }
 
     /// <summary>Al primer arranque, cuando la ventana ya se ve y no hay otra pregunta abierta (800 ms, diseno.md §3.9).</summary>
     private async Task OfferTourAsync()
     {
-        if (_automated || !OnboardingGuide.ShouldOfferTour(_settings.Current))
+        if (_automated || Program.Background || _termsPending || !OnboardingGuide.ShouldOfferTour(_settings.Current))
         {
             return;
         }
@@ -119,7 +185,7 @@ internal sealed partial class MainWindow
 
     private void ShowHint(string id, OnboardingGuide.HintTurn? turn)
     {
-        if (_automated || _tourStep >= 0 || _closed || _hintTip?.IsOpen == true ||
+        if (_automated || Program.Background || _termsPending || _tourStep >= 0 || _closed || _hintTip?.IsOpen == true ||
             (turn is null
                 ? OnboardingGuide.TakeHint(_settings.Current, id)
                 : OnboardingGuide.TakeHint(_settings.Current, id, turn)) is not { } hint)

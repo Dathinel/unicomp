@@ -158,6 +158,7 @@ public sealed class AppSettings
     public bool HideSlowFirmwareNotice { get; set; }
 
     // Primer arranque.
+    public string? AcceptedMicrosoftTermsVersion { get; set; }
     public bool ShowStartPage { get; set; } = true;
     public bool TutorialSeen { get; set; }
     public bool HintsEnabled { get; set; } = true;

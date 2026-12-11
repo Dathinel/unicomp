@@ -56,7 +56,7 @@ public partial class App : Application
         var timer = UiTimers.Create(DispatcherQueue.GetForCurrentThread());
         _saveTimer = timer;
         timer.Interval = TimeSpan.FromSeconds(2);
-        timer.Tick += UiTimers.Guarded(() => SaveSettings());
+        timer.Tick += UiTimers.Guarded(() => { if (window.CanSaveSettings) SaveSettings(); });
         timer.Start();
         EventWaitHandle? closeEvent = null;
         RegisteredWaitHandle? closeWait = null;
@@ -65,6 +65,7 @@ public partial class App : Application
             closeWait?.Unregister(null);
             closeEvent?.Dispose();
             timer.Stop();
+            if (!window.CanSaveSettings) return;
             if (!background) WindowPlacement.Save(window, Settings.Current);
             SaveSettings(force: true);
         };
