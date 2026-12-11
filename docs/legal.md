@@ -199,3 +199,46 @@ Revisión de la ronda F0.6, hecha sobre los archivos de licencia de cada reposit
 - [ ] Revisar los términos de Windows SDK .NET: su `.nuspec` remite a https://aka.ms/WinSDKLicenseURL, además de la MIT del código CsWinRT. Ambos textos se incluyen en los avisos.
 - [ ] Nombres de marca solo de forma descriptiva: QEMU, Arduino, Espressif/ESP32.
 - [ ] Cotejar la entrada *MereAggregation* de la FAQ de la GPL (no se pudo leer el 15-nov) y la versión real de `clangd` del Arduino IDE.
+
+## Licencias del 11-dic
+
+Daniel pidió dejar cada punto en la posición más protegida (textos propuestos a partir del modelo de la FAQ de la FSF, no asesoría legal). Estado:
+
+**Aplicado en `main`**
+
+- `LICENSE-EXCEPTION`: permiso adicional de la sección 7 para enlazar con el Windows App SDK, el Windows SDK y su proyección para .NET, WebView2, y el runtime de Visual C++ con la UCRT. Lo citan el README, el Acerca de y `CONTRIBUTING.md`. `CONTRIBUTING.md` pide que todo aporte entre bajo GPL-3.0-only con el mismo permiso.
+- Acerca de: el crédito y el enlace «Basado en el editor de video de código abierto de Dathinel / Rodaje», que exige el término 1 de la licencia de Rodaje porque Unicomp enlaza su código. Antes faltaba.
+- Titular: «Copyright (C) 2026 Dathinel», el mismo del `AssemblyCopyright` y del Acerca de. Antes de este cambio ningún fuente llevaba cabecera.
+
+**En encargos (ChatGPT), al unirlos se marca**
+
+- `uccab`: cabecera SPDX `GPL-3.0-only` en cada fuente propio, con `build\poner-cabeceras.ps1 -Comprobar`. Quedan fuera los parches de QEMU, `build\licencias`, `externo\` y los formatos sin comentarios.
+- `uclic`: la tabla de AgX deja de ser un binario convertido y pasa a ser el `AgX_Base_sRGB.cube` de Blender 5.1.0 sin modificar, como archivo suelto junto al exe y con su aviso `AgX_Base_sRGB.cube.txt` al lado. La carga acepta dos huellas: la de LF (`e707a36f…`, árbol de Blender) y la de CRLF (`02f4d185…`, copia de Windows, 2.901.408 bytes; comprobado el 11-dic que difieren solo en los finales de línea). El publicado lleva `licenses\` con `MICROSOFT-COMPONENTS.txt` y el `license.txt` y el `NOTICE.txt` de la versión exacta: Windows App SDK 2.5.1, con los paquetes WinUI 2.3.9, Foundation 2.3.12, InteractiveExperiences 2.1.9 y Base 2.0.4. **Respaldo:** si alguien objeta a la tabla de Blender, generar una tabla AgX propia a partir de la descripción publicada del método.
+
+**Rodaje y Sala**
+
+- Rodaje: rama local `licencia/permiso-microsoft` (7581fccb, sin empujar). Añade el término 5 a sus términos de la sección 7, con la misma lista; los términos 1 a 4 de atribución quedan igual. Incluye `LICENSE-EXCEPTION`, README, CONTRIBUTING y su `docs/legal.md`. Faltan la mención en su Acerca de y en las notas de la versión, y la carpeta de licencias de Microsoft en `distribuir.ps1`: los lleva la sesión de Rodaje. DirectML no está en la lista porque Rodaje.App no lo publica; si un módulo lo redistribuye, hay que añadirlo en los dos repositorios.
+- **Sala no cuadra:** es **MIT**, no GPL. Un permiso de la sección 7 de la GPL no tiene efecto en ella, porque la MIT ya permite combinarla con componentes privativos. No se cambia. Si algún día pasa a GPL, lleva el mismo permiso.
+
+**Lo que no cuadra con el código**
+
+- **Instalador:** Unicomp se entrega como carpeta o zip, sin instalador (regla de la raíz), así que no hay paso de aceptación de los términos de Microsoft. Opciones: aceptarlos en el primer arranque, o un instalador solo para la versión publicada. Lo decide Daniel. Mientras tanto se usa la carpeta `licenses\` del publicado.
+- **Alcance del permiso:** solo cubre el material del que Dathinel es titular. No cubre el módulo `unicomp-mcu-esp32` (QEMU, GPL-2.0, proceso aparte), los datos BSD o MIT (`perifericos-rp2040.json`) ni la tabla de AgX, que conservan su propia licencia. Su texto ya dice «applies only to the components listed», pero conviene que `LICENCIAS.md` lo diga también.
+- **FFmpeg (punto 4):**
+  - Unicomp no lo redistribuye. Lo usa solo para exportar ProRes y AV1, a través de `Rodaje.Media`: carga las DLL de forma dinámica y lanza `ffmpeg.exe` como proceso aparte.
+  - El cargador rechaza las compilaciones con `--enable-gpl` o `--enable-nonfree`. La de Rodaje es `n9.0.2-17-g2a571b6068-rodaje1`, LGPL v3 (`--enable-version3`).
+  - FFmpeg.AutoGen es la 9.0.1.1 (Abstractions y Bindings.DynamicallyLinked), con licencia MIT.
+  - Error en la documentación: `LICENCIAS.md`, `docs/decisiones.md` y `avisos-terceros.json` dicen que se usa «el FFmpeg del Rodaje instalado», pero el código solo lo busca en `RODAJE_FFMPEG`, `RODAJE_ENTORNO` o en `ffmpeg\` junto al exe.
+  - Riesgo menor: el filtro solo mira las opciones de `configure`. La guía debe decir que `RODAJE_FFMPEG` apunte al FFmpeg LGPL de Rodaje.
+- **Código GPL en el proceso (punto 6):**
+  - No hay ninguno de terceros. El cierre de NuGet y las DLL de `native\bin` son permisivos o LGPL enlazada de forma dinámica (OCCT). El único GPL-3.0 dentro del proceso es el propio, de Unicomp y Rodaje.
+  - QEMU, Renode, simavr, ngspice, rp2040js, arduino-cli, clangd, gdb, OpenSCAD y Blender corren como procesos aparte y no se redistribuyen.
+  - El grep no encontró código copiado, aunque no puede descartar una copia sin atribución. Antes de publicar conviene pasar un detector de similitud entre `src\Unicomp.Core\Avr` y simavr/avr8js, y revisar el `oraculo.mjs` de rp2040js.
+- **Autoría (punto 6):**
+  - En los 1055 commits de Unicomp el único autor humano es Dathinel. Dos commits los firma el bot de Devin y solo tocan `CLAUDE.md`. Los coautores son todos asistentes de IA (Claude, Codex, Gemini/Antigravity, Devin y, en Rodaje, Copilot y Hermes), no titulares.
+  - Rodaje no tiene PR de personas ajenas. El historial completo de Sala no se pudo ver desde el clon superficial.
+  - Lo generado con IA a encargo de Daniel se atribuye a Dathinel. Su protección por derechos de autor puede ser dudosa, pero ningún tercero lo puede reclamar.
+  - Antes de cada publicación hay que repetir `gh pr list --state merged` filtrando por autor.
+- **Módulo QEMU** (ya pendiente, no se reparte hoy): antes de distribuirlo, la fuente correspondiente en la misma release (§3a), un aviso de cambio con fecha en cada archivo modificado (GPL-2 §2a), los parches 0010–0014 descritos en este documento y la licencia de la ROM aclarada.
+- `LICENCIAS.md` debería añadir OpenSCAD, ngspice (solo pruebas) y git (del usuario), y precisar que Blender también se lanza para el render con Cycles.
+- **Sigue pendiente la consulta al abogado** sobre la cláusula 3.b de la licencia del Windows App SDK. Hasta entonces no se publican binarios.
