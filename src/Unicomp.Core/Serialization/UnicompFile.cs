@@ -87,7 +87,7 @@ public static class UnicompFile
 
     private static CompressionLevel Compression(string name) =>
         name == AssemblyEntry ? CompressionLevel.Optimal
-        : name == ThumbnailEntry ? CompressionLevel.NoCompression
+        : name.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? CompressionLevel.NoCompression // la miniatura y las texturas ya vienen comprimidas
         : name.StartsWith(MeshFolder, StringComparison.Ordinal) && name.EndsWith(".stl", StringComparison.OrdinalIgnoreCase) ? CompressionLevel.Optimal
         : CompressionLevel.Fastest;
 

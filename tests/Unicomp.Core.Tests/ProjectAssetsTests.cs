@@ -42,6 +42,17 @@ public sealed class ProjectAssetsTests : IDisposable
     public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, true); }
 
     [Fact]
+    public void Las_texturas_PNG_se_guardan_sin_comprimir()
+    {
+        using var stream = new MemoryStream();
+        UnicompFile.WriteZip(stream, [new(ProjectAssets.Folder + "relleno.png", new byte[4096]), new("montaje.json", "{}"u8.ToArray())]);
+        stream.Position = 0;
+        using var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Read);
+        var entry = zip.GetEntry(ProjectAssets.Folder + "relleno.png")!;
+        Assert.Equal(entry.Length, entry.CompressedLength);
+    }
+
+    [Fact]
     public void Textures_and_hdri_are_stored_as_content_addressed_files()
     {
         var a = Textured(); var entries = Entries(Save(a));

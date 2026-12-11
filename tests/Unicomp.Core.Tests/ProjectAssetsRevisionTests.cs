@@ -166,7 +166,7 @@ public sealed class ProjectAssetsRevisionTests : IDisposable
     {
         var assembly = Textured();
         UnicompFolder.Save(_root, assembly, null);
-        string link = Path.Combine(_root, assembly.Mechanics.PartDefinitions[0].Surface!.ColorTextureFile!);
+        string link = Path.GetFullPath(Path.Combine(_root, assembly.Mechanics.PartDefinitions[0].Surface!.ColorTextureFile!)); // mklink toma «/x» como modificador
         File.Delete(link);
         string target = Path.Combine(_root, ".destino");
         Directory.CreateDirectory(target);
