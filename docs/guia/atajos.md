@@ -196,5 +196,3 @@ Sin tecla de fábrica: Abrir guía…, Reiniciar guía, Mostrar dónde va lo del
 | Atajos | F1 |
 
 Sin tecla de fábrica: Guía de usuario, Hoja de atajos, Recorrido inicial, Volver a mostrar las pistas, Buscar actualizaciones, Informar de un fallo, Acerca de Unicomp.
-
-En el primer arranque, antes de Inicio y del recorrido, «Componentes de Microsoft» pide aceptar sus términos: «Ver los términos» abre la carpeta `licenses` junto al ejecutable; «Salir» cierra sin guardar ajustes y «Acepto» recuerda la versión aceptada (si los términos cambian, vuelve a preguntar).
