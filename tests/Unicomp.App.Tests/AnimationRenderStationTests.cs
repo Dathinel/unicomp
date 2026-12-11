@@ -11,7 +11,7 @@ namespace Unicomp.App.Tests;
 
 public class AnimationRenderStationTests
 {
-    [Theory]
+    [AgxTheory]
     [InlineData(false)]
     [InlineData(true)]
     public void Cancelling_video_preserves_the_previous_output_and_removes_temporaries(bool gif)
@@ -40,7 +40,7 @@ public class AnimationRenderStationTests
         finally { Directory.Delete(folder, recursive: true); }
     }
 
-    [Fact]
+    [AgxFact]
     public void Station_exports_png_mp4_and_an_editable_Rodaje_project_without_changing_the_assembly()
     {
         string root = NoLooseColorsTest.RepositoryRoot();

@@ -122,16 +122,20 @@ Al cerrar Unicomp la cola se pausa y conserva las copias. Al abrirlo, entra en l
 
 ## Render final (A4)
 
-Render final conserva su estudio HDRI propio: no ejecuta sombras ni enlaza luces o materiales PBR de F12; usa el color de vértice y vuelve a enlazar sus recursos t1–t3 y s0/s1 después de F12 (integrar sus materiales, hallazgo 9, queda pendiente de decisión).
+Render final usa las luces, sombras, HDRI, materiales PBR y texturas del montaje, compartidos con la vista previa de F12. Sin configuración de luces, ambos usan el estudio procedural de Unicomp. Un montaje con luces y sin HDRI usa un entorno uniforme multiplicado por Ambiente.
 
-El fondo transparente de Render final solo se aplica a PNG; los demás formatos incluyen el fondo del estudio HDRI.
+La vista previa con luces y el final usan la vista **AgX del display sRGB de Blender 5.1**, sin look adicional. La previa usa exposición 0. Para preparar su LUT local, ejecuta `build\obtener-agx.ps1` (opcionalmente `-Blender <carpeta de Blender 5.1>`). La LUT no se versiona; si falta, el render indica cómo obtenerla.
+
+Las superficies del final son opacas: el alfa menor que 1 de BaseColor o de su textura no produce transparencia, a diferencia de la vista previa. El fondo y los bordes suavizados sí conservan su alfa para PNG.
+
+El fondo transparente de Render final solo se aplica a PNG; los demás formatos incluyen el fondo del entorno del montaje.
 
 Activa **Render final (sombras, oclusión, HDRI y AgX)** en Exportar. Elige 16, 32 o 64 muestras: más muestras suavizan bordes y sombras. Las muestras se promedian antes de aplicar el tono; el resultado es repetible y no depende de la velocidad de reproducción.
 
-La iluminación combina una luz de estudio con sombras suaves, oclusión de contactos y un HDRI de estudio generado por Unicomp, sin descargar contenido. **Intensidad del HDRI** cambia su contribución y **Rotación del HDRI** mueve sus reflejos. **Exposición** se expresa en pasos: +1 duplica la luz antes de AgX. El tono reduce la saturación de las luces intensas.
+La iluminación del montaje se completa con sombras suaves por muestras y oclusión de contactos. **Intensidad del HDRI** cambia su contribución y **Rotación del HDRI** mueve sus reflejos. **Exposición** se expresa en pasos: +1 duplica la luz antes de AgX. El tono reduce la saturación de las luces intensas.
 
 **Plano de sombra bajo el montaje** añade un suelo invisible a −5 mm: solo aparece su sombra. No sustituye los suelos reales de Mecánica. Desactívalo si la pieza está por debajo de esa altura. **Fondo transparente en PNG** conserva la cobertura de los bordes y la sombra para componer en Rodaje; con el fondo desactivado se ve el HDRI. MP4 y GIF siguen componiendo cualquier alfa restante sobre fondo oscuro.
 
 **Vista previa de Render final** muestra el instante actual a 640 × 360, refinándolo por muestras dentro del diálogo, sin crear archivos de salida ni cambiar el montaje. Vuelve a pulsar después de modificar las opciones. Cerrar el diálogo cancela el cálculo. Durante la exportación, la miniatura de la cola también se refina y muestra el número de muestras; pausar interrumpe entre muestras y no publica un cuadro parcial.
 
-Las opciones quedan guardadas por trabajo. Cambiar muestras, exposición, HDRI o plano de sombra impide reanudar los PNG anteriores para no mezclar calidades: elige otra carpeta para exportar con las nuevas opciones. Los cuadros originales se conservan. Render final no cambia el render en tiempo real del lienzo. La rugosidad de esta primera versión es uniforme; no hay trazado de rayos, refracción ni cáusticas. Las sombras y la oclusión dependen del encuadre: no reemplazan a Cycles para escenas de gran extensión.
+Las opciones quedan guardadas por trabajo. Cambiar muestras, exposición, HDRI o plano de sombra impide reanudar los PNG anteriores para no mezclar calidades: elige otra carpeta para exportar con las nuevas opciones. Los cuadros originales se conservan. La vista con luces comparte el sombreado y AgX con el final; el final añade muestreo y oclusión. La rugosidad viene del material y su textura; no hay trazado de rayos, refracción ni cáusticas. Las sombras y la oclusión dependen del encuadre: no reemplazan a Cycles para escenas de gran extensión.

@@ -14,8 +14,8 @@ namespace Unicomp.App.Tests;
 
 public class FinalRenderRevisionTests
 {
-    [Fact]
-    public void Project_lighting_does_not_change_final_pixels_or_duplicate_observed_draws()
+    [AgxFact]
+    public void Project_lighting_changes_final_pixels_without_duplicating_observed_draws()
     {
         var session = new EditorSession(AnimationRenderLibrary.Load());
         using var live = session.Live;
@@ -39,13 +39,13 @@ public class FinalRenderRevisionTests
         session.Views.Assembly.Lighting = new() { Shadows = true, Lights = [new() { Kind = LightKind.Sun, Energy = 4 }],
             Hdri = [.. System.Text.Encoding.ASCII.GetBytes("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n"), 0, 128, 0, 129] };
         scene.Prepare(0); // Deja recursos de F12 enlazados antes de entrar en A4.
-        Assert.Equal(before, Render());
+        Assert.NotEqual(before, Render());
         Assert.Equal(expected.Count, counts.Count);
         foreach (var (mesh, count) in expected) Assert.Equal(count, counts[mesh]);
     }
 
-    [Fact]
-    public unsafe void Final_draw_keeps_shadow_environment_brdf_and_noncomparison_samplers()
+    [AgxFact]
+    public unsafe void Final_draw_keeps_surface_shadow_environment_brdf_and_sampler_slots()
     {
         using var gpu = GpuDevice.Create();
         using var renderer = new SceneRenderer(gpu);
@@ -63,30 +63,29 @@ public class FinalRenderRevisionTests
         {
             Draw();
             draws++;
-            ID3D11ShaderResourceView** views = stackalloc ID3D11ShaderResourceView*[3];
-            gpu.Context->PSGetShaderResources(1, 3, views);
+            if (draws % 2 != 0) return;
+            ID3D11ShaderResourceView** views = stackalloc ID3D11ShaderResourceView*[7];
+            gpu.Context->PSGetShaderResources(0, 7, views);
             try
             {
-                Assert.True(views[1] != null && views[2] != null);
-                if (draws % 2 == 0) Assert.True(views[0] != null);
+                for (int i = 0; i < 4; i++) Assert.True(views[i] == null);
+                for (int i = 4; i < 7; i++) Assert.True(views[i] != null);
             }
-            finally { for (int i = 0; i < 3; i++) GpuDevice.Release(ref views[i]); }
-            gpu.Context->PSGetShaderResources(4, 2, views);
-            try { Assert.True(views[0] == null && views[1] == null); }
-            finally { for (int i = 0; i < 2; i++) GpuDevice.Release(ref views[i]); }
-            ID3D11SamplerState** samplers = stackalloc ID3D11SamplerState*[2];
-            gpu.Context->PSGetSamplers(0, 2, samplers);
+            finally { for (int i = 0; i < 7; i++) GpuDevice.Release(ref views[i]); }
+            ID3D11SamplerState** samplers = stackalloc ID3D11SamplerState*[3];
+            gpu.Context->PSGetSamplers(0, 3, samplers);
             try
             {
-                for (int i = 0; i < 2; i++)
+                for (int i = 0; i < 3; i++)
                 {
                     Assert.True(samplers[i] != null);
                     D3D11_SAMPLER_DESC desc;
                     samplers[i]->GetDesc(&desc);
-                    Assert.Equal(D3D11_FILTER.D3D11_FILTER_MIN_MAG_MIP_LINEAR, desc.Filter);
+                    Assert.Equal(i == 1 ? D3D11_FILTER.D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT
+                        : D3D11_FILTER.D3D11_FILTER_MIN_MAG_MIP_LINEAR, desc.Filter);
                 }
             }
-            finally { for (int i = 0; i < 2; i++) GpuDevice.Release(ref samplers[i]); }
+            finally { for (int i = 0; i < 3; i++) GpuDevice.Release(ref samplers[i]); }
             ID3D11BlendState* blend = null;
             gpu.Context->OMGetBlendState(&blend, null, null);
             try { Assert.True(blend == null); }
@@ -94,8 +93,8 @@ public class FinalRenderRevisionTests
         }, (_, pixels) => result = pixels, CancellationToken.None, new() { Samples = 2, ShadowPlane = false, AmbientOcclusion = false });
         int center = (32 * 64 + 32) * 4;
         Assert.Equal(255, result[center + 3]);
-        Assert.True(result[center] > 80);
-        Assert.True(result[center + 2] > 80);
+        Assert.True(result[center + 1] > result[center] + 30);
+        Assert.True(result[center + 1] > result[center + 2] + 30);
     }
 
     [FinalRenderDebugFact]
@@ -129,7 +128,7 @@ public class FinalRenderRevisionTests
         finally { GpuDevice.Release(ref messages); }
     }
 
-    [Theory]
+    [AgxTheory]
     [InlineData((int)AnimationExportFormat.Png, true, true)]
     [InlineData((int)AnimationExportFormat.Png, false, false)]
     [InlineData((int)AnimationExportFormat.Mp4, true, false)]
@@ -151,7 +150,7 @@ public class FinalRenderRevisionTests
     }
 }
 
-public sealed class FinalRenderDebugFactAttribute : FactAttribute
+public sealed class FinalRenderDebugFactAttribute : AgxFactAttribute
 {
     public FinalRenderDebugFactAttribute()
     {

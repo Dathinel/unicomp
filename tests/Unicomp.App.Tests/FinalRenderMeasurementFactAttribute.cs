@@ -1,6 +1,6 @@
 namespace Unicomp.App.Tests;
 
-public sealed class FinalRenderMeasurementFactAttribute : FactAttribute
+public sealed class FinalRenderMeasurementFactAttribute : AgxFactAttribute
 {
     public FinalRenderMeasurementFactAttribute()
     {

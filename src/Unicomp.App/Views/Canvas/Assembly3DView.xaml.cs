@@ -403,7 +403,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             _swapChain!.Resize(PixelWidth(), PixelHeight(), Viewport.CompositionScaleX, Viewport.CompositionScaleY);
         }
 
-        _renderer!.Lighting = Session?.Views.Assembly.Lighting;
+        _renderer!.Lighting = Session?.Views.Assembly.Lighting ?? Unicomp.Core.Meshes.SceneLighting.Studio;
         PrepareSceneShadows(Camera);
         _renderer.Begin(_swapChain!, Camera);
         DrawScene(Camera);
@@ -421,7 +421,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         try
         {
             camera ??= Camera;
-            _renderer!.Lighting = Session?.Views.Assembly.Lighting;
+            _renderer!.Lighting = Session?.Views.Assembly.Lighting ?? Unicomp.Core.Meshes.SceneLighting.Studio;
             PrepareSceneShadows(camera);
             return _renderer.RenderToTexture(width, height, camera, () => DrawScene(camera));
         }

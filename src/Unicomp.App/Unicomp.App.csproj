@@ -45,7 +45,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Shaders\*.hlsl" LogicalName="Unicomp.App.Shaders.%(Filename).hlsl" />
+    <EmbeddedResource Include="Shaders\*.hlsl;Shaders\*.hlsli" LogicalName="Unicomp.App.Shaders.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

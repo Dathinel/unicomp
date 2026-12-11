@@ -42,7 +42,7 @@ public class FinalRenderTests
         }
     }
 
-    [Fact]
+    [AgxFact]
     public void Accumulation_averages_linear_premultiplied_values_before_tone_mapping()
     {
         Vector4 mean = FinalAccumulation.Add(default, new(8, 0, 0, 1), 1);
@@ -78,7 +78,7 @@ public class FinalRenderTests
     [InlineData(65)]
     public void Invalid_sample_count_is_rejected(int samples) => Assert.Throws<ArgumentOutOfRangeException>(() => new FinalRenderSettings { Samples = samples }.Validate());
 
-    [Fact]
+    [AgxFact]
     public void Standalone_preview_refines_a_snapshot_without_writing_outputs_or_changing_the_editor()
     {
         string library = AnimationRenderLibrary.Directory;
@@ -100,7 +100,7 @@ public class FinalRenderTests
             new(), 0, (_, _, _) => Assert.Fail("No debe publicar tras cancelar."), stop.Token));
     }
 
-    [Fact]
+    [AgxFact]
     public void Png_resume_keeps_valid_frames_and_rejects_changed_final_exposure()
     {
         string library = AnimationRenderLibrary.Directory;
@@ -133,7 +133,7 @@ public class FinalRenderTests
         finally { Directory.Delete(folder, recursive: true); }
     }
 
-    [Fact]
+    [AgxFact]
     public void Final_gpu_empty_scene_has_transparency_hdri_exposure_and_recovers_after_cancellation()
     {
         using var gpu = GpuDevice.Create();
@@ -157,7 +157,7 @@ public class FinalRenderTests
         Assert.All(Render(options), p => Assert.Equal(0, p));
     }
 
-    [Fact]
+    [AgxFact]
     public void Final_gpu_accumulates_subpixel_coverage_and_preserves_opaque_surface_alpha()
     {
         using var gpu = GpuDevice.Create();
@@ -179,7 +179,7 @@ public class FinalRenderTests
         Assert.Contains(Enumerable.Range(0, 64 * 64).Select(i => result[i * 4 + 3]), alpha => alpha is > 0 and < 255);
     }
 
-    [Fact]
+    [AgxFact]
     public void Final_gpu_shadow_catcher_only_adds_shadow_and_screen_occlusion_darkens_contacts()
     {
         using var gpu = GpuDevice.Create();

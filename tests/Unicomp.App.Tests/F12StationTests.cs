@@ -10,7 +10,7 @@ namespace Unicomp.App.Tests;
 
 public class F12StationTests
 {
-    [Fact]
+    [AgxFact]
     public void La_estacion_se_ensambla_en_diez_segundos_de_MP4_real()
     {
         string root = NoLooseColorsTest.RepositoryRoot();

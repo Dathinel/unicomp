@@ -20,10 +20,12 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Unicomp.Tests" />
+    <Compile Include="..\AgxFactAttribute.cs" Link="AgxFactAttribute.cs" />
     <None Include="..\escenarios\**\*" Link="escenarios\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <!-- A3: render a texturas D3D sin crear ventanas ni SwapChainPanel. -->
     <Compile Include="..\..\src\Unicomp.App\Gpu\*.cs" Exclude="..\..\src\Unicomp.App\Gpu\SwapChainPanelNative.cs" Link="Gpu\%(Filename)%(Extension)" />
-    <EmbeddedResource Include="..\..\src\Unicomp.App\Shaders\*.hlsl" LogicalName="Unicomp.App.Shaders.%(Filename).hlsl" />
+    <EmbeddedResource Include="..\..\src\Unicomp.App\Shaders\*.hlsl;..\..\src\Unicomp.App\Shaders\*.hlsli" LogicalName="Unicomp.App.Shaders.%(Filename)%(Extension)" />
     <None Include="..\Unicomp.Core.Tests\Datos\catalogo.json" Link="Datos\catalogo.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Unicomp.Core.Tests\Datos\catalogo-f4.json" Link="Datos\catalogo-f4.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Unicomp.Core.Tests\Datos\catalogo-f6.json" Link="Datos\catalogo-f6.json" CopyToOutputDirectory="PreserveNewest" />

@@ -106,7 +106,7 @@ internal sealed partial class AnimationRenderScene : IDisposable
             _camera.Through = (Matrix4x4.CreateLookAt(view.Eye, view.Target, up), view.Fov, 0);
         }
         else _camera.Through = null;
-        _renderer.Lighting = _session.Views.Assembly.Lighting;
+        _renderer.Lighting = _session.Views.Assembly.Lighting ?? Unicomp.Core.Meshes.SceneLighting.Studio;
         _renderer.PrepareShadows(_camera, Draw);
         return _camera;
     }

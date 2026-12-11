@@ -8,7 +8,7 @@ namespace Unicomp.App.Tests;
 
 public sealed class AnimationRenderLifecycleTests
 {
-    [Theory]
+    [AgxTheory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Png_publication_recovery_repairs_missing_or_damaged_frames(bool missing)
@@ -72,7 +72,7 @@ public sealed class AnimationRenderLifecycleTests
         finally { Directory.Delete(folder, true); }
     }
 
-    [Fact]
+    [AgxFact]
     public async Task Encoding_has_durable_staging_ownership_before_the_first_frame()
     {
         string folder = Folder();

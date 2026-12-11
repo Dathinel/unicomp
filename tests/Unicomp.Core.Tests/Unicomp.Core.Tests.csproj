@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Unicomp.Tests" />
+    <Compile Include="..\AgxFactAttribute.cs" Link="AgxFactAttribute.cs" />
     <None Include="Datos\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

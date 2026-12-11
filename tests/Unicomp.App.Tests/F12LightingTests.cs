@@ -20,7 +20,7 @@ public class F12LightingTests
     public void Los_atajos_de_malla_distinguen_Control(Windows.System.VirtualKey key, bool control, string? expected) =>
         Assert.Equal(expected, Unicomp.App.Views.Mechanics.Logic.PartPanel.MeshShortcut(key, control));
 
-    [Fact]
+    [AgxFact]
     public void Cuatro_luces_suman_y_el_HDRI_funciona_sin_luces_directas()
     {
         using var gpu = GpuDevice.Create(); using var renderer = new SceneRenderer(gpu);
@@ -40,7 +40,15 @@ public class F12LightingTests
         int center = (32 * 64 + 32) * 4;
         byte[] single = Render(lighting);
         byte[] four = Render(lighting with { Lights = [light, light, light, light] });
-        Assert.InRange((int)four[center], single[center] * 4 - 3, single[center] * 4 + 3);
+        float low = 0, high = 10;
+        for (int i = 0; i < 30; i++)
+        {
+            float middle = (low + high) / 2;
+            if (Unicomp.Core.Animation.Agx.Transform(new(middle)).Z < single[center] / 255f) low = middle;
+            else high = middle;
+        }
+        float expected = Unicomp.Core.Animation.Agx.Transform(new((low + high) * 2)).Z * 255;
+        Assert.InRange((float)four[center], expected - 3, expected + 3);
         byte[] hdr = [.. System.Text.Encoding.ASCII.GetBytes("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n"), 0, 128, 0, 129];
         byte[] environment = Render(new() { Lights = [], Ambient = 1, Hdri = hdr });
         Assert.True(environment[center + 1] > environment[center] + 100);
@@ -69,7 +77,7 @@ public class F12LightingTests
         Assert.Equal(before, renderer.RenderToTexture(64, 64, camera, Draw));
     }
 
-    [Fact]
+    [AgxFact]
     public void La_caja_proyecta_una_sombra_sobre_el_plano()
     {
         using var gpu = GpuDevice.Create(); using var renderer = new SceneRenderer(gpu);
@@ -100,7 +108,7 @@ public class F12LightingTests
         Assert.True(unchanged > 10);
     }
 
-    [Fact]
+    [AgxFact]
     public void Las_luces_y_las_sombras_cambian_el_render_sin_abrir_ventanas()
     {
         using var gpu = GpuDevice.Create(); using var renderer = new SceneRenderer(gpu);

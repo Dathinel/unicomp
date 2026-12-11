@@ -95,12 +95,14 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         public LightVectors LightPositions;
         public LightVectors LightDirections;
         public LightVectors LightColors;
+        public IrradianceVectors Sh;
+        public Vector4 Ibl;
     }
 
     // Una vez por proceso: el bytecode no depende del dispositivo.
     private static readonly Lazy<(byte[] Vs, byte[] Ps, byte[] LabelVs, byte[] LabelPs, byte[] IdPs)> Bytecode = new(() =>
     {
-        string source = ShaderCompiler.Load("Model.hlsl");
+        string source = Agx.Shader + "\n" + ShaderCompiler.Load("Lighting.hlsli") + "\n" + ShaderCompiler.Load("Model.hlsl");
         string labelSource = ShaderCompiler.Load("Label.hlsl");
         return (ShaderCompiler.Compile(source, "VsMain", "vs_5_0", "Model.hlsl"), ShaderCompiler.Compile(source, "PsMain", "ps_5_0", "Model.hlsl"),
             ShaderCompiler.Compile(labelSource, "VsMain", "vs_5_0", "Label.hlsl"), ShaderCompiler.Compile(labelSource, "PsMain", "ps_5_0", "Label.hlsl"),
@@ -343,12 +345,12 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         }
 
         ID3D11DeviceContext* context = _gpu.Context;
-        if (_final is not null && !_finalShadowPass) ObserveDraw?.Invoke(mesh, world, tint);
+        if (_final is not null && !_shadowPass) ObserveDraw?.Invoke(mesh, world, tint);
         var frame = new Frame
         {
             World = world,
             ViewProjection = _viewProjection,
-            LightDirection = _final is null ? Vector3.Normalize(new Vector3(-0.5f, -1f, -0.7f)) : _finalLight,
+            LightDirection = Vector3.Normalize(new Vector3(-0.5f, -1f, -0.7f)),
             Tint = tint,
             BaseColor = mesh.Surface is { } surface ? new(surface.BaseColor[0], surface.BaseColor[1], surface.BaseColor[2], surface.BaseColor[3]) : Vector4.One,
             Material = mesh.Surface is { } material ? new(material.Metallic, material.Roughness, 0, 1) : Vector4.Zero,
@@ -356,19 +358,16 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             Eye = new(_eye, 0),
             TextureFlags = new(mesh.ColorTexture != null ? 1 : 0, mesh.NormalTexture != null ? 1 : 0, mesh.MetallicRoughnessTexture != null ? 1 : 0, mesh.EmissionTexture != null ? 1 : 0),
         };
-        if (_final is null && !_drawingIds)
+        if (!_shadowPass && !_drawingIds)
         {
-            context->OMSetBlendState(mesh.Surface is not null ? _blend : null, null, 0xFFFFFFFF);
+            context->OMSetBlendState(_final is null && mesh.Surface is not null ? _blend : null, null, 0xFFFFFFFF);
             ID3D11ShaderResourceView** textures = stackalloc ID3D11ShaderResourceView*[4] { mesh.ColorTexture, mesh.NormalTexture, mesh.MetallicRoughnessTexture, mesh.EmissionTexture };
             context->PSSetShaderResources(0, 4, textures);
             ID3D11SamplerState* sampler = _sampler; context->PSSetSamplers(0, 1, &sampler);
         }
-        if (_final is null)
-        {
-            FillLighting(ref frame);
-            BindLighting();
-        }
-        else BindFinalMesh();
+        BindLighting();
+        FillLighting(ref frame);
+        if (_final is not null) BindFinalMesh();
         context->UpdateSubresource((ID3D11Resource*)_constants, 0, null, &frame, 0, 0);
         uint stride = (uint)sizeof(Vertex);
         uint offset = 0;
@@ -442,7 +441,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// <summary>Rótulos visibles por prioridad, sin rectángulos superpuestos en pantalla; intenta niveles hacia fuera del cuerpo antes de ocultarlos.</summary>
     public int DrawOverlays(IReadOnlyList<OverlayLabel> labels)
     {
-        if (_finalShadowPass) return 0;
+        if (_shadowPass) return 0;
         if (_atlas is null) return 0;
         var candidates = new List<LabelCandidate>();
         var centers = new Dictionary<int, (Vector3 World, Vector2 Screen, float Scale)>();
@@ -491,7 +490,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
     private int DrawLabels(IReadOnlyList<(string Text, Vector3 Position)> labels, float width, LabelStyle style, Vector3 right, Vector3 up, Vector4 tint, float backdrop, bool occluded, float lift)
     {
-        if (_finalShadowPass) return 0;
+        if (_shadowPass) return 0;
         if (labels.Count == 0 || _atlas is null)
         {
             return 0;
@@ -531,7 +530,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// </summary>
     public void DrawImage(string key, int width, int height, byte[] rgba, Vector3 topLeft, Vector3 topRight, Vector3 bottomRight, Vector3 bottomLeft)
     {
-        if (_finalShadowPass || _shadowPass) return;
+        if (_shadowPass) return;
         ArgumentNullException.ThrowIfNull(rgba);
         if (rgba.Length < width * height * 4) return;
         if (!_images.TryGetValue(key, out var image) || image.Width != width || image.Height != height)
@@ -581,7 +580,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// <summary>Cuadriláteros texturizados con el pipeline de los rótulos (alfa premultiplicada).</summary>
     private void DrawQuads(LabelVertex[] vertices, int count, ID3D11ShaderResourceView* view, Vector4 tint, float backdrop, ID3D11DepthStencilState* depth)
     {
-        if (_finalShadowPass || _shadowPass) return;
+        if (_shadowPass) return;
         ID3D11DeviceContext* context = _gpu.Context;
         uint bytes = (uint)(count * sizeof(LabelVertex));
         if (bytes > _labelCapacity)
@@ -629,6 +628,10 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         GpuDevice.Release(ref _shadowDepth);
         GpuDevice.Release(ref _shadowSampler);
         GpuDevice.Release(ref _environment);
+        GpuDevice.Release(ref _brdf);
+        GpuDevice.Release(ref _environmentSampler);
+        GpuDevice.Release(ref _brdfSampler);
+        GpuDevice.Release(ref _agxLut);
         _atlas?.Dispose();
         _atlas = null;
         GpuDevice.Release(ref _rasterizer);

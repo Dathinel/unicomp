@@ -247,7 +247,7 @@ internal static class AnimationExporter
         var catalog = session.Views.Catalog;
         if (request.FinalRender is { } final)
             hash.AppendData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture,
-                $"A4-v1|{final.Samples}|{final.Exposure:R}|{final.EnvironmentStrength:R}|{final.EnvironmentRotation:R}|{final.Shadows}|{final.AmbientOcclusion}|{final.ShadowPlane}|{final.GroundY:R}")));
+                $"A4-v2|{final.Samples}|{final.Exposure:R}|{final.EnvironmentStrength:R}|{final.EnvironmentRotation:R}|{final.Shadows}|{final.AmbientOcclusion}|{final.ShadowPlane}|{final.GroundY:R}")));
         var files = session.Views.Circuit.Components.Select(c => catalog.Get(c.DefinitionId).File)
             .Concat(new[] { catalog.Find("Protoboard_830")?.File, catalog.Find("Protoboard_400")?.File })
             .Concat(library.Scan.Packages.SelectMany(p => p.Manifest.Items

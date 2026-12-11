@@ -2,6 +2,13 @@
 
 ## Sin publicar
 
+### A4-v2: iluminación compartida y AgX de Blender 5.1
+
+- Render final usa las luces, sombras, HDRI, materiales y texturas del montaje, con un único entorno GPU, mapa de sombras y sombreado compartido con F12. Los montajes sin luces usan Studio; las demás vistas sin iluminación conservan su aspecto.
+- Previa con luces y final usan AgX del display sRGB de Blender 5.1 mediante LUT tetraédrica. `build/obtener-agx.ps1` genera la LUT local y su SHA-256; no se versiona y su distribución queda pendiente de licencia.
+- Conserva acumulación lineal, muestras Halton, AO, fondo, plano captador, progreso y cancelación. Las superficies del final siguen opacas incluso con BaseColor alfa menor que 1. Identidad A4-v2 para impedir reanudar cuadros de la iluminación anterior.
+
+
 ### C6 (base): caja de la electrónica (10-dic-2026, codex/ucc6)
 
 - Planificador desde puertos, fijaciones, zonas y cables; caja con operaciones ordinarias y `Origin`, que sigue los componentes y bloquea al borrar uno. La caché usa `RegenVersion` 6.

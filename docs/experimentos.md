@@ -907,3 +907,23 @@ Unida a `main` en cf8ff04. Solución completa compilada con `-warnaserror`: 0 ad
 Se repite con `UNICOMP_MEDIR=1` y el filtro `FinalRenderMeasurement` (sin esa variable la prueba se omite); deja `TestResults/evidencias-a4/medicion.txt`.
 
 La [comparación disponible](evidencias-a4/comparacion.png) es **histórica, del 23-nov**, a 1600 × 510 y 103.597 bytes. También son históricos `medicion.txt`, `cycles.txt` y los registros sin prefijo `integracion-`; no acreditan el rendimiento con paquetes. Los dos PNG 4K se excluyen de Git. Detalles de integración y límites en [informe-a4.md](informe-a4.md).
+
+
+## A4-v2: iluminación compartida y AgX de Blender 5.1 (11-dic)
+
+Medido en `codex/ucluz`, sin abrir ventanas, con `turno.ps1 -Clase pesado`, `DOTNET_PROCESSOR_COUNT=2` y compilación de la solución con `-warnaserror` (0 advertencias, 0 errores). Las mediciones HDRI y 4K se ejecutaron por separado del filtro de regresión.
+
+| Comprobación | Resultado |
+|---|---|
+| Filtro solicitado de iluminación, animación y AgX | 48 Core y 119 App superadas; la medición 4K se omite en ese filtro y pasa después por separado |
+| AgX CPU frente a los 14 puntos OCIO de Blender 5.1 | Error máximo aproximado 0,0000171; tolerancia 0,001. Gris 0,18: 0,461326 frente a 0,461320 |
+| Media central de previa y final, con/sin Surface, luz roja/azul, Studio y textura t0 | Diferencia máxima 0,000520825 (0,133/255); límite 4/255 |
+| AgX GPU frente a CPU, usando emisión lineal | Cuatro colores dentro de 0,002 por canal; previa y final coinciden en sus medias |
+| Radiance 4096 × 2048 → 512 × 256, SH y mips GGX | 0,845 s; preserva la radiancia constante. Los 64 vectores de muestreo se calculan una vez por mip |
+| LUT local, float32 RGB, 57³ | 185.193 entradas; 2.222.320 bytes, incluido el encabezado; SHA-256 `2eb8fac9f7bd9ee2d3d3dd47f52ff362660f721ccdfabc7d2b464895209543b1` |
+
+En la NVIDIA GeForce RTX 3050 Laptop GPU, 3840 × 2160 con 64 muestras: preparación **0,350 s**, render con compilación fría de shaders finales y 27 vistas progresivas **4,232 s**, PNG **0,135 s**, total **4,367 s** (< 30 s). Se inspeccionó el PNG de la estación. Los archivos locales quedan en `TestResults/evidencias-a4` y los TRX en `bin/ucluz/results`, fuera de Git.
+
+La comparación integral de la imagen con Cycles no se ejecutó; `build/comparar-a4.py` fija ahora display sRGB, AgX sin look, exposición 0 y gamma 1. La paridad del transformado de color queda cubierta por la tabla de Blender y las pruebas GPU/CPU. La LUT no se versiona; su distribución sigue pendiente de la decisión de licencia indicada en `legal.md`.
+
+La ampliación a la suite completa se detuvo al encontrar el hook del encargo que rechaza escrituras de refs de Git (`cuadrilla: git bloqueado en el encargo: no se escriben refs`) en las pruebas de colaboración. También hubo fallos por ausencia de `dist/biblioteca/catalogo.json`, la biblioteca antigua. No se eludió el hook. Se detuvieron el trabajador y sus procesos hijos; la suite completa quedó inconclusa y `build/escenarios.ps1` no llegó a ejecutarse. Estos límites no afectan a los resultados del filtro solicitado ni a las mediciones anteriores.

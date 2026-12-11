@@ -27,6 +27,13 @@ public sealed record SceneLight
 
 public sealed record SceneLighting
 {
+    public static SceneLighting Studio { get; } = new()
+    {
+        // 1,8 de difuso anterior = 2 × energía × (1 - 0,04) / pi.
+        Lights = [new() { Direction = [-.5f, -1, -.7f], Energy = 2.945243f, Size = .05f }],
+        Ambient = .8f,
+    };
+
     public List<SceneLight> Lights { get; init; } = [new()];
     public bool Shadows { get; init; } = true;
     public byte[]? Hdri { get; init; }
