@@ -924,6 +924,8 @@ Medido en `codex/ucluz`, sin abrir ventanas, con `turno.ps1 -Clase pesado`, `DOT
 
 En la NVIDIA GeForce RTX 3050 Laptop GPU, 3840 × 2160 con 64 muestras: preparación **0,350 s**, render con compilación fría de shaders finales y 27 vistas progresivas **4,232 s**, PNG **0,135 s**, total **4,367 s** (< 30 s). Se inspeccionó el PNG de la estación. Los archivos locales quedan en `TestResults/evidencias-a4` y los TRX en `bin/ucluz/results`, fuera de Git.
 
+Repetida en `main` (345bf505, AgX con el `.cube` de Blender 5.1, luces de F12 como un solo sistema; turno `medir`, 11-dic, tarde): preparación **0,451 s**, render con compilación fría y 27 vistas previas **4,014 s**, PNG **0,135 s**, total **4,149 s** (< 30 s), con `dist/paquetes/biblioteca`.
+
 La comparación integral de la imagen con Cycles no se ejecutó; `build/comparar-a4.py` fija ahora display sRGB, AgX sin look, exposición 0 y gamma 1. La paridad del transformado de color queda cubierta por la tabla de Blender y las pruebas GPU/CPU. La LUT no se versiona; su distribución sigue pendiente de la decisión de licencia indicada en `legal.md`.
 
 La ampliación a la suite completa se detuvo al encontrar el hook del encargo que rechaza escrituras de refs de Git (`cuadrilla: git bloqueado en el encargo: no se escriben refs`) en las pruebas de colaboración. También hubo fallos por ausencia de `dist/biblioteca/catalogo.json`, la biblioteca antigua. No se eludió el hook. Se detuvieron el trabajador y sus procesos hijos; la suite completa quedó inconclusa y `build/escenarios.ps1` no llegó a ejecutarse. Estos límites no afectan a los resultados del filtro solicitado ni a las mediciones anteriores.
