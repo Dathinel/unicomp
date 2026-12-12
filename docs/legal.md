@@ -182,7 +182,7 @@ Revisión de la ronda F0.6, hecha sobre los archivos de licencia de cada reposit
 - [x] La biblioteca 3D se publica en `biblioteca\` dentro del zip de la release; no se versiona en el repositorio.
 - [x] Poner el aviso CC BY 4.0 **dentro** de la entrega de la biblioteca: `dist\biblioteca\LICENCIA.md` (17-nov).
 - [ ] Confirmar con un abogado la convivencia de la GPLv3 con los términos del Windows App SDK antes de publicar **binarios** (publicar el código fuente no depende de esto). Daniel decidió el 11-dic publicar la prerelease con binarios sin esperar la respuesta; sigue pendiente la consulta al abogado sobre la cláusula 3.b de la licencia del Windows App SDK (términos que protejan a Microsoft «al menos tanto como este acuerdo»).
-- [ ] Wasmtime trae dependencias con MPL-2.0: el `THIRD-PARTY-wasmtime.txt` sale de `cargo about` sobre el crate de la API C en la etiqueta exacta de la versión que se distribuye.
+- [x] `THIRD-PARTY-wasmtime.txt` sale de `cargo about` (0.9.3) sobre `crates/c-api` de Wasmtime `v50.0.1` con sus features por defecto (`buildvisos-wasmtime.ps1`, Rust en `.entornoust`): 277 crates, todos permisivos (Apache-2.0, MIT, ISC, Unicode-3.0, BSD-3, CDLA-Permissive-2.0, Zlib); **ninguno MPL-2.0** (11-dic).
 - [x] Aviso de Open CASCADE en «Acerca de» (excepción OCCT 1.0) y zip de la fuente de OCCT 8.0.1 adjunto a cada release (sección del kernel del CAD, arriba).
 - [x] Acompañar el ejecutable de los avisos MIT del runtime de .NET y de TerraFX, y de los avisos de terceros del runtime: `build/avisos-terceros.ps1`, integrado en `Publicar`, genera `AVISOS-TERCEROS.txt` desde `build/avisos-terceros.json` y exige cobertura de cada binario (11-dic-2026). Cabecera legal en borrador para revisión de Claude.
 - [ ] Auditoría del 11-dic: no se encontraron secretos; quedan rutas de la máquina del autor en documentos de diseño y scripts auxiliares, incluida la ruta de modelado que usa `build\exportar-biblioteca.py`.
@@ -191,7 +191,7 @@ Revisión de la ronda F0.6, hecha sobre los archivos de licencia de cada reposit
 - [x] Renode: no aplica a la prerelease 0.1.0; no se distribuye.
 - [x] Ninguna imagen de firmware (`.bin`) en git; no se distribuyen imágenes de firmware en esta prerelease.
 - [x] Incluir el aviso MIT de Jolt y el LICENSE de Wasmtime en `AVISOS-TERCEROS.txt`, además de sus textos junto a las DLL (11-dic-2026). El envoltorio propio enlaza Jolt directamente; no se entrega joltc.
-- [ ] Pendiente: generar `THIRD-PARTY-wasmtime.txt` con `cargo about` e incorporarlo a la tabla. Por decisión de este encargo, su ausencia no bloquea el generador; Wasmtime lleva entretanto `LICENSE-wasmtime.txt`.
+- [x] `THIRD-PARTY-wasmtime.txt` va junto a `wasmtime.dll` y en los `textos` de Wasmtime de `buildvisos-terceros.json` (11-dic).
 - [x] Completar los avisos de Jolt/Wasmtime en «Acerca de».
 - [x] AgX: la entrada de `avisos-terceros.json` pasa de `agx/agx-lut.bin` (`NOASSERTION`) a `agx/AgX_Base_sRGB.cube` con su `.txt` (`GPL-3.0-or-later`) (unido el 11-dic; el publicado lleva `agx\` y `licenses\` con 11 textos).
 - [x] Revisar los términos de Windows SDK .NET: su `.nuspec` remite a https://aka.ms/WinSDKLicenseURL, además de la MIT del código CsWinRT. Ambos textos se incluyen en `licenses\`.

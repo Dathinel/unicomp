@@ -48,6 +48,7 @@ New-Item -ItemType Directory -Force -Path $bin | Out-Null
 Copy-Item -LiteralPath (Join-Path $fuente 'lib\wasmtime.dll') -Destination $bin
 # Apache-2.0 §4: la licencia viaja con la DLL (docs\legal.md).
 Copy-Item -LiteralPath (Join-Path $fuente 'LICENSE') -Destination (Join-Path $bin 'LICENSE-wasmtime.txt')
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'licencias\THIRD-PARTY-wasmtime.txt') -Destination (Join-Path $bin 'THIRD-PARTY-wasmtime.txt')
 Paso ("native\bin\wasmtime\wasmtime.dll: {0:0.00} MB" -f ((Get-Item (Join-Path $bin 'wasmtime.dll')).Length / 1MB))
 Paso 'Listo.'
 exit 0

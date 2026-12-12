@@ -1,0 +1,22 @@
+Avisos de terceros de wasmtime.dll (API C de Wasmtime, generado con cargo-about)
+================================================================================
+
+Los crates de Rust siguientes van compilados dentro de wasmtime.dll. La fuente
+exacta de cada uno está en https://crates.io/crates/<nombre>/<versión>; la de
+Wasmtime, en https://github.com/bytecodealliance/wasmtime (etiqueta de la versión).
+
+{{#each overview}}
+- {{{name}}} ({{count}} crates)
+{{/each}}
+
+{{#each licenses}}
+--------------------------------------------------------------------------------
+{{{name}}} ({{id}})
+Usado por:
+{{#each used_by}}
+  - {{crate.name}} {{crate.version}}
+{{/each}}
+
+{{{text}}}
+
+{{/each}}

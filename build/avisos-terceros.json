@@ -72,6 +72,7 @@
                             "copyright":  "Microsoft Corporation y los titulares indicados en NOTICE.txt",
                             "dondeVa":  "raiz y recursos de idioma",
                             "archivos":  [
+                                             "Microsoft.UI.Xaml\\**",
                                              "af-ZA\\Microsoft.ui.xaml.dll.mui",
                                              "af-ZA\\Microsoft.UI.Xaml.Phone.dll.mui",
                                              "am-ET\\Microsoft.ui.xaml.dll.mui",
@@ -406,9 +407,10 @@
                                              "wasmtime\\wasmtime.dll"
                                          ],
                             "textos":  [
-                                           "%DIST%\\wasmtime\\LICENSE-wasmtime.txt"
+                                           "%DIST%\\wasmtime\\LICENSE-wasmtime.txt",
+                                           "%DIST%\\wasmtime\\THIRD-PARTY-wasmtime.txt"
                                        ],
-                            "nota":  "Pendiente: THIRD-PARTY-wasmtime.txt (cargo about), ver docs/legal.md."
+                            "nota":  "THIRD-PARTY-wasmtime.txt sale de cargo-about sobre crates/c-api en v50.0.1 (build/avisos-wasmtime.ps1): 277 crates, sin MPL."
                         },
                         {
                             "id":  "jolt",
@@ -547,6 +549,7 @@
                     "occt\\OCCT_LGPL_EXCEPTION.txt",
                     "manifold\\LICENSE-manifold.txt",
                     "wasmtime\\LICENSE-wasmtime.txt",
+                    "wasmtime\\THIRD-PARTY-wasmtime.txt",
                     "jolt\\LICENSE-jolt.txt"
                 ]
 }
