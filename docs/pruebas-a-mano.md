@@ -480,7 +480,7 @@ Montaje de partida: la estación por su guía, guardada con Archivo › Guardar 
 Exe publicado de `a1b0ba9`, ajustes limpios. Repaso corto (se paró por el contexto de la sesión):
 
 - **Bien:** «Componentes de Microsoft» sale antes de Inicio; «Acepto» lleva a Inicio con las 5 guías; abrir «LED básico» carga la guía (7 pasos) y el recorrido inicial; «Saltar el recorrido» funciona; colocar desde el catálogo (clic en «Resistencia 1k») muestra el fantasma verde, la barra explica la colocación y el clic la clava (`1 componente`); la guía marca el paso como cumplido.
-- **Fallo:** el botón «Colocar R1» del paso 1 de la guía no arranca la colocación (ni fantasma ni mensaje en la barra, y el clic en la placa no clava nada). Desde el catálogo sí funciona.
-- **Mejorable:** «Mostrar dónde» centra la cámara en los huecos marcados pero no se acerca: las marcas magenta quedan de 2–3 px y cuesta verlas.
+- **Falsa alarma:** «Colocar R1» sí funciona. La ventana de la app de Claude estaba encima del panel derecho y se llevaba los clics (la herramienta de capturas la oculta); pulsado por UI Automation arranca el fantasma en c10 y la barra lo explica. Para repetir pruebas con el ratón, que nada quede encima de Unicomp.
+- **Arreglado (97b200b2 y siguiente):** «Mostrar dónde» encuadra las marcas del paso con 15 mm de margen en vez de solo centrarlas.
 - **Por mirar:** el catálogo aparece vacío detrás del diálogo de términos hasta aceptarlo (¿carga diferida o simple orden de pintado?).
 - Sin probar: cables, simular, informe, «Acerca de» (el desplegable de Ayuda no salió en la captura de la herramienta).

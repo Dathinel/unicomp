@@ -29,34 +29,22 @@ public sealed class GuideInteractionTests
     }
 
     [Fact]
-    public async Task Guide_place_button_survives_hover_refresh_and_places_the_step_component()
+    public async Task Guide_place_puts_the_step_component_on_its_hole()
     {
         var session = LedSession();
-        var panel = new GuidePanelRefresh();
-        Func<bool>? button = null;
-        void Rebuild() => button = () => session.GuidePlace();
-        panel.Refresh(session, Rebuild);
-        var pressed = button;
         var hole = new Hole("c", 10);
         var ray = new Ray(session.Board.Position(hole).ToNumerics() + Vec3.UnitY * 0.1f, -Vec3.UnitY);
         session.MoveCursor(ray);
-        panel.Refresh(session, Rebuild);
-        Assert.Same(pressed, button);
-        Assert.True(button!());
+        Assert.True(session.GuidePlace());
         Assert.Equal(EditorMode.Place, session.Mode);
         Assert.Equal("Resistencia_1k", session.Placing);
         Assert.Equal(hole, session.Ghost!.Anchor);
-        panel.Refresh(session, Rebuild);
-        Assert.Same(pressed, button);
         session.Click(ray);
         await session.Analysis;
         Assert.Equal(EditorMode.Select, session.Mode);
         Assert.Equal("Resistencia_1k", session.Views.Circuit.Component(session.Selected!).DefinitionId);
         Assert.Equal(hole, session.Views.Layout.PlacementOf(session.Selected!)!.Anchor);
         Assert.True(session.GuideProgress!.Done[0]);
-        Assert.True(session.GuideNext());
-        panel.Refresh(session, Rebuild);
-        Assert.NotSame(pressed, button);
     }
 
     [Theory]
