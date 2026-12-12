@@ -474,3 +474,13 @@ Montaje de partida: la estación por su guía, guardada con Archivo › Guardar 
 - Exportar un MP4 con esas luces y una animación de la caja. Comprobar iluminación y sombra en distintos cuadros y 300 cuadros a 30/1 en la estación de diez segundos.
 - Con Blender instalado, usar Abrir detalle en Blender, editar y Devolver a Unicomp. Comprobar geometría y metadatos; sin Blender, comprobar el mensaje del panel.
 - Con Blender instalado, usar Render de calidad con Cycles para guardar una portada PNG con luces, HDRI y cámara configurada. Probar Cancelar Cycles y cerrar la app durante un render; no debe quedar Blender ejecutándose.
+
+## Repaso con ratón de Claude (12-dic-2026, prerelease 0.1.0)
+
+Exe publicado de `a1b0ba9`, ajustes limpios. Repaso corto (se paró por el contexto de la sesión):
+
+- **Bien:** «Componentes de Microsoft» sale antes de Inicio; «Acepto» lleva a Inicio con las 5 guías; abrir «LED básico» carga la guía (7 pasos) y el recorrido inicial; «Saltar el recorrido» funciona; colocar desde el catálogo (clic en «Resistencia 1k») muestra el fantasma verde, la barra explica la colocación y el clic la clava (`1 componente`); la guía marca el paso como cumplido.
+- **Fallo:** el botón «Colocar R1» del paso 1 de la guía no arranca la colocación (ni fantasma ni mensaje en la barra, y el clic en la placa no clava nada). Desde el catálogo sí funciona.
+- **Mejorable:** «Mostrar dónde» centra la cámara en los huecos marcados pero no se acerca: las marcas magenta quedan de 2–3 px y cuesta verlas.
+- **Por mirar:** el catálogo aparece vacío detrás del diálogo de términos hasta aceptarlo (¿carga diferida o simple orden de pintado?).
+- Sin probar: cables, simular, informe, «Acerca de» (el desplegable de Ayuda no salió en la captura de la herramienta).
