@@ -80,7 +80,7 @@ Revisión de la ronda F0.6: licencias leídas en el `LICENSE`/`COPYING` de cada 
 
 | Qué | Licencia | Por qué |
 |---|---|---|
-| **Biblioteca de componentes 3D** (`dist\biblioteca`: 163 modelos GLB y su `catalogo.json`, generados desde `D:\cosas uni\Modelado 3D` con `build\exportar-biblioteca.py`) | **CC BY 4.0**, con permiso añadido para lo que se produce con ellos (`dist\biblioteca\LICENCIA.md`) | Son obra propia: modelos construidos función por función desde medidas de ficha técnica (generadores procedurales escritos a mano), no modelos descargados. Se licencian aparte del código para que cualquiera pueda reutilizarlos fuera de Unicomp citando la autoría, sin arrastrar la GPLv3. |
+| **Biblioteca de componentes 3D** (`biblioteca\` en el zip de la release; se genera con `build\exportar-biblioteca.py` desde la carpeta de modelado del autor, indicada por `UNICOMP_MODELADO`) | **CC BY 4.0**, con permiso añadido para lo que se produce con ellos (`LICENCIA.md` dentro de la biblioteca) | Son obra propia: modelos construidos función por función desde medidas de ficha técnica (generadores procedurales escritos a mano), no modelos descargados. Se licencian aparte del código para que cualquiera pueda reutilizarlos fuera de Unicomp citando la autoría, sin arrastrar la GPLv3. |
 | **Guías de serie** (`guias\*.json`: LED básico, LED con pulsador, divisor con potenciómetro, ESP32 + FC-51) | **CC BY 4.0** | Textos y pasos propios, escritos para esta app; mismo criterio que la biblioteca. |
 | **Icono y logotipo** (`AppLogo`) | Obra propia, no se licencia con el código | Igual que en Rodaje: un derivado publicado debe usar nombre e iconos propios. |
 

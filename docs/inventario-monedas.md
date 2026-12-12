@@ -45,16 +45,16 @@ Prueba de fuego 2 (`hoja-de-ruta.md`). Inventario de solo lectura hecho por Gemi
 
 | Pieza / Descripción | Cant. | Material | Proceso | Archivo de origen |
 |---|:---:|---|---|---|
-| Chasis base carro, soportes motor/encoder/rodillos | 1 kit | PLA | Impresión 3D FDM | [chasis.scad](file:///D:/cosas%20uni/Micros/Micros%20teoria/github/Sensores-Teoria/proyecto-final/chasis_impreso/chasis.scad), STLs en `chasis_impreso/salida/stl_con_membrana/` |
-| Cuna de carga del carro (paredes izq/der, mampara, lengüeta) | 1 kit | PLA | Impresión 3D FDM | [chasis.scad](file:///D:/cosas%20uni/Micros/Micros%20teoria/github/Sensores-Teoria/proyecto-final/chasis_impreso/chasis.scad) |
-| Tubos de estructura (16×16 mm), nodos, codos y empalmes | 1 kit | PLA | Impresión 3D FDM | [estructura.scad](file:///D:/cosas%20uni/Micros/Micros%20teoria/github/Sensores-Teoria/proyecto-final/maqueta_impresa/scad/estructura.scad), [estructura_gen.scad](file:///D:/cosas%20uni/Micros/Micros%20teoria/github/Sensores-Teoria/proyecto-final/maqueta_impresa/scad/estructura_gen.scad) |
-| Remaches impresos de unión rápida | ~200 | PLA | Impresión 3D FDM | [comun.scad](file:///D:/cosas%20uni/Micros/Micros%20teoria/github/Sensores-Teoria/proyecto-final/maqueta_impresa/scad/comun.scad) |
-| Cinta de monedas (mesa, rodillos, laterales, embudos, desvío) | 1 kit | PLA | Impresión 3D FDM | [cinta_monedas.scad](file:///D:/cosas%20uni/Micros/Micros%20teoria/github/Sensores-Teoria/proyecto-final/maqueta_impresa/scad/cinta_monedas.scad) |
-| Almacén revólver (carrusel 6 tubos, puente, obturador) | 1 kit | PLA | Impresión 3D FDM | [almacen.scad](file:///D:/cosas%20uni/Micros/Micros%20teoria/github/Sensores-Teoria/proyecto-final/maqueta_impresa/scad/almacen.scad) |
-| Cinta de vasos (mesa, rodillos, cuna, soportes) | 1 kit | PLA | Impresión 3D FDM | [cinta_vasos.scad](file:///D:/cosas%20uni/Micros/Micros%20teoria/github/Sensores-Teoria/proyecto-final/maqueta_impresa/scad/cinta_vasos.scad) |
-| Pórtico superior (tubo tapas, leva/plato prensa, empujador) | 1 kit | PLA | Impresión 3D FDM | [tapas_prensa_empujador.scad](file:///D:/cosas%20uni/Micros/Micros%20teoria/github/Sensores-Teoria/proyecto-final/maqueta_impresa/scad/tapas_prensa_empujador.scad) |
-| Canaleta de entrega por gravedad y guías muelle de carga | 1 kit | PLA | Impresión 3D FDM | [canaleta_muelle.scad](file:///D:/cosas%20uni/Micros/Micros%20teoria/github/Sensores-Teoria/proyecto-final/maqueta_impresa/scad/canaleta_muelle.scad) |
-| Caja de control / gabinete (360×240×80 mm) | 1 | Acrílico 3 mm | Corte láser | [precios.yaml](file:///D:/cosas%20uni/Micros/Micros%20teoria/github/Sensores-Teoria/proyecto-final/config/precios.yaml#L330) |
+| Chasis base carro, soportes motor/encoder/rodillos | 1 kit | PLA | Impresión 3D FDM | chasis.scad, STLs en `chasis_impreso/salida/stl_con_membrana/` |
+| Cuna de carga del carro (paredes izq/der, mampara, lengüeta) | 1 kit | PLA | Impresión 3D FDM | chasis.scad |
+| Tubos de estructura (16×16 mm), nodos, codos y empalmes | 1 kit | PLA | Impresión 3D FDM | estructura.scad, estructura_gen.scad |
+| Remaches impresos de unión rápida | ~200 | PLA | Impresión 3D FDM | comun.scad |
+| Cinta de monedas (mesa, rodillos, laterales, embudos, desvío) | 1 kit | PLA | Impresión 3D FDM | cinta_monedas.scad |
+| Almacén revólver (carrusel 6 tubos, puente, obturador) | 1 kit | PLA | Impresión 3D FDM | almacen.scad |
+| Cinta de vasos (mesa, rodillos, cuna, soportes) | 1 kit | PLA | Impresión 3D FDM | cinta_vasos.scad |
+| Pórtico superior (tubo tapas, leva/plato prensa, empujador) | 1 kit | PLA | Impresión 3D FDM | tapas_prensa_empujador.scad |
+| Canaleta de entrega por gravedad y guías muelle de carga | 1 kit | PLA | Impresión 3D FDM | canaleta_muelle.scad |
+| Caja de control / gabinete (360×240×80 mm) | 1 | Acrílico 3 mm | Corte láser | precios.yaml |
 | Rodamientos 608ZZ (8×22×7 mm) para rodillos de cintas | 8 | Acero | Comercial | Catálogo ferretería |
 | Rodamiento con brida KFL08 (eje 8 mm cinta vasos) | 1 | Acero/Zinc | Comercial | Catálogo ferretería |
 | Rodamientos 623ZZ (3×10×4 mm, rodillos guía del carro) | 4 | Acero | Comercial | Catálogo ferretería |
@@ -72,9 +72,9 @@ Prueba de fuego 2 (`hoja-de-ruta.md`). Inventario de solo lectura hecho por Gemi
 ## 3. Conexiones del proyecto
 
 - **Ubicación del esquema y tabla de conexiones:**
-  - Código fuente único: [sim/conexiones.py](file:///D:/cosas%20uni/Micros/Micros%20teoria/github/Sensores-Teoria/proyecto-final/sim/conexiones.py)
-  - Documento generado y tabla pin a pin: [docs/conexiones.md](file:///D:/cosas%20uni/Micros/Micros%20teoria/github/Sensores-Teoria/proyecto-final/docs/conexiones.md)
-  - Esquema eléctrico global y tablas de pines: [docs/electrica.md](file:///D:/cosas%20uni/Micros/Micros%20teoria/github/Sensores-Teoria/proyecto-final/docs/electrica.md) y [docs/revision-final.md](file:///D:/cosas%20uni/Micros/Micros%20teoria/github/Sensores-Teoria/proyecto-final/docs/revision-final.md)
+  - Código fuente único: sim/conexiones.py
+  - Documento generado y tabla pin a pin: docs/conexiones.md
+  - Esquema eléctrico global y tablas de pines: docs/electrica.md y docs/revision-final.md
 - **Número de conexiones:**
   - Contabiliza exactamente **44 grupos de cables** que suman **150 hilos individuales pin a pin** (107 hilos en la estación fija / caja de potencia y 43 hilos en el subsistema móvil del carro).
 

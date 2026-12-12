@@ -176,27 +176,25 @@ Revisión de la ronda F0.6, hecha sobre los archivos de licencia de cada reposit
 
 - [x] Licencia de la tabla de AgX: se toma `AgX_Base_sRGB.cube` de Blender 5.1.0 sin modificar, como archivo suelto con su aviso al lado, bajo la GPL-3.0-or-later de Blender (Daniel, 11-dic; ver «Licencias del 11-dic»).
 
-- [ ] `LICENSE` con el texto oficial de la GPLv3 y la cabecera correcta — **hecho** (6-nov).
-- [ ] `LICENCIAS.md` con cada dependencia verificada en su `.nuspec` — **hecho** (6-nov).
+- [x] `LICENSE` con el texto oficial de la GPLv3 y la cabecera correcta — hecho (6-nov).
+- [x] `LICENCIAS.md` con cada dependencia verificada en su `.nuspec` — hecho (6-nov).
 - [x] Revisar pieza a pieza la biblioteca 3D y quitar cualquier **logotipo de fabricante** modelado o rotulado (los números de referencia se quedan: son designaciones técnicas) — **hecho el 17-nov** sobre las 270 colecciones de los 196 `.blend` (las 164 + 60 de entonces, las 13 del 15-nov y las 9 nuevas). Cómo: el texto de **todos** los objetos de texto de Blender (rótulos), las **81 texturas** de serigrafía sacadas a PNG y miradas una a una, y hojas de contacto de las vistas `vistas\*_1.png` de cada pieza para lo modelado como geometría. Encontrado y quitado: «EBYTE» rotulado en el blindaje del `E01-ML01DP5` (blindaje liso); «SONGLE» rotulado en el relé del `Rele_1CH` (queda su designación SRD-05VDC-SL-C); «TI» en la marca impresa del `74HC14` y del `74HC86` y «IR» en la del `IRLZ44N` (queda el código de fecha); «ESPRESSIF» y el FCC ID 2AC7Z-ESPWROOM32 en la textura del blindaje del ESP-WROOM-32 de `ESP32_DevKit_30P`, `ESP32_DevKit_38P`, `Placa_GVS_30P` y `Placa_GVS_38P` (queda «ESP-WROOM-32»); el logotipo «TUF GAMING» con su hexágono en la tapa y bajo la pantalla del portátil (`Portatil_15`, antes `Laptop_TUF_A15`). Además, fuera de las descripciones: «Mean Well» (`LRS-150-12`, también de los alias), «Songle», «Ai-Thinker» (`NodeMCU_32S`), «DOIT» (`ESP32_DevKit_30P`), y el contexto personal «GRUPO 7» de la textura del `Gabinete_control` y las fotos del «lab 2». Las 13 del 15-nov no tenían más que el «EBYTE». Sin logotipos modelados como geometría. Quedan, porque son designaciones: ESP32 DevKit V1 y DevKitC, ESP-WROOM-32, ESP-32S, SN74HC14N, ULN2003APG, AM2302, SRD-05VDC-SL-C, S-60-12, LRS-150-12, FC-51, HC-SR04, GY-521, GY-VL53L0XV2, KY-003, PC817, PCA9685, TB6612FNG, SG90 y MG996R. Las fuentes (`fuente`, `massSource`) siguen citando las hojas de cada fabricante, que es bibliografía. `build\revisar-biblioteca.py` sale limpio y `build\marcas.txt` suma Songle, Mean Well, Ai-Thinker, DOIT y TowerPro.
-- [ ] Decidir si la biblioteca 3D se publica dentro del repositorio o como release aparte (hoy `dist\biblioteca` no se versiona: se regenera con `build\exportar-biblioteca.py`).
+- [x] La biblioteca 3D se publica en `biblioteca\` dentro del zip de la release; no se versiona en el repositorio.
 - [x] Poner el aviso CC BY 4.0 **dentro** de la entrega de la biblioteca: `dist\biblioteca\LICENCIA.md` (17-nov).
-- [ ] Confirmar con un abogado la convivencia de la GPLv3 con los términos del Windows App SDK antes de publicar **binarios** (publicar el código fuente no depende de esto). Daniel decidió el 11-dic el permiso adicional de la sección 7 (`LICENSE-EXCEPTION`); sigue pendiente la consulta al abogado sobre la cláusula 3.b de la licencia del Windows App SDK (términos que protejan a Microsoft «al menos tanto como este acuerdo»).
+- [ ] Confirmar con un abogado la convivencia de la GPLv3 con los términos del Windows App SDK antes de publicar **binarios** (publicar el código fuente no depende de esto). Daniel decidió el 11-dic publicar la prerelease con binarios sin esperar la respuesta; sigue pendiente la consulta al abogado sobre la cláusula 3.b de la licencia del Windows App SDK (términos que protejan a Microsoft «al menos tanto como este acuerdo»).
 - [ ] Wasmtime trae dependencias con MPL-2.0: el `THIRD-PARTY-wasmtime.txt` sale de `cargo about` sobre el crate de la API C en la etiqueta exacta de la versión que se distribuye.
-- [ ] Aviso de Open CASCADE en «Acerca de» (excepción OCCT 1.0) y el zip de la fuente de OCCT 8.0.1 adjunto a cada release (sección del kernel del CAD, arriba).
+- [x] Aviso de Open CASCADE en «Acerca de» (excepción OCCT 1.0) y zip de la fuente de OCCT 8.0.1 adjunto a cada release (sección del kernel del CAD, arriba).
 - [x] Acompañar el ejecutable de los avisos MIT del runtime de .NET y de TerraFX, y de los avisos de terceros del runtime: `build/avisos-terceros.ps1`, integrado en `Publicar`, genera `AVISOS-TERCEROS.txt` desde `build/avisos-terceros.json` y exige cobertura de cada binario (11-dic-2026). Cabecera legal en borrador para revisión de Claude.
-- [ ] Comprobar que no se sube ningún `.env`, token, informe de fallo ni ruta personal (`C:\Users\…`, `D:\cosas uni\…`). En las rutas duras del repositorio: `build\exportar-biblioteca.py` apunta a `D:\cosas uni\Modelado 3D` — es la ruta de la máquina del autor y debe quedar documentada como tal o parametrizada.
+- [ ] Auditoría del 11-dic: no se encontraron secretos; quedan rutas de la máquina del autor en documentos de diseño y scripts auxiliares, incluida la ruta de modelado que usa `build\exportar-biblioteca.py`.
 - [ ] Si para entonces hay guías o materiales de clase de terceros, verificar su licencia antes de incluirlos (hoy las 4 guías son propias).
-- [ ] `unicomp-mcu-esp32`: COPYING, el LICENSE y el COPYING.LIB de QEMU, `licencias/` de MSYS2, `LEEME.md` con URL y SHA-256, y `-fuente.tar` en la misma release (commit de `qemu-unicomp`, módulo, scripts y `*.src.tar.zst` de cada DLL de MSYS2 que lo acompañe).
-- [ ] El ABI de memoria compartida, documentado, versionado y en MIT; ninguna estructura interna de QEMU lo cruza. Ningún código GPL-3.0-only ni Apache-2.0 dentro del módulo GPL-2.
-- [ ] La ROM del ESP32 generada desde `espressif/esp-rom-elfs` (Apache-2.0), o verificada byte a byte, con su aviso.
-- [ ] La cadena de Arduino, Renode y MicroPython se descargan del origen oficial con SHA-256 fijado; si alguno se empaqueta, su fuente va en la misma release. El servidor de lenguaje nunca se expone por red (AGPL §13).
-- [ ] Ninguna imagen de firmware (`.bin`) en git sin los avisos de LGPL-2.1 y Apache-2.0.
+- [x] QEMU ESP32, ABI, ROM, Arduino y MicroPython: no aplica a la prerelease 0.1.0; no se distribuyen.
+- [x] Renode: no aplica a la prerelease 0.1.0; no se distribuye.
+- [x] Ninguna imagen de firmware (`.bin`) en git; no se distribuyen imágenes de firmware en esta prerelease.
 - [x] Incluir el aviso MIT de Jolt y el LICENSE de Wasmtime en `AVISOS-TERCEROS.txt`, además de sus textos junto a las DLL (11-dic-2026). El envoltorio propio enlaza Jolt directamente; no se entrega joltc.
 - [ ] Pendiente: generar `THIRD-PARTY-wasmtime.txt` con `cargo about` e incorporarlo a la tabla. Por decisión de este encargo, su ausencia no bloquea el generador; Wasmtime lleva entretanto `LICENSE-wasmtime.txt`.
-- [ ] Completar los avisos de Jolt/Wasmtime en «Acerca de».
+- [x] Completar los avisos de Jolt/Wasmtime en «Acerca de».
 - [x] AgX: la entrada de `avisos-terceros.json` pasa de `agx/agx-lut.bin` (`NOASSERTION`) a `agx/AgX_Base_sRGB.cube` con su `.txt` (`GPL-3.0-or-later`) (unido el 11-dic; el publicado lleva `agx\` y `licenses\` con 11 textos).
-- [ ] Revisar los términos de Windows SDK .NET: su `.nuspec` remite a https://aka.ms/WinSDKLicenseURL, además de la MIT del código CsWinRT. Ambos textos se incluyen en los avisos.
+- [x] Revisar los términos de Windows SDK .NET: su `.nuspec` remite a https://aka.ms/WinSDKLicenseURL, además de la MIT del código CsWinRT. Ambos textos se incluyen en `licenses\`.
 - [ ] Nombres de marca solo de forma descriptiva: QEMU, Arduino, Espressif/ESP32.
 - [ ] Cotejar la entrada *MereAggregation* de la FAQ de la GPL (no se pudo leer el 15-nov) y la versión real de `clangd` del Arduino IDE.
 
@@ -255,4 +253,4 @@ Daniel pidió dejar cada punto en la posición más protegida (textos propuestos
     - **3(b)(iii):** quien distribuye indemniza a Microsoft ante reclamaciones por la distribución o el uso de la aplicación. Es una obligación personal de Daniel como distribuidor.
     - **3(a)(i):** solo son redistribuibles los archivos que coloca el NuGet. Hay que comprobar que `dist\Unicomp` no lleva otros archivos del SDK.
     - **4(c):** no se pueden quitar avisos. Se cumple con `licenses\`.
-  - **Conclusión provisional.** No hace falta cambiar el permiso adicional. Se añade la 3(c)(ii) a las preguntas del abogado, junto con la 3(b)(ii) y la 3(b)(iii). Sigue sin publicarse ningún binario.
+  - **Conclusión provisional.** No hace falta cambiar el permiso adicional. Se añade la 3(c)(ii) a las preguntas del abogado, junto con la 3(b)(ii) y la 3(b)(iii). Daniel decidió el 11-dic publicar la prerelease 0.1.0 con binarios sin esperar la respuesta del abogado.

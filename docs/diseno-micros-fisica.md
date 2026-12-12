@@ -1392,7 +1392,7 @@ Todo lo demás se decide con la opción recomendada de cada apartado (lenguaje, 
 - [F5] Versiones del QEMU de Espressif (`esp-develop-9.2.2-20261109`, binarios mingw64, LEDC desde 7.2.0-20230223): https://github.com/espressif/qemu/releases
 - [F6] simavr (GPL-3.0; último empuje mayo-2025): https://github.com/buserror/simavr ; https://awesome.ecosyste.ms/projects/github.com%2Fbuserror%2Fsimavr
 - [F7] avr8js (MIT): https://github.com/wokwi/avr8js
-- [F8] `-icount ... sleep=off` (tiempo virtual que salta al siguiente temporizador; determinista pero no exacto por ciclo): https://patchwork.ozlabs.org/project/qemu-devel/patch/1432912446-9811-3-git-send-email-victor.clement@openwide.fr/ ; cosimulación con cuanto e `icount` (Xilinx): https://xilinx-wiki.atlassian.net/wiki/spaces/A/pages/862421112/Co-simulation ; trazas idénticas con `icount` (2026): https://arxiv.org/pdf/2608.07143
+- [F8] `-icount ... sleep=off` (tiempo virtual que salta al siguiente temporizador; determinista pero no exacto por ciclo): https://patchwork.ozlabs.org/project/qemu-devel/patch/1432912446-9811-3/ ; cosimulación con cuanto e `icount` (Xilinx): https://xilinx-wiki.atlassian.net/wiki/spaces/A/pages/862421112/Co-simulation ; trazas idénticas con `icount` (2026): https://arxiv.org/pdf/2608.07143
 - [F9] rp2040js (MIT; MicroPython y CircuitPython con REPL; gdbserver en 3333): https://github.com/wokwi/rp2040js
 - [F10] RP2040 en Renode, comunitario, con PIO externo en C++: https://osrtos.com/projects/renode-rp2040-simulation
 - [F11] Placas y periféricos de Renode (familias STM32): https://renode.readthedocs.io/en/latest/introduction/supported-boards.html

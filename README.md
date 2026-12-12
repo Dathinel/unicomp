@@ -2,7 +2,21 @@
 
 App para estudiantes: arma circuitos y montajes electrónicos en 3D con componentes de modelo exacto, cables con lógica de conexión, avisos de errores típicos y cálculo en tiempo real. El circuito (componentes, pines, redes y cables) es la única fuente de verdad; el montaje 3D en protoboard y el esquema son dos vistas del mismo circuito, y editar en cualquiera actualiza la otra.
 
-Estado (11-nov-2026): fases 0 a 3 hechas y fase 4 (acabado al nivel de Rodaje: catálogo con miniaturas, inspector, guía paso a paso, avisos explicados, banco con multímetro y osciloscopio, informe HTML) con todas sus rondas en `main`: 792 pruebas, 0 advertencias, exe AOT de 14,2 MB. Falta el recorrido con el ratón (`docs/pruebas-a-mano.md`). Plan en `docs/plan.md`, pendientes en `docs/pendientes.md`, índice en `docs/README.md`.
+**Prerelease 0.1.0.** La aplicación y sus pruebas automatizadas están listas para evaluación; todavía falta completar el recorrido con el ratón de [`docs/pruebas-a-mano.md`](docs/pruebas-a-mano.md).
+
+La suite tiene **5.127 pruebas** (3.948 de Core y 1.179 de App). El ejecutable Native AOT ocupa unos **55 MB**. En una medición 4K (3840 × 2160, 64 muestras), Unicomp renderizó y guardó el PNG en **4,1 s**, frente a **38,1 s** de Cycles; los detalles y condiciones están en [`docs/experimentos.md`](docs/experimentos.md).
+
+## Compilar desde la fuente
+
+Clona el repositorio con sus submódulos:
+
+```powershell
+git clone --recursive https://github.com/Dathinel/unicomp
+```
+
+Si ya tienes un clon, inicialízalos con `git submodule update --init --recursive --depth 1`. Después, `Probar.bat` prepara por sí solo el SDK y el entorno local en `.entorno\`.
+
+Las DLL nativas no se guardan en Git. Sus scripts de compilación o descarga están en `build\compilar-occt.ps1`, `build\compilar-jolt.ps1`, `build\obtener-wasmtime.ps1` y `build\obtener-agx.ps1`. La biblioteca 3D tampoco está en Git: se incluye en `biblioteca\` del zip de la release, bajo CC BY 4.0, y se copia a `dist\biblioteca` para las pruebas que la usan.
 
 ## Cómo se compila y prueba
 
