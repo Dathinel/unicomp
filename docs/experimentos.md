@@ -902,11 +902,11 @@ Unida a `main` en cf8ff04. Solución completa compilada con `-warnaserror`: 0 ad
 | Render, con la compilación fría de los shaders finales y 24 vistas previas leídas | 4,044 s |
 | PNG | 0,130 s |
 | Render + PNG con `dist/paquetes/biblioteca` | **4,173 s**: cumple el criterio < 30 s |
-| Tiempo de Cycles | Sin medir: falta correr `build/comparar-a4.py` con Blender |
+| Tiempo de Cycles | 38,099 s (Blender 5.1.2, GPU, 64 muestras sin denoise; 11-dic, en `main`): unas 9 veces más que Unicomp |
 
 Se repite con `UNICOMP_MEDIR=1` y el filtro `FinalRenderMeasurement` (sin esa variable la prueba se omite); deja `TestResults/evidencias-a4/medicion.txt`.
 
-La [comparación disponible](evidencias-a4/comparacion.png) es **histórica, del 23-nov**, a 1600 × 510 y 103.597 bytes. También son históricos `medicion.txt`, `cycles.txt` y los registros sin prefijo `integracion-`; no acreditan el rendimiento con paquetes. Los dos PNG 4K se excluyen de Git. Detalles de integración y límites en [informe-a4.md](informe-a4.md).
+La [comparación](evidencias-a4/comparacion.png) (Unicomp a la izquierda, Cycles a la derecha, recortada al montaje) es del 11-dic, en `main` 1882b23a: misma geometría, materiales y color; Unicomp sale un 9 % más claro (media sRGB 143 frente a 131 sobre el montaje) y Cycles añade la sombra suave del suelo; los rótulos no van a Cycles. También son históricos `medicion.txt`, `cycles.txt` y los registros sin prefijo `integracion-`; no acreditan el rendimiento con paquetes. Los dos PNG 4K se excluyen de Git. Detalles de integración y límites en [informe-a4.md](informe-a4.md).
 
 
 ## A4-v2: iluminación compartida y AgX de Blender 5.1 (11-dic)
@@ -926,6 +926,6 @@ En la NVIDIA GeForce RTX 3050 Laptop GPU, 3840 × 2160 con 64 muestras: preparac
 
 Repetida en `main` (345bf505, AgX con el `.cube` de Blender 5.1, luces de F12 como un solo sistema; turno `medir`, 11-dic, tarde): preparación **0,451 s**, render con compilación fría y 27 vistas previas **4,014 s**, PNG **0,135 s**, total **4,149 s** (< 30 s), con `dist/paquetes/biblioteca`.
 
-La comparación integral de la imagen con Cycles no se ejecutó; `build/comparar-a4.py` fija ahora display sRGB, AgX sin look, exposición 0 y gamma 1. La paridad del transformado de color queda cubierta por la tabla de Blender y las pruebas GPU/CPU. La LUT no se versiona; su distribución sigue pendiente de la decisión de licencia indicada en `legal.md`.
+La comparación integral con Cycles se corrió después en `main` (ver la tabla de A4: 38,1 s y la comparación del 11-dic); `build/comparar-a4.py` fija ahora display sRGB, AgX sin look, exposición 0 y gamma 1. La paridad del transformado de color queda cubierta por la tabla de Blender y las pruebas GPU/CPU. La LUT no se versiona; su distribución sigue pendiente de la decisión de licencia indicada en `legal.md`.
 
 La ampliación a la suite completa se detuvo al encontrar el hook del encargo que rechaza escrituras de refs de Git (`cuadrilla: git bloqueado en el encargo: no se escriben refs`) en las pruebas de colaboración. También hubo fallos por ausencia de `dist/biblioteca/catalogo.json`, la biblioteca antigua. No se eludió el hook. Se detuvieron el trabajador y sus procesos hijos; la suite completa quedó inconclusa y `build/escenarios.ps1` no llegó a ejecutarse. Estos límites no afectan a los resultados del filtro solicitado ni a las mediciones anteriores.

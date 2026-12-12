@@ -33,7 +33,7 @@ La medición reproducible está en `FinalRenderMeasurementTests`: estación comp
 
 **Bloqueo del 10-dic:** el turno exclusivo solicitado a las 14:03 siguió sin concederse hasta las 14:56, detrás de otros trabajos del PC. Se canceló la solicitud sin ejecutar el filtro completo ni la medición, conforme a la instrucción de parar ante un bloqueo. Los archivos `medicion.txt`, `cycles.txt`, `cycles-scene.json`, `estudio.hdr`, `progresiva.png` y `comparacion.png` siguen siendo evidencias históricas del 23-nov; no acreditan la biblioteca por paquetes. No está comprobado todavía el criterio de < 30 s con paquetes.
 
-Para retomar: la medición 4K/64 se repite con turno `medir` y `UNICOMP_MEDIR=1` (`FinalRenderMeasurementTests`), y la comparación con Cycles con `build/comparar-a4.py`.
+**Retomado el 11-dic en `main`:** 4K/64 con paquetes en **4,149 s** (< 30 s) y Cycles en 38,1 s en la misma GPU; la comparación nueva sustituye a la del 23-nov. Cifras en `experimentos.md` (A4 y A4-v2).
 
 ## Comparación y límites
 
