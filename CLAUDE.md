@@ -42,4 +42,4 @@ ChatGPT: usarlo en nivel medio, con 2–3 encargos a la vez.
 
 **Dónde está cada cosa:** índice en `docs/README.md`; plan en `docs/plan.md`; decisiones D-001..D-018 en `docs/decisiones.md`; diseño de la fase 4 en `docs/diseno.md`; cambios en `CHANGELOG.md`; biblioteca en `docs/biblioteca.md`; cifras en `docs/experimentos.md`.
 
-Reglas de la raíz (`..\CLAUDE.md`): ejecutable nativo en `dist\`, entorno en `.entorno\`, `LICENCIAS.md` y `docs/legal.md` antes de publicar. Repositorio `Dathinel/unicomp`, GPLv3, **no se sube a GitHub hasta que esté terminada y casi depurada** (Daniel, 31-oct): solo `.git` local, sin remoto.
+Reglas de la raíz (`..\CLAUDE.md`): ejecutable nativo en `dist\`, entorno en `.entorno\`, `LICENCIAS.md` y `docs/legal.md` antes de publicar. Repositorio público `Dathinel/unicomp` (11-dic, decisión de Daniel), GPLv3 con `LICENSE-EXCEPTION`: **v0.1.0 prerelease** con el zip AOT y la fuente de OCCT 8.0.1 adjunta (cada release la lleva, LGPL). Commits a `main` y push; releases con `gh release create`. Pendiente legal: la respuesta del abogado sobre las cláusulas 3(b)/3(c) del Windows App SDK (`docs/legal.md`).
