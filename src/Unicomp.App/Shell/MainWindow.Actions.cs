@@ -209,7 +209,8 @@ internal sealed partial class MainWindow
             return;
         }
 
-        Canvas.Assembly.Camera.Target = new Vec3(marks.Average(m => m.X), marks.Average(m => m.Y), marks.Average(m => m.Z));
+        var size = Canvas.Assembly.ViewportSize;
+        Views.Guide.Logic.GuideCamera.Show(Canvas.Assembly.Camera, marks, (float)(Math.Max(1, size.Width) / Math.Max(1, size.Height)));
         Canvas.Assembly.Invalidate();
         Refresh("Cámara sobre lo marcado en magenta.");
     }

@@ -31,7 +31,11 @@ internal sealed partial class GuideView : UserControl, IEditorView
     /// <summary>Lo que el panel enseña como paso actual («Lab completado» al terminar): la autoprueba sigue solo esto.</summary>
     public string CurrentText { get; private set; } = "";
 
-    public void Refresh()
+    private readonly GuidePanelRefresh _refresh = new();
+
+    public void Refresh() => _refresh.Refresh(_services?.Session, RefreshContent);
+
+    private void RefreshContent()
     {
         Steps.Children.Clear();
         Current.Children.Clear();
